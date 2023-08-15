@@ -134,3 +134,8 @@ install(TARGETS serene EXPORT SereneTargets
 
 add_subdirectory(src)
 add_subdirectory(include)
+
+if(SERENE_BUILD_TESTING)
+  enable_testing()
+  add_subdirectory(tests)
+endif()

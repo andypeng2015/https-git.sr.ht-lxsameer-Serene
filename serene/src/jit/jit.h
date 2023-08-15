@@ -27,6 +27,7 @@
 #define JIT_JIT_H
 
 #include "options.h"
+#include "source_mgr.h"
 
 #include <__memory/unique_ptr.h>
 
@@ -60,7 +61,7 @@ class LLLazyJIT;
 } // namespace llvm::orc
 
 namespace serene {
-class Namespace;
+class SourceMgr;
 } // namespace serene
 
 #define MAIN_PROCESS_JD_NAME "*main*"
@@ -109,6 +110,9 @@ class JIT {
 
   std::vector<const char *> loadPaths;
 
+  // The source manager is the owner of all the sources and there can be
+  // just one source manager.
+  SourceMgr srcMgr;
   // We keep the jibDylibs for each name space in a mapping from the ns
   // name to a vector of jitdylibs, the last element is always the newest
   // jitDylib

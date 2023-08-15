@@ -19,6 +19,7 @@
 #include "jit/jit.h"
 
 #include "options.h" // for Options
+#include "source_mgr.h"
 
 #include <__type_traits/remove_reference.h> // for remov...
 #include <__utility/move.h>                 // for move
@@ -130,9 +131,7 @@ size_t JIT::getNumberOfJITDylibs(const llvm::StringRef &nsName) {
 
 JIT::JIT(llvm::orc::JITTargetMachineBuilder &&jtmb,
          std::unique_ptr<Options> opts)
-    :
-
-      options(std::move(opts)),
+    : options(std::move(opts)),
       cache(options->JITenableObjectCache ? new ObjectCache() : nullptr),
       gdbListener(options->JITenableGDBNotificationListener
                       ? llvm::JITEventListener::createGDBRegistrationListener()

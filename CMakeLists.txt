@@ -32,7 +32,7 @@ cmake_policy(SET CMP0116 OLD)
 # User Options
 # =============================================================================
 option(CPP_20_SUPPORT "C++20 Support" ON)
-option(SERENE_BUILD_TESTING "Enable tests" OFF)
+option(SERENE_BUILD_TESTING "Enable tests" ON)
 option(SERENE_ENABLE_BUILDID "Enable build id." OFF)
 option(SERENE_ENABLE_THINLTO "Enable ThisLTO." ON)
 option(SERENE_ENABLE_DOCS "Enable document generation" OFF)
@@ -132,15 +132,16 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
   Include(FetchContent)
 
   if(SERENE_BUILD_TESTING)
-    message(STATUS "Fetching Catch2 v3...")
-
+    message(STATUS "Fetching google test...")
     FetchContent_Declare(
-      Catch2
-      GIT_REPOSITORY https://github.com/catchorg/Catch2.git
-      GIT_TAG        v3.0.0-preview4
-      )
-    FetchContent_MakeAvailable(Catch2)
-    list(APPEND CMAKE_MODULE_PATH ${catch2_SOURCE_DIR}/extras)
+      googletest
+      URL https://github.com/google/googletest/archive/refs/tags/v1.14.0.tar.gz
+      DOWNLOAD_EXTRACT_TIMESTAMP ON
+    )
+
+    # For Windows: Prevent overriding the parent project's compiler/linker settings
+    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    FetchContent_MakeAvailable(googletest)
   endif()
 
   # LLVM setup ==================================================================
