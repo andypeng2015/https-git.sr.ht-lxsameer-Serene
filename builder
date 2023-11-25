@@ -151,10 +151,8 @@ function popd_build() {
 
 function build-gen() {
     local args
-    setup_toolchain
+    #setup_toolchain
     args=(
-        "-DSERENE_TOOLCHAIN_PATH=$SERENE_TOOLCHAIN_PATH"
-        "-DCMAKE_TOOLCHAIN_FILE=$ME/cmake/toolchains/x86_64-linux-musl.cmake"
         "-C"
         "$ME/cmake/caches/$1.cmake"
     )
