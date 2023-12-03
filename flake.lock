@@ -20,10 +20,10 @@
     },
     "nixpkgs": {
       "locked": {
-        "dirtyRev": "aa8d093e3bede559e5681ca69aa05e6e1ad4ee9a-dirty",
-        "dirtyShortRev": "aa8d093e3bed-dirty",
-        "lastModified": 1700918627,
-        "narHash": "sha256-gcbm/2a4Hp4k2dpOl33hGARAiHMHH5HKyCSkzRGhpLQ=",
+        "dirtyRev": "60a403eaffc56570ccc2fefebd1e09acd0ceab53-dirty",
+        "dirtyShortRev": "60a403eaffc5-dirty",
+        "lastModified": 1701178202,
+        "narHash": "sha256-WcFAx8yBoAGAUH6bCRJQWohtnzARZwpYh0H17LuAPZI=",
         "type": "git",
         "url": "file:///home/lxsameer/src/nixpkgs"
       },
