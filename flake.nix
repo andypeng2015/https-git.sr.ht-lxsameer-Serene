@@ -98,7 +98,6 @@
             #   })).override {
             #     llvmPackages = prev.__splicedPackages.llvmPackages_16;
             #   };
-
           })
         ];
 
@@ -117,9 +116,16 @@
 
         pkgs = get_pkgs system;
 
+        sereneLLVM = pkgs.callPackage ./nix/llvm.nix {
+              inherit (pkgs) lib stdenv cmake ninja ccache zlib libxml2 fetchgit;
+        };
+
+        stdenv = pkgs.stdenvAdapters.overrideCC pkgs.stdenv sereneLLVM;
         #with pkgs;
         native_build_inputs =
           let
+
+
             filterCmakeFlags = xs: builtins.filter
               (x: !(x == "-DCMAKE_CROSSCOMPILING=True" || pkgs.lib.hasPrefix "-DLLVM_TABLEGEN=" x))
               xs;
@@ -153,7 +159,7 @@
             # mlir_16' = pkgs.mlir_16.overrideAttrs (old: {
 
             # });
-          in with pkgs; [
+          in builtins.trace ">> ${sereneLLVM}" (with pkgs; [
             cmake
             ninja
             ccache
@@ -163,8 +169,9 @@
             zsh-autocomplete
             zsh-syntax-highlighting
             python3
+            sereneLLVM
             # iwyu
-          ];
+          ]);
 
         build_inputs = with pkgs; [
           boehmgc
@@ -180,7 +187,7 @@
 
       in {
         inherit pkgs;
-        devShells.default = pkgs.mkShell {
+        devShells.default = (pkgs.mkShell.override {inherit stdenv;}) {
           nativeBuildInputs = native_build_inputs;
           buildInputs = build_inputs;
           shellHook =
