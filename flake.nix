@@ -16,21 +16,22 @@
 {
   description = "Serene programming language";
 
-  inputs.nixpkgs.url = "/home/lxsameer/src/nixpkgs/";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/617e0a5cf51ae10bef08c9c110e98f5cac88de6d";
+  #inputs.nixpkgs.url = "/home/lxsameer/src/nixpkgs/";
   inputs.flake-utils.url = "github:numtide/flake-utils";
 
   outputs = inputs@{ self, nixpkgs, flake-utils, ... }:
     flake-utils.lib.eachDefaultSystem (system:
       let
         zshDir = ./scripts/zsh;
-        llvm = {
-          url = "https://devheroes.codes/Serene/llvm-project.git";
-          major = "16";
-          version = "16.0.6";
-          rev = "b2c0361bcc08afdf466a605a23924bcd64fa2b86";
-          hash = "sha256-wUKHwWYYlKa0v5zEJXxndleYtK7wzJKi0vqr3lNkGMI=";
-          rev-version = "17-disable-shared-1";
-        };
+        # llvm = {
+        #   url = "https://devheroes.codes/Serene/llvm-project.git";
+        #   major = "16";
+        #   version = "16.0.6";
+        #   rev = "b2c0361bcc08afdf466a605a23924bcd64fa2b86";
+        #   hash = "sha256-wUKHwWYYlKa0v5zEJXxndleYtK7wzJKi0vqr3lNkGMI=";
+        #   rev-version = "17-disable-shared-1";
+        # };
 
 
         overlays = [
@@ -105,9 +106,9 @@
           if system == "x86_64-linux"
           then import nixpkgs {
             inherit system overlays;
-            crossSystem = nixpkgs.lib.systems.examples.musl64 // { useLLVM = true; };
-            config.replaceCrossStdenv = { buildPackages, baseStdenv }:
-              buildPackages.stdenvAdapters.overrideCC baseStdenv buildPackages.llvmPackages_16.clangUseLLVM;
+            crossSystem = nixpkgs.lib.systems.examples.musl64; #// { useLLVM = true; };
+            # config.replaceCrossStdenv = { buildPackages, baseStdenv }:
+            #   buildPackages.stdenvAdapters.overrideCC baseStdenv buildPackages.llvmPackages_17.clangUseLLVM;
           }
           else import nixpkgs {
             inherit system overlays;
@@ -116,16 +117,42 @@
 
         pkgs = get_pkgs system;
 
-        sereneLLVM = pkgs.callPackage ./nix/llvm.nix {
-              inherit (pkgs) lib stdenv cmake ninja ccache zlib libxml2 fetchgit;
-        };
+        # # sereneLLVM = (pkgs.callPackage ./nix/llvm.nix {
+        # #   inherit (pkgs) lib stdenv cmake ninja ccache zlib libxml2 fetchgit;
 
-        stdenv = pkgs.stdenvAdapters.overrideCC pkgs.stdenv sereneLLVM;
+        # # }).llvm;
+
+        # # stdenv = pkgs.stdenvAdapters.overrideCC pkgs.stdenv sereneLLVM;
+        # stdenv = pkgs.stdenv;
+        stdenv' = pkgs.stdenvAdapters.overrideCC pkgs.stdenv pkgs.llvmPackages_16.clangUseLLVM;
+
+        utils = (pkgs.callPackage ./nix/utils.nix {});
+
+        llvm_source = pkgs.callPackage ./nix/llvm_source.nix {};
+
+        libunwind = (pkgs.callPackage ./nix/libunwind {
+          stdenv = stdenv';
+          inherit llvm_source utils;
+        });
+
+        cxx-headers = (pkgs.callPackage ./nix/libcxx {
+          inherit llvm_source utils;
+          llvm_libunwind = libunwind;
+          llvm_libcxxabi = null;
+          headersOnly = true;
+          stdenv = stdenv';
+        });
+
+        libcxxabi = (pkgs.callPackage ./nix/libcxxabi {
+          inherit llvm_source utils cxx-headers;
+          llvm_libunwind = libunwind;
+          stdenv = stdenv';
+        });
+
+
         #with pkgs;
         native_build_inputs =
           let
-
-
             filterCmakeFlags = xs: builtins.filter
               (x: !(x == "-DCMAKE_CROSSCOMPILING=True" || pkgs.lib.hasPrefix "-DLLVM_TABLEGEN=" x))
               xs;
@@ -141,25 +168,25 @@
             });
             # iwyu = (pkgs.include-what-you-use.overrideAttrs (old:
             #   let
-            #     version = "0.20";
+            #     version = "0.21";
             #   in {
             #     inherit version;
 
             #     src = pkgs.fetchurl {
             #       url = "${old.meta.homepage}/downloads/${old.pname}-${version}.src.tar.gz";
-            #       hash = "sha256-dfzh5khfKA+PE/TC0JCxHS/SECtQhXUHyEE6kZt6+Jk=";
+            #       hash = "sha256-ajUZGf+JvafJXIlUcmAYaNs9qrlqlYs44DYokNWHYLY=";
             #     };
-
-
-            #   })).override {
-            #     llvmPackages = pkgs.__splicedPackages.llvmPackages_16;# .overrideAttrs (oldLLVM: {
-            #     #   cmakeFlags = builtins.trace ">> ${toString(filterCmakeFlags oldLLVM.cmakeFlags)}" filterCmakeFlags oldLLVM.cmakeFlags;
-            #     # });
-            #   };
+            #   }))
+              # .override {
+              #   llvmPackages = pkgs.__splicedPackages.llvmPackages_16;# .overrideAttrs (oldLLVM: {
+              #   #   cmakeFlags = builtins.trace ">> ${toString(filterCmakeFlags oldLLVM.cmakeFlags)}" filterCmakeFlags oldLLVM.cmakeFlags;
+              #   # });
+              # };
             # mlir_16' = pkgs.mlir_16.overrideAttrs (old: {
 
             # });
-          in builtins.trace ">> ${sereneLLVM}" (with pkgs; [
+            # builtins.trace ">> ${sereneLLVM}"
+          in  (with pkgs; [
             cmake
             ninja
             ccache
@@ -169,15 +196,17 @@
             zsh-autocomplete
             zsh-syntax-highlighting
             python3
-            sereneLLVM
-            # iwyu
+            #sereneLLVM
+            libunwind
+            libcxxabi
+            # mlir_17
           ]);
 
         build_inputs = with pkgs; [
           boehmgc
           # llvm_16
           # llvm_16
-          # mlir_16
+          # mlir_17
 
           gtest
           gmock
@@ -187,7 +216,7 @@
 
       in {
         inherit pkgs;
-        devShells.default = (pkgs.mkShell.override {inherit stdenv;}) {
+        devShells.default = (pkgs.mkShell.override { stdenv = stdenv';}) {
           nativeBuildInputs = native_build_inputs;
           buildInputs = build_inputs;
           shellHook =
@@ -203,7 +232,11 @@
           nativeBuildInputs = native_build_inputs;
           buildInputs = build_inputs;
         };
-        packages.mlir = pkgs.mlir_16;
+        packages.mlir = pkgs.mlir_17;
+        packages.llvm_unwind = libunwind;
+        packages.llvm_libcxxabi = libcxxabi;
+        packages.llvm_cxx_headers = cxx-headers;
+        packages.llvm = pkgs.llvmPackages_16.llvm.override { stdenv = stdenv'; };
       }
     );
 }
