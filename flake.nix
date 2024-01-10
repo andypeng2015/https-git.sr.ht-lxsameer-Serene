@@ -16,7 +16,7 @@
 {
   description = "Serene programming language";
 
-  inputs.nixpkgs.url = "github:NixOS/nixpkgs/617e0a5cf51ae10bef08c9c110e98f5cac88de6d";
+  inputs.nixpkgs.url = "github:NixOS/nixpkgs/bcb1a9c7e1d8568c5e58316fe3254eb8f4455439";
   #inputs.nixpkgs.url = "/home/lxsameer/src/nixpkgs/";
   inputs.flake-utils.url = "github:numtide/flake-utils";
 
@@ -84,6 +84,11 @@
             # We don't need systemd at all
             util-linux = prev.util-linux.override { systemdSupport = false; };
 
+            linux-pam = prev.linux-pam.overrideAttrs (old: {
+              postConfigure = ''
+                sed 's/examples//' -i Makefile
+              '';
+            });
             # iwyu = (prev.include-what-you-use.overrideAttrs (old:
             #   let
             #     version = "0.20";
@@ -106,14 +111,24 @@
           if system == "x86_64-linux"
           then import nixpkgs {
             inherit system overlays;
-            crossSystem = nixpkgs.lib.systems.examples.musl64; #// { useLLVM = true; };
-            # config.replaceCrossStdenv = { buildPackages, baseStdenv }:
-            #   buildPackages.stdenvAdapters.overrideCC baseStdenv buildPackages.llvmPackages_17.clangUseLLVM;
+            crossSystem = nixpkgs.lib.systems.examples.musl64 // { useLLVM = true; };
+            config.replaceCrossStdenv = { buildPackages, baseStdenv }:
+              buildPackages.stdenvAdapters.overrideCC baseStdenv buildPackages.llvmPackages_16.clangUseLLVM;
           }
           else import nixpkgs {
             inherit system overlays;
           };
 
+        mkExtraBuildCommands0 = cc: major: ''
+            rsrc="$out/resource-root"
+            mkdir "$rsrc"
+            ln -s "${cc.lib}/lib/clang/${major}/include" "$rsrc"
+            echo "-resource-dir=$rsrc" >> $out/nix-support/cc-cflags
+        '';
+        mkExtraBuildCommands = cc: major: cr: (mkExtraBuildCommands0 cc major) + ''
+            ln -s "${cr.out}/lib" "$rsrc/lib"
+            ln -s "${cr.out}/share" "$rsrc/share"
+        '';
 
         pkgs = get_pkgs system;
 
@@ -124,7 +139,7 @@
 
         # # stdenv = pkgs.stdenvAdapters.overrideCC pkgs.stdenv sereneLLVM;
         # stdenv = pkgs.stdenv;
-        stdenv' = pkgs.stdenvAdapters.overrideCC pkgs.stdenv pkgs.llvmPackages_16.clangUseLLVM;
+        stdenv' = pkgs.stdenvAdapters.overrideCC pkgs.stdenv pkgs.llvmPackages_17.clangUseLLVM;
 
         utils = (pkgs.callPackage ./nix/utils.nix {});
 
@@ -149,6 +164,60 @@
           stdenv = stdenv';
         });
 
+        libcxx = (pkgs.callPackage ./nix/libcxx {
+          inherit llvm_source utils;
+          llvm_libcxxabi = libcxxabi;
+          llvm_libunwind = libunwind;
+          stdenv = stdenv';
+        });
+
+        compiler-rt = (pkgs.callPackage ./nix/compiler-rt {
+          inherit llvm_source utils;
+          llvm_libcxxabi = libcxxabi;
+          stdenv = stdenv';
+        });
+
+        # ullvm = pkgs.stellvmPackages_17;
+        # clang' = pkgs.wrapCCWith rec {
+        #   libcxx = ullvm.libcxx;
+        #   cc = ullvm.clang;
+        #   libc = ullvm.musl;
+        #   bintools = ullvm.bintools;
+        #   extraPackages = [
+        #     libcxxabi
+        #     compiler-rt
+        #   ] ++ pkgs.lib.optionals (!pkgs.stdenv.targetPlatform.isWasm) [
+        #     ullvm.libunwind
+        #   ];
+        #   extraBuildCommands = mkExtraBuildCommands cc llvm_source.major compiler-rt;
+        #   nixSupport.cc-cflags =
+        #     [ "-rtlib=compiler-rt"
+        #       "-Wno-unused-command-line-argument"
+        #       "-B${compiler-rt}/lib"
+        #     ]
+        #     ++ pkgs.lib.optional (!pkgs.stdenv.targetPlatform.isWasm) "--unwindlib=libunwind"
+        #     ++ pkgs.lib.optional
+        #       (!stdenv'.targetPlatform.isWasm)
+        #       "-lunwind"
+        #     ++ pkgs.lib.optional pkgs.stdenv.targetPlatform.isWasm "-fno-exceptions";
+        # };
+        # stdenv'' = pkgs.stdenvAdapters.overrideCC pkgs.stdenv clang';
+
+
+        # llvm = (pkgs.callPackage ./nix/llvm {
+        #   inherit llvm_source utils;
+        #   buildLlvmTools = pkgs.llvmPackages_17;
+        #   stdenv = stdenv'';
+        # });
+        llvm = (pkgs.callPackage ./nix/llvm.nix {
+          inherit llvm_source utils;
+
+          # llvm_libcxx = libcxx;
+          # llvm_libcxxabi = libcxxabi;
+          # llvm_compiler-rt = compiler-rt;
+          # llvm_libunwind = libunwind;
+          stdenv = pkgs.stdenv;
+        });
 
         #with pkgs;
         native_build_inputs =
@@ -177,11 +246,11 @@
             #       hash = "sha256-ajUZGf+JvafJXIlUcmAYaNs9qrlqlYs44DYokNWHYLY=";
             #     };
             #   }))
-              # .override {
-              #   llvmPackages = pkgs.__splicedPackages.llvmPackages_16;# .overrideAttrs (oldLLVM: {
-              #   #   cmakeFlags = builtins.trace ">> ${toString(filterCmakeFlags oldLLVM.cmakeFlags)}" filterCmakeFlags oldLLVM.cmakeFlags;
-              #   # });
-              # };
+            # .override {
+            #   llvmPackages = pkgs.__splicedPackages.llvmPackages_16;# .overrideAttrs (oldLLVM: {
+            #   #   cmakeFlags = builtins.trace ">> ${toString(filterCmakeFlags oldLLVM.cmakeFlags)}" filterCmakeFlags oldLLVM.cmakeFlags;
+            #   # });
+            # };
             # mlir_16' = pkgs.mlir_16.overrideAttrs (old: {
 
             # });
@@ -197,8 +266,12 @@
             zsh-syntax-highlighting
             python3
             #sereneLLVM
-            libunwind
-            libcxxabi
+            # libunwind
+            # libcxxabi
+            # libcxx
+            # compiler-rt
+            llvm
+            #.override {stdenv = stdenv';}
             # mlir_17
           ]);
 
@@ -236,7 +309,8 @@
         packages.llvm_unwind = libunwind;
         packages.llvm_libcxxabi = libcxxabi;
         packages.llvm_cxx_headers = cxx-headers;
-        packages.llvm = pkgs.llvmPackages_16.llvm.override { stdenv = stdenv'; };
+        packages.llvm_compiler-rt = compiler-rt;
+        packages.llvm = llvm;
       }
     );
 }

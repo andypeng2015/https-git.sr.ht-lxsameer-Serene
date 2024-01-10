@@ -15,14 +15,21 @@
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 { lib,
   stdenv,
+  llvm_source,
+  utils,
   cmake,
   ninja,
   libxml2,
   python3,
   fetchgit,
   fetchurl,
-  zlib,
+  # llvm_libcxx,
+  # llvm_compiler-rt,
+  # llvm_libcxxabi,
+  # llvm_libunwind,
+ zlib,
   wrapCCWith,
+  runCommand,
   overrideCC,
   ccache ? null,
   useCcache ? false,
@@ -32,8 +39,9 @@
   ref ? "refs/tags/llvmorg-${version}"
 }:
 let
-  ncpus = builtins.getEnv "NIX_BUILD_CORES";
-  major = lib.versions.major version;
+  useLLVM = true;
+  ncpus = "32"; #builtins.getEnv "NIX_BUILD_CORES";
+  major = llvm_source.major;
   target = stdenv.targetPlatform.config;
 
   # We're going to build "include-what-you-use" with our llvm build
@@ -53,15 +61,31 @@ let
     #  '';
   };
 
-  vanilla = builtins.trace ">.> " (stdenv.mkDerivation rec{
-    inherit version;
+  vanilla = stdenv.mkDerivation rec{
+    inherit (llvm_source) version;
     pname = "serene_llvm";
 
-    src = fetchgit {
-      inherit url hash;
-      rev = ref;
-    };
+    NIX_CFLAGS_COMPILE = [ "-v" ];
+    NIX_CXXFLAGS_COMPILE = [ "-v" ];
+    src = runCommand "${pname}-src-${version}" {} ''
+      mkdir -p "$out"
+      cp -r ${llvm_source}/cmake "$out"
+      cp -r ${llvm_source}/libcxxabi "$out"
+      cp -r ${llvm_source}/libcxx "$out/libcxx"
 
+      cp -r ${llvm_source}/llvm "$out"
+      cp -r ${llvm_source}/lld "$out"
+      cp -r ${llvm_source}/clang-tools-extra "$out"
+      cp -r ${llvm_source}/clang "$out"
+      cp -r ${llvm_source}/compiler-rt "$out"
+      cp -r ${llvm_source}/mlir "$out"
+      cp -r ${llvm_source}/bolt "$out"
+      cp -r ${llvm_source}/libunwind "$out"
+      cp -r ${llvm_source}/third-party "$out"
+      cp -r ${llvm_source}/utils "$out"
+
+      cp -r ${llvm_source}/runtimes "$out"
+    '';
     sourceRoot = "${src.name}/llvm";
 
     nativeBuildInputs = [ cmake ninja python3 zlib ];
@@ -96,7 +120,7 @@ let
 
       # Serene uses static libs, so no shared lib
       "-DLLVM_ENABLE_PIC=OFF"
-      # "-DLLVM_BUILD_STATIC=ON"
+       "-DLLVM_BUILD_STATIC=OFF"
       "-DLLVM_LINK_LLVM_DYLIB=off"
 
       "-DLLVM_ENABLE_LIBXML2=OFF"
@@ -107,7 +131,7 @@ let
 
       "-DCMAKE_POSITION_INDEPENDENT_CODE=ON"
       "-DCLANG_DEFAULT_CXX_STDLIB=libc++"
-      "-DCLANG_DEFAULT_LINKER=lld"
+      #"-DCLANG_DEFAULT_LINKER=lld"
       "-DCLANG_DEFAULT_OBJCOPY=llvm-objcopy"
       "-DCLANG_DEFAULT_RTLIB=compiler-rt"
       "-DCLANG_VENDOR_UTI=serene.toolchain"
@@ -125,11 +149,13 @@ let
       "-DLLVM_INCLUDE_GO_TESTS=OFF"
       "-DLLVM_ENABLE_BINDINGS=OFF"
       #"-DLLVM_TARGETS_TO_BUILD": "X86;AArch64;AMDGPU;ARM;RISCV;WebAssembly"
-      "-DLLVM_STATIC_LINK_CXX_STDLIB=ON"
+      "-DLLVM_STATIC_LINK_CXX_STDLIB=OFF"
       "-DPACKAGE_VENDOR=Serene"
       "-DLLVM_ENABLE_PER_TARGET_RUNTIME_DIR=ON"
       "-DENABLE_X86_RELAX_RELOCATIONS=ON"
       "-DBUILD_SHARED_LIBS=OFF"
+      "-DLIBUNWIND_ENABLE_SHARED=OFF"
+      "-DLIBUNWIND_ENABLE_STATIC=ON"
       "-DCLANG_ENABLE_BOOTSTRAP=ON"
       "-DLIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON"
       "-DLIBCXXABI_ENABLE_SHARED=OFF"
@@ -144,6 +170,9 @@ let
       "-DLIBCLANG_BUILD_STATIC=ON"
       "-DCMAKE_INSTALL_PREFIX=${placeholder "out"}"
 
+      "-DCOMPILER_RT_ENABLE_STATIC_UNWINDER=ON"
+      "-DSANITIZER_USE_STATIC_LLVM_UNWINDER=ON"
+      "-DSANITIZER_USE_STATIC_CXX_ABI=ON"
     ] ++ lib.optional (stdenv.hostPlatform.isMusl) [
       "-DDLIBCXX_HAS_MUSL_LIBC=ON"
     # ] ++ lib.optional (stdenv.hostPlatform.isStatic) [
@@ -163,8 +192,16 @@ let
       "-DBUILTINS_${target}_CMAKE_BUILD_WITH_INSTALL_RPATH=ON"
       "-DBUILTINS_${target}_COMPILER_RT_BAREMETAL_BUILD=ON"
       "-DBUILTINS_${target}_COMPILER_RT_DEFAULT_TARGET_ONLY=ON"
-    ] ++ lib.optional (stdenv.hostPlatform.useLLVM) [
-      "-DBUILTINS_${target}_LLVM_USE_LINKER=lld"
+      "-DBUILTINS_${target}_LIBUNWIND_ENABLE_SHARED=OFF"
+      "-DBUILTINS_${target}_LIBUNWIND_ENABLE_STATIC=ON"
+      "-DBUILTINS_${target}_LIBCXXABI_ENABLE_SHARED=OFF"
+      "-DBUILTINS_${target}_LIBCXX_ENABLE_SHARED=OFF"
+
+      "-DBUILTINS_${target}_COMPILER_RT_ENABLE_STATIC_UNWINDER=ON"
+      "-DBUILTINS_${target}_SANITIZER_USE_STATIC_LLVM_UNWINDER=ON"
+      "-DBUILTINS_${target}_SANITIZER_USE_STATIC_CXX_ABI=ON"
+    ] ++ lib.optional (useLLVM) [
+      #"-DBUILTINS_${target}_LLVM_USE_LINKER=lld"
     ] ++ lib.optional (useCcache) [
       "-DBUILTINS_${target}_LLVM_CCACHE_BUILD=ON"
     ];
@@ -180,13 +217,14 @@ let
       "-DRUNTIMES_${target}_LLVM_USE_LTO=ON"
 
       # Make sure we use libc++ from the tree instead from the system.
+      "-DRUNTIMES_${target}_LIBCXX_ENABLE_SHARED=OFF"
       "-DRUNTIMES_${target}_SANITIZER_CXX_ABI=libc++"
       "-DRUNTIMES_${target}_SANITIZER_CXX_ABI_INTREE=ON"
       "-DRUNTIMES_${target}_LIBCXX_CXX_ABI=libcxxabi"
       "-DRUNTIMES_${target}_LIBCXX_USE_COMPILER_RT=ON"
       "-DRUNTIMES_${target}_LIBCXX_ENABLE_STATIC_ABI_LIBRARY=ON"
       "-DRUNTIMES_${target}_LIBCXX_ABI_UNSTABLE=ON"
-      "-DRUNTIMES_${target}_LIBCXX_STATICALLY_LINK_ABI_IN_SHARED_LIBRARY=ON"
+      "-DRUNTIMES_${target}_LIBCXX_STATICALLY_LINK_ABI_IN_SHARED_LIBRARY=OFF"
       "-DRUNTIMES_${target}_LIBCXX_STATICALLY_LINK_ABI_IN_STATIC_LIBRARY=ON"
       "-DRUNTIMES_${target}_LIBCXX_ABI_VERSION=2"
       "-DRUNTIMES_${target}_LIBCXXABI_ENABLE_THREADS=ON"
@@ -194,12 +232,12 @@ let
       "-DRUNTIMES_${target}_LIBCXXABI_USE_COMPILER_RT=ON"
       "-DRUNTIMES_${target}_LIBCXXABI_USE_LLVM_UNWINDER=ON"
       "-DRUNTIMES_${target}_LIBCXXABI_ENABLE_STATIC_UNWINDER=ON"
-      "-DRUNTIMES_${target}_LIBCXXABI_STATICALLY_LINK_UNWINDER_IN_SHARED_LIBRARY=ON"
+      "-DRUNTIMES_${target}_LIBCXXABI_STATICALLY_LINK_UNWINDER_IN_SHARED_LIBRARY=OFF"
       "-DRUNTIMES_${target}_LIBCXXABI_STATICALLY_LINK_UNWINDER_IN_STATIC_LIBRARY=ON"
       "-DRUNTIMES_${target}_LIBCXXABI_ENABLE_SHARED=OFF"
       "-DRUNTIMES_${target}_LIBUNWIND_USE_COMPILER_RT=ON"
-    ] ++ (lib.optional (stdenv.hostPlatform.useLLVM) [
-      "-DRUNTIMES_${target}_LLVM_USE_LINKER=lld"
+    ] ++ (lib.optional (useLLVM) [
+      #"-DRUNTIMES_${target}_LLVM_USE_LINKER=lld"
     ]) ++ lib.optional (useCcache) [
       "-DRUNTIMES_${target}_LLVM_CCACHE_BUILD=ON"
     ] ++ (lib.optional (stdenv.hostPlatform.isMusl) [
@@ -220,18 +258,25 @@ let
       # Only build these if we enable sanitizers since they depend
       # on the sanitizer common runtime
       "-DRUNTIMES_${target}_COMPILER_RT_BUILD_MEMPROF=ON"
-      "-DRUNTIMES_${target}_COMPILER_RT_BUILD_LIBFUZZER=ON"
+      "-DRUNTIMES_${target}_COMPILER_RT_BUILD_LIBFUZZER=OFF"
       "-DRUNTIMES_${target}_COMPILER_RT_BUILD_ORC=ON"
+      "-DRUNTIMES_${target}_LIBUNWIND_ENABLE_SHARED=OFF"
+      "-DRUNTIMES_${target}_LIBUNWIND_ENABLE_STATIC=ON"
+
+      "-DRUNTIMES_${target}_COMPILER_RT_ENABLE_STATIC_UNWINDER=ON"
+      "-DRUNTIMES_${target}_SANITIZER_USE_STATIC_LLVM_UNWINDER=ON"
+      "-DRUNTIMES_${target}_SANITIZER_USE_STATIC_CXX_ABI=ON"
     ]);
 
     cmakeFlags = cmakeFlags' ++ builtinFlags ++ runtimeFlags;
 
     ninjaFlags = [
+      "-v"
       #"install-clang"
-       "install-builtins"
-       "install-compiler-rt"
-       "install-runtimes"
-       "tools/iwyu/install"
+      # "install-builtins"
+       # "install-compiler-rt"
+       # "install-runtimes"
+       # "tools/iwyu/install"
     ];
 
 
@@ -269,7 +314,7 @@ let
         lib.platforms.riscv ++
         lib.platforms.m68k;
     };
-  });
+  };
 
   tools = lib.makeExtensible (tools:
     let
@@ -291,22 +336,17 @@ let
         cc = vanilla;
         libcxx = vanilla;
         libc = stdenv.cc.libc;
-        extraPackages = [
-          vanilla
-        ];
         extraBuildCommands = mkExtraBuildCommands cc;
         nixSupport.cc-cflags =
           [ "-rtlib=compiler-rt"
+            "-lc++"
+            "-lc++abi"
             "-Wno-unused-command-line-argument"
             "-B${vanilla}/lib"
           ] ++ lib.optional (!stdenv.targetPlatform.isWasm) "--unwindlib=libunwind"
-          ++ lib.optional (!stdenv.targetPlatform.isWasm && stdenv.targetPlatform.useLLVM or false)
+          ++ lib.optional (!stdenv.targetPlatform.isWasm && (useLLVM || false))
             "-lunwind"
           ++ lib.optional stdenv.targetPlatform.isWasm "-fno-exceptions";
       };
     });
-in {
-  inherit (tools) clang;
-  llvm = vanilla;
-  stdenv = overrideCC stdenv tools.clang;
-}
+in vanilla

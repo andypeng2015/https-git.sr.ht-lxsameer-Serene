@@ -14,6 +14,7 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {
+  lib,
   stdenv,
   fetchgit,
   url ? "https://github.com/llvm/llvm-project.git",
@@ -25,6 +26,7 @@ stdenv.mkDerivation rec{
   pname = "llvm_source";
   inherit version;
 
+  major = lib.versions.major version;
   src = fetchgit {
     inherit url hash;
     rev = ref;

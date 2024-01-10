@@ -82,7 +82,7 @@ stdenv.mkDerivation rec {
 
   buildInputs =
     lib.optionals (!headersOnly) [ llvm_libcxxabi ]
-    ++ lib.optionals (stdenv.hostPlatform.useLLVM or false && !stdenv.hostPlatform.isWasm) [ llvm_libunwind ];
+    ++ lib.optionals (!stdenv.hostPlatform.isWasm) [ llvm_libunwind ];
 
   cmakeFlags = let
     # See: https://libcxx.llvm.org/BuildingLibcxx.html#cmdoption-arg-libcxx-cxx-abi-string
@@ -94,11 +94,6 @@ stdenv.mkDerivation rec {
     "-DLLVM_ENABLE_RUNTIMES=libcxx"
     "-DLIBCXX_CXX_ABI=${if headersOnly then "none" else libcxx_cxx_abi_opt}"
     "-DLIBCXX_ENABLE_SHARED=OFF"
-  ] ++ lib.optional (!headersOnly && llvm_libcxxabi.libName == "c++abi")
-    "-DLIBCXX_CXX_ABI_INCLUDE_PATHS=${llvm_libcxxabi.dev}/include/c++/v1"
-  ++ lib.optional (stdenv.hostPlatform.isMusl || stdenv.hostPlatform.isWasi)
-    "-DLIBCXX_HAS_MUSL_LIBC=1"
-  ++ lib.optionals (stdenv.hostPlatform.useLLVM or false) [
     "-DLIBCXX_USE_COMPILER_RT=ON"
     # There's precedent for this in llvm-project/libcxx/cmake/caches.
     # In a monorepo build you might do the following in the libcxxabi build:
@@ -106,6 +101,10 @@ stdenv.mkDerivation rec {
     #   -DLIBCXXABI_STATICALLY_LINK_UNWINDER_IN_STATIC_LIBRARY=On
     # libcxx appears to require unwind and doesn't pull it in via other means.
     "-DLIBCXX_ADDITIONAL_LIBRARIES=unwind"
+  ] ++ lib.optional (!headersOnly && llvm_libcxxabi.libName == "c++abi")
+    "-DLIBCXX_CXX_ABI_INCLUDE_PATHS=${llvm_libcxxabi.dev}/include/c++/v1"
+  ++ lib.optional (stdenv.hostPlatform.isMusl || stdenv.hostPlatform.isWasi) [
+    "-DLIBCXX_HAS_MUSL_LIBC=1"
   ] ++ lib.optionals stdenv.hostPlatform.isWasm [
     "-DLIBCXX_ENABLE_THREADS=OFF"
     "-DLIBCXX_ENABLE_FILESYSTEM=OFF"
