@@ -114,13 +114,13 @@ LSAN_OPTIONS=suppressions="$ME/.ignore_sanitize"
 export LSAN_OPTIONS
 
 # shellcheck source=./scripts/toolchain.sh
-source "$ME/scripts/toolchain.sh"
+#source "$ME/scripts/toolchain.sh"
 
 
 # -----------------------------------------------------------------------------
 # Initialization
 # -----------------------------------------------------------------------------
-mkdir -p "$TOOLCHAIN_DIR"
+#mkdir -p "$TOOLCHAIN_DIR"
 
 
 # -----------------------------------------------------------------------------
@@ -153,8 +153,8 @@ function build-gen() {
     local args
     #setup_toolchain
     args=(
-        "-C"
-        "$ME/cmake/caches/$1.cmake"
+        # "-C"
+        # "$ME/cmake/caches/$1.cmake"
     )
 
     pushed_build

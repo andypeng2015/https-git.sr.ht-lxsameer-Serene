@@ -20,16 +20,18 @@
     },
     "nixpkgs": {
       "locked": {
-        "dirtyRev": "bcb1a9c7e1d8568c5e58316fe3254eb8f4455439-dirty",
-        "dirtyShortRev": "bcb1a9c7e1d8-dirty",
-        "lastModified": 1704738119,
-        "narHash": "sha256-FZ4iFQEMt790dl5I4l3/vc/NuB9jyrppW0q315adCWQ=",
-        "type": "git",
-        "url": "file:///home/lxsameer/src/nixpkgs"
+        "lastModified": 1705092417,
+        "narHash": "sha256-01pTqprf3NvQijvxkQjwx2c6uevB4MZKooIcf+RTYHA=",
+        "owner": "lxsameer",
+        "repo": "nixpkgs",
+        "rev": "e1f7865bce4d52d30dd1d61e79798ee2765cc2b0",
+        "type": "github"
       },
       "original": {
-        "type": "git",
-        "url": "file:///home/lxsameer/src/nixpkgs"
+        "owner": "lxsameer",
+        "repo": "nixpkgs",
+        "rev": "e1f7865bce4d52d30dd1d61e79798ee2765cc2b0",
+        "type": "github"
       }
     },
     "root": {

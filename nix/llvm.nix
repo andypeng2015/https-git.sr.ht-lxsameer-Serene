@@ -27,7 +27,7 @@
   # llvm_compiler-rt,
   # llvm_libcxxabi,
   # llvm_libunwind,
- zlib,
+  zlib,
   wrapCCWith,
   runCommand,
   overrideCC,
@@ -61,7 +61,7 @@ let
     #  '';
   };
 
-  vanilla = stdenv.mkDerivation rec{
+  vanilla = stdenv.mkDerivation (final: rec{
     inherit (llvm_source) version;
     pname = "serene_llvm";
 
@@ -271,12 +271,12 @@ let
     cmakeFlags = cmakeFlags' ++ builtinFlags ++ runtimeFlags;
 
     ninjaFlags = [
-      "-v"
+
       #"install-clang"
-      # "install-builtins"
-       # "install-compiler-rt"
-       # "install-runtimes"
-       # "tools/iwyu/install"
+       "install-builtins"
+       "install-compiler-rt"
+       "install-runtimes"
+       "tools/iwyu/install"
     ];
 
 
@@ -314,7 +314,15 @@ let
         lib.platforms.riscv ++
         lib.platforms.m68k;
     };
-  };
+  });
+
+  vanila.passthru = {
+      isLLVM = true;
+      # libc_bin = stdenv.cc.binutils.libc_bin;
+      # libc_dev = stdenv.cc.binutils.libc_dev;
+      cxxabi = vanila;
+      libc = stdenv.cc.libc;
+    };
 
   tools = lib.makeExtensible (tools:
     let

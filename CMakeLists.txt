@@ -136,6 +136,7 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
     set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
   endif()
 
+  add_link_options(-Wl,-Map=output.map)
   # LLVM setup ==================================================================
   # Why not specify the version?
   # Since we use the development version of the LLVM all the time it doesn't
