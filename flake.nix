@@ -119,202 +119,53 @@
           })
         ];
 
-        get_pkgs = system:
-          if system == "x86_64-linux"
-          then import nixpkgs {
-            inherit system overlays;
-            linker = "lld";
-            crossSystem = nixpkgs.lib.systems.examples.musl64 // { useLLVM = true; };
-            # config.replaceCrossStdenv = { buildPackages, baseStdenv }:
-            #   buildPackages.stdenvAdapters.overrideCC baseStdenv buildPackages.llvmPackages_17.clangUseLLVM;
-          }
-          else import nixpkgs {
-            inherit system overlays;
-          };
 
-        pkgs = get_pkgs system;
+        utils = import ./nix/utils.nix { inherit nixpkgs; };
 
-        # # sereneLLVM = (pkgs.callPackage ./nix/llvm.nix {
-        # #   inherit (pkgs) lib stdenv cmake ninja ccache zlib libxml2 fetchgit;
+        # Create a package set based on the build system
+        pkgs = utils.get_pkgs system overlays;
 
-        # # }).llvm;
-
-        # # stdenv = pkgs.stdenvAdapters.overrideCC pkgs.stdenv sereneLLVM;
-        # stdenv = pkgs.stdenv;
+        # Create a stdenv based on LLVM 17
         stdenv = pkgs.stdenvAdapters.overrideCC pkgs.stdenv pkgs.llvmPackages_17.clangUseLLVM;
-        sereneLLVM = pkgs.llvmPackages_17.override { inherit stdenv; };
 
         gc = pkgs.callPackage ./nix/boehmgc.nix { inherit stdenv; };
 
+        zlib' = pkgs.zlib-ng.overrideAttrs (old: {
+          cmakeFlags = [
+            "-DCMAKE_INSTALL_PREFIX=/"
+            "-DBUILD_SHARED_LIBS=OFF"
+            "-DINSTALL_UTILS=ON"
+            "-DZLIB_COMPAT=ON"
+          ];
+        });
+
+        # By default llvm adds zlib to `propagatedBuildInputs` which means any
+        # package that uses llvm will indirectly depends on zlib. And since
+        # by default that zlib is built as a shared lib (since our packageset
+        # is not static), We can't statically link to it. So, we just replace
+        # that zlib with our override of zlib-ng
         clang' = stdenv.cc.overrideAttrs (old: {
-          propagatedBuildInputs = [ stdenv.cc.bintools ] ++ [ pkgs.zlib-ng ];
+          propagatedBuildInputs = [ stdenv.cc.bintools ] ++ [ zlib' ];
         });
-
-        stdenv' = pkgs.stdenvAdapters.overrideCC pkgs.stdenv clang';
-        # utils = (pkgs.callPackage ./nix/utils.nix {});
-
-        # llvm_source = pkgs.callPackage ./nix/llvm_source.nix {};
-
-        # libunwind = (pkgs.callPackage ./nix/libunwind {
-        #   stdenv = stdenv';
-        #   inherit llvm_source utils;
-        # });
-
-        # cxx-headers = (pkgs.callPackage ./nix/libcxx {
-        #   inherit llvm_source utils;
-        #   llvm_libunwind = libunwind;
-        #   llvm_libcxxabi = null;
-        #   headersOnly = true;
-        #   stdenv = stdenv';
-        # });
-
-        # libcxxabi = (pkgs.callPackage ./nix/libcxxabi {
-        #   inherit llvm_source utils cxx-headers;
-        #   llvm_libunwind = libunwind;
-        #   stdenv = stdenv';
-        # });
-
-        # libcxx = (pkgs.callPackage ./nix/libcxx {
-        #   inherit llvm_source utils;
-        #   llvm_libcxxabi = libcxxabi;
-        #   llvm_libunwind = libunwind;
-        #   stdenv = stdenv';
-        # });
-
-        # compiler-rt = (pkgs.callPackage ./nix/compiler-rt {
-        #   inherit llvm_source utils;
-        #   llvm_libcxxabi = libcxxabi;
-        #   stdenv = stdenv';
-        # });
-
-        # ullvm = pkgs.stellvmPackages_17;
-        # clang' = pkgs.wrapCCWith rec {
-        #   libcxx = ullvm.libcxx;
-        #   cc = ullvm.clang;
-        #   libc = ullvm.musl;
-        #   bintools = ullvm.bintools;
-        #   extraPackages = [
-        #     libcxxabi
-        #     compiler-rt
-        #   ] ++ pkgs.lib.optionals (!pkgs.stdenv.targetPlatform.isWasm) [
-        #     ullvm.libunwind
-        #   ];
-        #   extraBuildCommands = mkExtraBuildCommands cc llvm_source.major compiler-rt;
-        #   nixSupport.cc-cflags =
-        #     [ "-rtlib=compiler-rt"
-        #       "-Wno-unused-command-line-argument"
-        #       "-B${compiler-rt}/lib"
-        #     ]
-        #     ++ pkgs.lib.optional (!pkgs.stdenv.targetPlatform.isWasm) "--unwindlib=libunwind"
-        #     ++ pkgs.lib.optional
-        #       (!stdenv'.targetPlatform.isWasm)
-        #       "-lunwind"
-        #     ++ pkgs.lib.optional pkgs.stdenv.targetPlatform.isWasm "-fno-exceptions";
-        # };
-        # stdenv'' = pkgs.stdenvAdapters.overrideCC pkgs.stdenv clang';
-
-
-        # llvm = (pkgs.callPackage ./nix/llvm {
-        #   inherit llvm_source utils;
-        #   buildLlvmTools = pkgs.llvmPackages_17;
-        #   stdenv = stdenv'';
-        # });
-        # llvm = (pkgs.callPackage ./nix/llvm.nix {
-        #   inherit llvm_source utils;
-
-        #   # llvm_libcxx = libcxx;
-        #   # llvm_libcxxabi = libcxxabi;
-        #   # llvm_compiler-rt = compiler-rt;
-        #   # llvm_libunwind = libunwind;
-        #   stdenv = pkgs.stdenv;
-        # });
-
-
-        # clang' = pkgs.wrapCCWith rec {
-        #   libcxx = llvm;
-        #   cc = llvm;
-        #   libc = pkgs.llvmPackages_17.bintools.libc;
-        #   bintools = pkgs.llvmPackages_17.bintools;
-        #   extraPackages = [
-        #     llvm
-        #   ];
-        #   # extraPackages = [
-        #   #   libcxxabi
-        #   #   compiler-rt
-        #   # ] ++ pkgs.lib.optionals (!pkgs.stdenv.targetPlatform.isWasm) [
-        #   #   ullvm.libunwind
-        #   # ];
-        #   extraBuildCommands = mkExtraBuildCommands cc llvm_source.major;
-        #   nixSupport.cc-cflags =
-        #     [ "-rtlib=compiler-rt"
-        #       "-Wno-unused-command-line-argument"
-        #       "-B${llvm}/lib/"
-        #     ]
-        #     ++ pkgs.lib.optional (!pkgs.stdenv.targetPlatform.isWasm) "--unwindlib=libunwind"
-        #     ++ pkgs.lib.optional
-        #       (!stdenv'.targetPlatform.isWasm)
-        #       "-lunwind"
-        #     ++ pkgs.lib.optional pkgs.stdenv.targetPlatform.isWasm "-fno-exceptions";
-        # };
-        # stdenv'' = pkgs.stdenvAdapters.overrideCC pkgs.stdenv clang';
         llvm = pkgs.llvmPackages_17.llvm.overrideAttrs (old: {
-          propagatedBuildInputs = [];
+          propagatedBuildInputs = [ zlib' ];
         });
 
-        z = pkgs.zlib-ng.overrideAttrs (old: {
-            cmakeFlags = [
-              "-DCMAKE_INSTALL_PREFIX=/"
-              "-DBUILD_SHARED_LIBS=OFF"
-              "-DINSTALL_UTILS=ON"
-              "-DZLIB_COMPAT=ON"
-            ];
-        });
-        #with pkgs;
-        native_build_inputs =
-          let
-            # filterCmakeFlags = xs: builtins.filter
-            #   (x: !(x == "-DCMAKE_CROSSCOMPILING=True" || pkgs.lib.hasPrefix "-DLLVM_TABLEGEN=" x))
-            #   xs;
+        # This is the actual stdenv that we need to use anywhere else
+        stdenv' = pkgs.stdenvAdapters.overrideCC pkgs.stdenv clang';
 
-            git' = pkgs.git.overrideAttrs (old: {
-              preInstallCheck =
-                pkgs.lib.replaceStrings [ ''disable_test t0201-gettext-fallbacks'' ]
-                  [ ''
+        # Just disabling the tests that fails under musl
+        git' = pkgs.git.overrideAttrs (old: {
+          preInstallCheck =
+            pkgs.lib.replaceStrings [ ''disable_test t0201-gettext-fallbacks'' ]
+              [ ''
     disable_test t0201-gettext-fallbacks
     disable_test t2082-parallel-checkout-attributes
     '' ]
-                  old.preInstallCheck;
-            });
+              old.preInstallCheck;
+        });
 
-            # iwyu = (pkgs.include-what-you-use.overrideAttrs (old:
-            #   let
-            #     version = "0.22";
-            #   in {
-            #     inherit version;
-
-            #     src = pkgs.fetchurl {
-            #       url = "${old.meta.homepage}/downloads/${old.pname}-${version}.src.tar.gz";
-            #       hash = "sha256-ajUZGf+JvafJXIlUcmAYaNs9qrlqlYs44DYokNWHYLY=";
-            #     };
-            #   }))
-            # .override {
-            #   llvmPackages = pkgs.__splicedPackages.llvmPackages_17;# .overrideAttrs (oldLLVM: {
-            #   #   cmakeFlags = builtins.trace ">> ${toString(filterCmakeFlags oldLLVM.cmakeFlags)}" filterCmakeFlags oldLLVM.cmakeFlags;
-            #   # });
-            # };
-            # mlir_16' = pkgs.mlir_16.overrideAttrs (old: {
-
-            # });
-            # builtins.trace ">> ${sereneLLVM}"
-          in  (with pkgs; [
-            # sereneLLVM.llvm
-            # sereneLLVM.mlir
-            # sereneLLVM.clang
-            # sereneLLVM.compiler-rt
-            # sereneLLVM.lld
-            # sereneLLVM.libcxx
-            # sereneLLVM.libcxxabi
-
+        native_build_inputs = (with pkgs; [
             cmake
             ninja
             ccache
@@ -325,38 +176,20 @@
             zsh-syntax-highlighting
             python3
             iwyu
-            # mlir17
-            # llvm17
-            # cr17
-            # cc17
-            # libcxx17
-            # libcxxabi17
-            # lld17
-            # libunwind17
             gc
-            #musl
             llvm
-
-            #llvmPackages_17.llvm
             llvmPackages_17.mlir
             llvmPackages_17.clang
           ]);
 
         build_inputs = with pkgs; [
           gc
-          #musl
           gtest
           gmock
-          #llvmPackages_17.llvm
-          z
+          zlib'
           llvm
           llvmPackages_17.mlir
           llvmPackages_17.clang
-
-          # llvmPackages_17.libcxx
-          # llvmPackages_17.libcxxabi
-          # llvmPackages_17.compiler-rt
-          # zstd
         ];
 
       in {
