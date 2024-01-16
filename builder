@@ -48,22 +48,6 @@ ME=$(cd "$(dirname "$0")/." >/dev/null 2>&1 ; pwd -P)
 # shellcheck source=./scripts/utils.sh
 source "$ME/scripts/utils.sh"
 
-# shellcheck source=./scripts/devfs.sh
-source "$ME/scripts/devfs.sh"
-
-# -----------------------------------------------------------------------------
-# Dependencies
-# -----------------------------------------------------------------------------
-# The builder script can download the toolchain for linux X86_64 and set it up.
-# The toolchain is based on Musl, but you don't have to use it. But be aware
-# that using glibc with serene means that you can't cross compile with it.
-
-# Here is the version of llvm that we use
-LLVM_VERSION="da3cd333bea572fb10470f610a27f22bcb84b08c"
-LLVM_MAJOR_VERSION="16"
-
-export LLVM_VERSION LLVM_MAJOR_VERSION
-
 # -----------------------------------------------------------------------------
 # CONFIG VARS
 # -----------------------------------------------------------------------------
@@ -79,9 +63,6 @@ if [[ "$CXX" = "" ]]; then
     export CXX
 fi
 
-# The repository to push/pull packages to/from.
-DEV_HEROES="https://devheroes.codes"
-
 BUILD_DIR_NAME="build"
 export BUILD_DIR_NAME
 
@@ -90,14 +71,6 @@ export BUILD_DIR
 
 SERENE_HOME_DIR="$HOME/.serene"
 export SERENE_HOME_DIR
-
-TOOLCHAIN_DIR="$SERENE_HOME_DIR/toolchain"
-export TOOLCHAIN_DIR
-
-# Set this to anything beside true if you don't want the builder
-# script to manage the toolchain. E.g. you have your own toolchain
-USE_SERENE_TOOLCHAIN="true"
-export USE_SERENE_TOOLCHAIN
 
 # Serene subprojects. We use this array to run common tasks on all the projects
 # like running the test cases
@@ -112,16 +85,6 @@ export ASAN_OPTIONS
 
 LSAN_OPTIONS=suppressions="$ME/.ignore_sanitize"
 export LSAN_OPTIONS
-
-# shellcheck source=./scripts/toolchain.sh
-#source "$ME/scripts/toolchain.sh"
-
-
-# -----------------------------------------------------------------------------
-# Initialization
-# -----------------------------------------------------------------------------
-#mkdir -p "$TOOLCHAIN_DIR"
-
 
 # -----------------------------------------------------------------------------
 # Helper functions
