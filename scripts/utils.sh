@@ -15,7 +15,6 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
-set -e
 
 # -----------------------------------------------------------------------------
 # Helper functions
@@ -70,67 +69,4 @@ function get_version() {
     # _pop
 
     git ls-tree HEAD "$1" | awk '{ print $3 }'
-}
-
-function http_push() {
-    if [[ -z "$DEV_HEROES_TOKEN" ]]; then
-        error "\$DEV_HEROES_TOKEN is not set."
-        exit 1
-    fi
-
-    local pkg_name
-    local version
-
-    pkg_name="$1"
-    version="$2"
-
-    curl "$DEV_HEROES/api/packages/serene/generic/$pkg_name/$version/$pkg_name.$version.zstd" \
-         --upload-file "$pkg_name.$version.zstd" \
-         --progress-bar \
-         -H "accept: application/json" \
-         -H "Authorization: token $DEV_HEROES_TOKEN" \
-         -H "Content-Type: application/json"
-}
-
-function http_pull() {
-    local pkg_name
-    local version
-    local output
-    local url
-
-    pkg_name="$1"
-    version="$2"
-    output="$3"
-    url="$DEV_HEROES/api/packages/serene/generic/$pkg_name/$version/$pkg_name.$version.tar.zstd"
-
-    info "Fetching '$url'..."
-
-    if curl "$url" --fail --progress-bar -o "$output"; then
-        return 0
-    else
-        return 4
-    fi
-}
-
-function clone_dep() {
-    local dest
-    local repo
-    local version
-    repo="$1"
-    version="$2"
-    dest="$3"
-
-    if [[ -d "$dest" ]]; then
-        return
-    fi
-
-    #mkdir -p "$dest"
-
-    #git init -b master
-    git clone --depth=1 "$repo" "$dest"
-    _push "$dest"
-    #git remote add origin "$repo"
-    git fetch --depth=1 --filter=tree:0 origin "$version"
-    git reset --hard FETCH_HEAD
-    _pop
 }

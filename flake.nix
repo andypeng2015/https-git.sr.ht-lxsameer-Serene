@@ -26,7 +26,7 @@
       let
         # Out zsh configuration directory. mkShell will pick up the .zshrc
         # from this directory.
-        zshDir = ./scripts/zsh;
+        zshDir = ./scripts;
 
         # Most of these overlays are do to bugs and problems
         # in upstream nixpkgs. But thanks to their design
@@ -89,7 +89,7 @@
                             else [];
             });
 
-            libbsd = prev.libbsd.overrideAttrs (old: { #old.NIX_LDFLAGS ++
+             libbsd = prev.libbsd.overrideAttrs (old: { #old.NIX_LDFLAGS ++
               NIX_LDFLAGS = if prev.stdenv.cc.isClang
                             then [ "--undefined-version" ]
                             else [];
@@ -124,6 +124,8 @@
 
         # Create a package set based on the build system
         pkgs = utils.get_pkgs system overlays;
+
+        nativePkgs = import nixpkgs { inherit system overlays; };
 
         # Create a stdenv based on LLVM 17
         stdenv = pkgs.stdenvAdapters.overrideCC pkgs.stdenv pkgs.llvmPackages_17.clangUseLLVM;
@@ -174,14 +176,17 @@
             iwyu
         ]);
 
-        buildDevToolsDeps = (with pkgs; [
-          ccache
-          git'
-          python3
+        shellTools = (with pkgs; [
           zsh
           zsh-autosuggestions
           zsh-autocomplete
           zsh-syntax-highlighting
+        ]);
+
+        buildDevToolsDeps = (with pkgs; [
+          ccache
+          git'
+          python3
         ]);
 
         buildDeps = (with pkgs; [
@@ -195,16 +200,37 @@
         testDeps = (with pkgs; [
           gtest
           gmock
+          gbenchmark
+        ]);
+
+        mathDeps = (with nativePkgs; [
+          idris2
+          agda
+          git
+          zsh
+          zsh-autosuggestions
+          zsh-autocomplete
+          zsh-syntax-highlighting
         ]);
 
       in {
         inherit pkgs;
         devShells.default = (pkgs.mkShell.override { stdenv = stdenv';}) {
-          nativeBuildInputs = buildDevToolsDeps ++ buildToolsDeps;
+          nativeBuildInputs = buildDevToolsDeps ++ buildToolsDeps ++ shellTools;
           buildInputs = buildDeps ++ testDeps;
           shellHook =
             ''
-                ZDOTDIR=${zshDir} zsh -d && exit
+              BUILDER= ZDOTDIR=${zshDir} zsh -d && exit
+            '';
+        };
+
+        # This shell is gcc based and we use it only
+        # for the mathematics side of our design
+        devShells.math = nativePkgs.mkShell {
+          nativeBuildInputs = mathDeps;
+          shellHook =
+            ''
+              BUILDER=math ZDOTDIR=${zshDir} zsh -d -i && exit
             '';
         };
 

@@ -23,6 +23,19 @@
 
 #include <cstdint>
 
+// Steps for defining a new type:
+// 1. Define the type former
+// 2. Type constructors
+// 3. Type eliminators
+// 4. Computation rule (eval rules)
+// 5. (optional) A uniqueness principle
+
+// Types to create:
+// Universe
+// Unit Type
+// Dependent Function Type
+// Pair (or even better, records)
+
 typedef struct {
   const TypeID id;
   const char *name;
