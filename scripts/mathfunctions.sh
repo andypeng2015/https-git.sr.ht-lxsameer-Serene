@@ -40,6 +40,12 @@ source "$ME/scripts/utils.sh"
 
 
 
+function build-pdf() { ## Build the give tex file as pdf
+    rm -rf "$BUILD_DIR/maths/"
+    mkdir -p "$BUILD_DIR/maths/"
+    latexmk -f -xelatex -interaction=nonstopmode -output-directory="$BUILD_DIR/maths/" "$1"
+}
+
 function help() { ## Print out this help message
     echo "Commands:"
     grep -E '^function [a-zA-Z0-9_-]+\(\) \{ ## .*$$' "$ME/scripts/mathfunctions.sh" | \

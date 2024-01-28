@@ -67,7 +67,7 @@ zstyle ':completion:*:kill:*' command 'ps -u $USER -o pid,%cpu,tty,cputime,cmd'
 echo "Welcome to serene's development environment"
 
 PROMPT='
-%F{015}[%F{099}SERENE%F{015}][%F{198}$(git branch --show-current)%F{015}]
+%F{015}[%F{099}${BUILDER:-SERENE}%F{015}][%F{198}$(git branch --show-current)%F{015}]
 %F{005}%~%F{003} $(user_prompt)%f'
 
 
@@ -83,10 +83,19 @@ echo -e "\nUse the 'help' command to view a list of helpers.\n"
 ME=$(cd "$(dirname "$0")/." >/dev/null 2>&1 ; pwd -P)
 export ME
 
+BUILD_DIR_NAME="build"
+export BUILD_DIR_NAME
+
+BUILD_DIR="$ME/$BUILD_DIR_NAME"
+export BUILD_DIR
+
+SERENE_HOME_DIR="$HOME/.serene"
+export SERENE_HOME_DIR
+
 VERSION="0.9.0"
+builder="${BUILDER:l}"
 
-
-. "$ME/scripts/${BUILDER}functions.sh"
+. "$ME/scripts/${builder}functions.sh"
 
 
 export PROMPT

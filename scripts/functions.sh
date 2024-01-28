@@ -53,14 +53,6 @@ if [[ "$CXX" = "" ]]; then
     export CXX
 fi
 
-BUILD_DIR_NAME="build"
-export BUILD_DIR_NAME
-
-BUILD_DIR="$ME/$BUILD_DIR_NAME"
-export BUILD_DIR
-
-SERENE_HOME_DIR="$HOME/.serene"
-export SERENE_HOME_DIR
 
 # Serene subprojects. We use this array to run common tasks on all the projects
 # like running the test cases

@@ -203,6 +203,30 @@
           gbenchmark
         ]);
 
+
+
+        tex = nativePkgs.texlive.combine {
+          inherit (nativePkgs.texlive)
+            scheme-minimal
+            latex-bin
+            latexmk
+            xelatex-dev
+            sourcesanspro
+            xkeyval
+            etoolbox
+            titlesec
+            fontspec
+            hyperref
+            mfirstuc
+            parskip
+            geometry
+            pdftexcmds
+            infwarerr
+            kvoptions
+          ;
+        };
+
+
         mathDeps = (with nativePkgs; [
           idris2
           agda
@@ -211,7 +235,9 @@
           zsh-autosuggestions
           zsh-autocomplete
           zsh-syntax-highlighting
+          tex
         ]);
+
 
       in {
         inherit pkgs;
@@ -227,10 +253,11 @@
         # This shell is gcc based and we use it only
         # for the mathematics side of our design
         devShells.math = nativePkgs.mkShell {
-          nativeBuildInputs = mathDeps;
+          #nativeBuildInputs = mathDeps;
+          buildInputs = mathDeps;
           shellHook =
             ''
-              BUILDER=math ZDOTDIR=${zshDir} zsh -d -i && exit
+              BUILDER=Math ZDOTDIR=${zshDir} zsh -d && exit
             '';
         };
 
