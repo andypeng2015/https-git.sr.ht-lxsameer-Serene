@@ -31,3 +31,5 @@ docs/spec.pdf
 .tex
 .pdf
 docs/overall_picture.png
+.direnv/
+.pre-commit-config.yaml
