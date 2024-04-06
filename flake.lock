@@ -5,11 +5,11 @@
         "systems": "systems"
       },
       "locked": {
-        "lastModified": 1701680307,
-        "narHash": "sha256-kAuep2h5ajznlPMD9rnQyffWG8EM/C73lejGofXvdM8=",
+        "lastModified": 1710146030,
+        "narHash": "sha256-SZ5L6eA7HJ/nmkzGG7/ISclqe6oZdOZTNoesiInkXPQ=",
         "owner": "numtide",
         "repo": "flake-utils",
-        "rev": "4022d587cbbfd70fe950c1e2083a02621806a725",
+        "rev": "b1d9ab70662946ef0850d488da1c9019f3a9752a",
         "type": "github"
       },
       "original": {
@@ -20,18 +20,16 @@
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1705092417,
-        "narHash": "sha256-01pTqprf3NvQijvxkQjwx2c6uevB4MZKooIcf+RTYHA=",
-        "owner": "lxsameer",
-        "repo": "nixpkgs",
-        "rev": "e1f7865bce4d52d30dd1d61e79798ee2765cc2b0",
-        "type": "github"
+        "dirtyRev": "1681ff1c67b9e337c204178d4cd85c9327e35eff-dirty",
+        "dirtyShortRev": "1681ff1c67b9-dirty",
+        "lastModified": 1712254141,
+        "narHash": "sha256-r283uWBsHhcmTMIcAlGbM8c9wnc8b9AFweeNXnggbD8=",
+        "type": "git",
+        "url": "file:///home/lxsameer/src/nixpkgs"
       },
       "original": {
-        "owner": "lxsameer",
-        "repo": "nixpkgs",
-        "rev": "e1f7865bce4d52d30dd1d61e79798ee2765cc2b0",
-        "type": "github"
+        "type": "git",
+        "url": "file:///home/lxsameer/src/nixpkgs"
       }
     },
     "root": {
