@@ -13,22 +13,18 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
-{ nixpkgs }:
-{
-  get_pkgs = system: overlays:
-    {
-      host = import nixpkgs { inherit system; };
-      target =
-        if system == "x86_64-linux"
-        then import nixpkgs {
-          inherit system overlays;
-          linker = "lld";
-          crossSystem = nixpkgs.lib.systems.examples.musl64 // { useLLVM = true; };
-          # config.replaceCrossStdenv = { buildPackages, baseStdenv }:
-          #   buildPackages.stdenvAdapters.overrideCC baseStdenv buildPackages.llvmPackages_17.clangUseLLVM;
-        }
-        else import nixpkgs {
-          inherit system overlays;
+{ nixpkgs }: {
+  get_pkgs = system: overlays: {
+    host = import nixpkgs { inherit system; };
+    target = if system == "x86_64-linux" then
+      import nixpkgs {
+        inherit system overlays;
+        linker = "lld";
+        crossSystem = nixpkgs.lib.systems.examples.musl64 // {
+          useLLVM = true;
         };
-    };
+      }
+    else
+      import nixpkgs { inherit system overlays; };
+  };
 }
