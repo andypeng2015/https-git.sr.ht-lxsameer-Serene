@@ -2,20 +2,21 @@
 #
 # Copyright (c) 2019-2024 Sameer Rahmani <lxsameer@gnu.org>
 #
-# This program is free software; you can redistribute it and/or modify
-# it under the terms of the GNU General Public License as published by
-# the Free Software Foundation, version 2.
+# This program is free software; you can redistribute it and/or modify it under
+# the terms of the GNU General Public License as published by the Free Software
+# Foundation, version 2.
 #
-# This program is distributed in the hope that it will be useful,
-# but WITHOUT ANY WARRANTY; without even the implied warranty of
-# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
-# GNU General Public License for more details.
+# This program is distributed in the hope that it will be useful, but WITHOUT
+# ANY WARRANTY; without even the implied warranty of MERCHANTABILITY or FITNESS
+# FOR A PARTICULAR PURPOSE.  See the GNU General Public License for more
+# details.
 #
-# You should have received a copy of the GNU General Public License
-# along with this program.  If not, see <http://www.gnu.org/licenses/>.
+# You should have received a copy of the GNU General Public License along with
+# this program.  If not, see <http://www.gnu.org/licenses/>.
 cmake_minimum_required(VERSION 3.19)
 
-project(Serene
+project(
+  Serene
   VERSION 1.0.0
   DESCRIPTION "A modern typed Lisp."
   LANGUAGES CXX C)
@@ -42,19 +43,19 @@ option(SERENE_ENABLE_DEVTOOLS "Enable the devtools build" OFF)
 option(SERENE_DISABLE_MUSL "Disable musl libc (Musl is recommended)." OFF)
 option(SERENE_DISABLE_LIBCXX "Disable libc++ (libc++ is recommended)." OFF)
 option(SERENE_DISABLE_COMPILER_RT
-  "Disable compiler-rt (compiler-rt is recommended)." OFF)
+       "Disable compiler-rt (compiler-rt is recommended)." OFF)
 
-# LLVM
-# Info about the target llvm build
+# LLVM Info about the target llvm build
 option(LLVM_USE_PERF "If the target LLVM build is built with LLVM_USE_PERF" OFF)
 
-# Only do these if this is the main project, and not if it is included through add_subdirectory
+# Only do these if this is the main project, and not if it is included through
+# add_subdirectory
 if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
-  ## Settings =======================
+  # Settings =======================
 
   set(C_STANDARD 17)
   # specify the C++ standard
-  if (CPP_20_SUPPORT)
+  if(CPP_20_SUPPORT)
     set(CMAKE_CXX_STANDARD 20)
   else()
     set(CMAKE_CXX_STANDARD 17)
@@ -66,8 +67,8 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
     find_program(CLANG_TIDY_PATH NAMES clang-tidy REQUIRED)
   endif()
 
-  # We use iwyu intensively. For the version details check out the
-  # submodule at `deps/include-what-you-use`
+  # We use iwyu intensively. For the version details check out the submodule at
+  # `deps/include-what-you-use`
   find_program(iwyu NAMES include-what-you-use iwyu REQUIRED)
   set(iwyu_path ${iwyu})
 
@@ -79,7 +80,6 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
 
   # Let's nicely support folders in IDEs
   set_property(GLOBAL PROPERTY USE_FOLDERS ON)
-
 
   # Setup the basic compiler flags
   add_compile_options(
@@ -109,38 +109,49 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
 
     if(CCACHE_PROGRAM)
       message(STATUS "Found CCache")
-      set(SERENE_CCACHE_MAXSIZE "" CACHE STRING "Size of ccache")
-      set(SERENE_CCACHE_DIR "" CACHE STRING "Directory to keep ccached data")
-      set(SERENE_CCACHE_PARAMS "CCACHE_CPP2=yes CCACHE_HASHDIR=yes"
-        CACHE STRING "Parameters to pass through to ccache")
+      set(SERENE_CCACHE_MAXSIZE
+          ""
+          CACHE STRING "Size of ccache")
+      set(SERENE_CCACHE_DIR
+          ""
+          CACHE STRING "Directory to keep ccached data")
+      set(SERENE_CCACHE_PARAMS
+          "CCACHE_CPP2=yes CCACHE_HASHDIR=yes"
+          CACHE STRING "Parameters to pass through to ccache")
 
       set(CCACHE_PROGRAM "${SERENE_CCACHE_PARAMS} ${CCACHE_PROGRAM}")
 
-      if (SERENE_CCACHE_MAXSIZE)
-        set(CCACHE_PROGRAM "CCACHE_MAXSIZE=${SERENE_CCACHE_MAXSIZE} ${CCACHE_PROGRAM}")
+      if(SERENE_CCACHE_MAXSIZE)
+        set(CCACHE_PROGRAM
+            "CCACHE_MAXSIZE=${SERENE_CCACHE_MAXSIZE} ${CCACHE_PROGRAM}")
       endif()
-      if (SERENE_CCACHE_DIR)
+      if(SERENE_CCACHE_DIR)
         set(CCACHE_PROGRAM "CCACHE_DIR=${SERENE_CCACHE_DIR} ${CCACHE_PROGRAM}")
       endif()
       message(STATUS "Using CCACHE: ${CCACHE_PROGRAM}")
       set_property(GLOBAL PROPERTY RULE_LAUNCH_COMPILE ${CCACHE_PROGRAM})
     else()
-      message(FATAL_ERROR "Unable to find the program ccache. Set SERENE_DISABLE_CCACHE to ON")
+      message(
+        FATAL_ERROR
+          "Unable to find the program ccache. Set SERENE_DISABLE_CCACHE to ON")
     endif()
   endif()
 
   if(SERENE_BUILD_TESTING)
     enable_testing()
     find_package(GTest REQUIRED)
-    # For Windows: Prevent overriding the parent project's compiler/linker settings
-    set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)
+    # For Windows: Prevent overriding the parent project's compiler/linker
+    # settings
+    set(gtest_force_shared_crt
+        ON
+        CACHE BOOL "" FORCE)
   endif()
 
   add_link_options(-Wl,-Map=output.map)
-  # LLVM setup ==================================================================
-  # Why not specify the version?
-  # Since we use the development version of the LLVM all the time it doesn't
-  # make sense to use a version here
+  # LLVM setup
+  # ================================================================== Why not
+  # specify the version? Since we use the development version of the LLVM all
+  # the time it doesn't make sense to use a version here
   find_package(LLVM REQUIRED CONFIG)
   find_package(MLIR REQUIRED CONFIG)
   find_package(LLD REQUIRED CONFIG)
@@ -171,30 +182,26 @@ if(CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)
   include(HandleLLVMOptions)
   include(AddClang)
 
-  # This goes against the CMake's best practices to add
-  # these kind of settings to the targets only. But this
-  # is what LLVM recommends and we will stick to their
-  # recommendation.
+  # This goes against the CMake's best practices to add these kind of settings
+  # to the targets only. But this is what LLVM recommends and we will stick to
+  # their recommendation.
   include_directories(SYSTEM ${LLVM_INCLUDE_DIRS})
   add_definitions(${LLVM_DEFINITIONS})
 
-  # /LLVM setup =================================================================
-  #add_subdirectory(serene-tblgen)
+  # /LLVM setup
+  # =================================================================
+  # add_subdirectory(serene-tblgen)
   add_subdirectory(serene)
-  # include(tablegen-serene)
-  # Create the tools we use to compile Serene
+  # include(tablegen-serene) Create the tools we use to compile Serene
 
-  # The compiled library code is here
-  # add_subdirectory(libserene)
-  # The static library containing builtin special forms and functions
-  # add_subdirectory(core)
-  # Binary tools of the compiler
-  # add_subdirectory(serenec)
-  # add_subdirectory(serene-repl)
+  # The compiled library code is here add_subdirectory(libserene) The static
+  # library containing builtin special forms and functions
+  # add_subdirectory(core) Binary tools of the compiler
+  # add_subdirectory(serenec) add_subdirectory(serene-repl)
 
   # add_subdirectory(devtools)
 
-  if (SERENE_ENABLE_DOCS)
+  if(SERENE_ENABLE_DOCS)
     add_subdirectory(docs)
   endif()
 endif()
