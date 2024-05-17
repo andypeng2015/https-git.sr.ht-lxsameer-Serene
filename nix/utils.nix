@@ -14,9 +14,8 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
 { nixpkgs }: {
-  get_pkgs = system: overlays: {
-    host = import nixpkgs { inherit system; };
-    target = if system == "x86_64-linux" then
+  getPkgs = system: overlays:
+    if system == "x86_64-linux" then
       import nixpkgs {
         inherit system overlays;
         linker = "lld";
@@ -26,5 +25,5 @@
       }
     else
       import nixpkgs { inherit system overlays; };
-  };
+
 }

@@ -13,76 +13,86 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
-{ ... }: {
+{ ... }:
+with builtins;
+let getEnv = p: (p.env or { }).NIX_LDFLAGS or p.NIX_LDFLAGS or "";
+in {
   # Most of these overlays are do to bugs and problems
   # in upstream nixpkgs. But thanks to their design
   # We can fix them using these overlays and contribute
   # them upstream little by little.
-  muslComp = (final: prev: {
-    p11-kit = prev.p11-kit.overrideAttrs
-      (old: { patches = [ ./nix/patches/p11-kit_skip_test.patch ]; });
+  sereneDev = (final: prev:
+    if !prev.stdenv.hostPlatform.isLinux then
+      prev
+    else {
 
-    cpio = prev.cpio.overrideAttrs (old: {
-      nativeBuildInputs = [ prev.autoreconfHook ];
-      NIX_CFLAGS_COMPILE = "-Wno-implicit-function-declaration";
+      p11-kit = prev.p11-kit.overrideAttrs
+        (old: { patches = [ ./nix/patches/p11-kit_skip_test.patch ]; });
+
+      cpio = prev.cpio.overrideAttrs (old: {
+        nativeBuildInputs = [ final.autoreconfHook ];
+        NIX_CFLAGS_COMPILE = "-Wno-implicit-function-declaration";
+      });
+
+      libedit = prev.libedit.overrideAttrs (old: {
+        # Musl is ISO 10646 compliant but doesn't define __STDC_ISO_10646__ we need to do it ourselves
+        NIX_CFLAGS_COMPILE = "-D__STDC_ISO_10646__=201103L";
+      });
+
+      elfutils = prev.elfutils.overrideAttrs (old: {
+        # libcxx does not have __cxa_demangle
+        configureFlags = old.configureFlags ++ [ "--disable-demangler" ];
+      });
+
+      ccache = prev.ccache.overrideAttrs (old: {
+        nativeBuildInputs = old.nativeBuildInputs ++ [ final.elfutils ];
+      });
+
+      # We don't need systemd at all
+      util-linux = prev.util-linux.override { systemdSupport = false; };
+
+      # libpam exmaples use glibc. We need to disable them
+      linux-pam = prev.linux-pam.overrideAttrs (old: {
+        postConfigure = ''
+          sed 's/examples//' -i Makefile
+        '';
+      });
+
+      #=============================================================
+      # Since we're using lld-18, and --no-undefined-version is the
+      # default in lld-18. We need to explicitly turn it off for
+      # these problematic packages untill they fix it upstream.
+      libxcrypt = prev.libxcrypt.overrideAttrs (old: {
+        env.NIX_LDFLAGS = "${getEnv old} --undefined-version";
+
+        #old.NIX_FLAGS ++ final.lib.optional (prev.stdenv.cc.isClang)
+      });
+
+      ncurses = prev.ncurses.overrideAttrs
+        (old: { env.NIX_LDFLAGS = "${getEnv old} --undefined-version"; });
+
+      libbsd = prev.libbsd.overrideAttrs (old: {
+        env.NIX_LDFLAGS = "${getEnv old} --undefined-version";
+        # NIX_LDFLAGS = [ ] ++ final.lib.optional (prev.stdenv.cc.isClang)
+        #   [ "--undefined-version" ];
+      });
+
+      libxml2 = prev.libxml2.overrideAttrs (old: {
+        env.NIX_LDFLAGS = "${getEnv old} --undefined-version";
+        propagatedBuildInputs = old.propagatedBuildInputs
+          ++ [ final.zlib.static ];
+        # NIX_LDFLAGS = [ ] ++ final.lib.optional (prev.stdenv.cc.isClang)
+        #   [ "--undefined-version" ];
+      });
+
+      # binutils = prev.binutils.overrideAttrs (old: {
+      #   env.NIX_LDFLAGS = (getEnv old NIX_LDFLAGS " ") ++ "--undefined-version";
+      #   buildInputs = [ final.zlib final.gettext final.zlib.static ];
+      # });
+
     });
 
-    libedit = prev.libedit.overrideAttrs (old: {
-      # Musl is ISO 10646 compliant but doesn't define __STDC_ISO_10646__ we need to do it ourselves
-      NIX_CFLAGS_COMPILE = "-D__STDC_ISO_10646__=201103L";
-    });
-
-    elfutils = prev.elfutils.overrideAttrs (old: {
-      # libcxx does not have __cxa_demangle
-      configureFlags = old.configureFlags ++ [ "--disable-demangler" ];
-    });
-
-    ccache = prev.ccache.overrideAttrs (old: {
-      nativeBuildInputs = old.nativeBuildInputs ++ [ final.elfutils ];
-    });
-
-    # We don't need systemd at all
-    util-linux = prev.util-linux.override { systemdSupport = false; };
-
-    # libpam exmaples use glibc. We need to disable them
-    linux-pam = prev.linux-pam.overrideAttrs (old: {
-      postConfigure = ''
-        sed 's/examples//' -i Makefile
-      '';
-    });
-
-    #=============================================================
-    # Since we're using lld-18, and --no-undefined-version is the
-    # default in lld-18. We need to explicitly turn it off for
-    # these problematic packages untill they fix it upstream.
-    libxcrypt = prev.libxcrypt.overrideAttrs (old: {
-      NIX_LDFLAGS = [ ] ++ final.lib.optional (prev.stdenv.cc.isClang)
-        [ "--undefined-version" ];
-    });
-
-    ncurses = prev.ncurses.overrideAttrs (old: {
-      NIX_LDFLAGS = [ ] ++ final.lib.optional (prev.stdenv.cc.isClang)
-        [ "--undefined-version" ];
-    });
-
-    libbsd = prev.libbsd.overrideAttrs (old: {
-      NIX_LDFLAGS = [ ] ++ final.lib.optional (prev.stdenv.cc.isClang)
-        [ "--undefined-version" ];
-    });
-
-    libxml2 = prev.libxml2.overrideAttrs (old: {
-      propagatedBuildInputs = old.propagatedBuildInputs ++ [ prev.zlib.static ];
-      NIX_LDFLAGS = [ ] ++ final.lib.optional (prev.stdenv.cc.isClang)
-        [ "--undefined-version" ];
-    });
-
-    binutils = prev.binutils.overrideAttrs (old: {
-      buildInputs = [ prev.zlib prev.gettext prev.zlib.static ];
-      NIX_LDFLAGS = [ "--undefined-version" ];
-    });
-
-    #==============================================================
-
+  iwyu = (final: prev: {
     iwyu = (prev.include-what-you-use.overrideAttrs (old:
       let version = "0.22";
       in {
@@ -96,5 +106,6 @@
         cmakeFlags = [ "-DCMAKE_PREFIX_PATH=${prev.llvmPackages_18.llvm.dev}" ];
 
       })).override { llvmPackages = prev.__splicedPackages.llvmPackages_18; };
+
   });
 }
