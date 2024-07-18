@@ -16,9 +16,9 @@
 {
   description = "Serene programming language";
 
-  inputs.nixpkgs.url =
-    "github:lxsameer/nixpkgs/c738ee8ad1c35383037c20fa13eaac17c8ae98c5";
-  #inputs.nixpkgs.url = "/home/lxsameer/src/nixpkgs/";
+  # inputs.nixpkgs.url =
+  #   "github:lxsameer/nixpkgs/c738ee8ad1c35383037c20fa13eaac17c8ae98c5";
+  inputs.nixpkgs.url = "/home/lxsameer/src/nixpkgs/";
   inputs.git-hooks.url = "github:cachix/git-hooks.nix";
   inputs.flake-parts.url = "github:hercules-ci/flake-parts";
 
@@ -30,11 +30,12 @@
       perSystem = { config, self', inputs', system, pkgs, lib, ... }:
         let
           version = "1.0.0";
+          # Just to be specific visually
+          hostPkgs = pkgs;
 
           overlays = (lib.attrsets.attrValues (import ./nix/overlays.nix { }));
-          utils = import ./nix/utils.nix { inherit nixpkgs; };
+          utils = hostPkgs.callPackage ./nix/utils.nix { inherit nixpkgs; };
 
-          hostPkgs = pkgs;
           targetPkgs = utils.getPkgs system overlays;
 
           # Create a stdenv based on LLVM
@@ -62,7 +63,8 @@
               ++ [ targetPkgs.zlib.static ];
           });
 
-          llvm = targetPkgs.llvmPackages_18.llvm.overrideAttrs
+          llvmPackages = targetPkgs.pkgsLLVM.llvmPackages_18;
+          llvm = llvmPackages.llvm.overrideAttrs
             (old: { propagatedBuildInputs = [ targetPkgs.zlib.static ]; });
 
           # This is the actual stdenv that we need to use anywhere else
@@ -71,19 +73,30 @@
 
           nativeBuildToolsDeps = (with hostPkgs; [ cmake ninja ccache ]);
 
-          buildToolsDeps = (with targetPkgs; [
-            llvm
-            llvmPackages_18.mlir
-            llvmPackages_18.clang
-            iwyu
-          ]);
+          staticLibxml2 = targetPkgs.libxml2.override { enableStatic = true; };
 
-          buildDeps = (with targetPkgs; [
+          libcxx = llvmPackages.libcxx.override { enableShared = false; };
+
+          buildToolsDeps = builtins.trace "<< ${llvm} ${llvm.dev}"
+            (with targetPkgs.pkgsLLVM; [
+              llvm
+              llvm.dev
+              llvmPackages.mlir
+              llvmPackages.clang
+              llvmPackages.lld
+              iwyu
+            ]);
+
+          buildDeps = (with targetPkgs.pkgsLLVM; [
             gc
             zlib'
             llvm
-            llvmPackages_18.mlir
-            llvmPackages_18.clang
+            llvm.dev
+            libcxx
+            llvmPackages.compiler-rt
+            llvmPackages.mlir
+            llvmPackages.libclang
+            llvmPackages.lld.dev
           ]);
 
           testDeps = (with hostPkgs; [ gtest gmock gbenchmark ]);
@@ -93,7 +106,8 @@
             (targetPkgs.mkShell.override { stdenv = stdenv'; }) {
               inherit (self.checks.${system}.git-hook-check) shellHook;
 
-              nativeBuildInputs = nativeBuildToolsDeps ++ buildToolsDeps;
+              nativeBuildInputs = nativeBuildToolsDeps ++ buildToolsDeps
+                ++ [ utils.build utils.compile ];
               buildInputs = buildDeps ++ testDeps
                 ++ self.checks.${system}.git-hook-check.enabledPackages;
             };
@@ -123,7 +137,6 @@
                 };
                 shellcheck.enable = true;
                 cmake-format.enable = true;
-
               };
             };
           };

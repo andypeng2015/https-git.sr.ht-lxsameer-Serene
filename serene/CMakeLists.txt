@@ -42,7 +42,7 @@ target_include_directories(
   serene SYSTEM
   PUBLIC # We don't want the generated files from table gen to be treated as
          # local since the contain warnings
-         ${PROJECT_BINARY_DIR}/serene/include)
+         ${PROJECT_BINARY_DIR}/serene/include ${LLVM_INCLUDE_DIR})
 
 target_link_libraries(serene PRIVATE LLVMSupport)
 
@@ -52,7 +52,8 @@ configure_file(${CMAKE_CURRENT_SOURCE_DIR}/include/serene/config.h.in
 
 target_compile_options(
   serene
-  PRIVATE $<$<NOT:$<BOOL:${SERENE_DISABLE_LIBCXX}>>:-stdlib=libc++>
+  PRIVATE $<$<NOT:$<BOOL:${SERENE_DISABLE_LIBCXX}>>:-stdlib=libc++
+          -lc++abi>
           # LLVM has it's own RTTI
           -fno-rtti
           -fno-builtin-strlen

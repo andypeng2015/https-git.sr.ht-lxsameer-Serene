@@ -13,7 +13,7 @@
 #
 # You should have received a copy of the GNU General Public License along with
 # this program.  If not, see <http://www.gnu.org/licenses/>.
-cmake_minimum_required(VERSION 3.19)
+cmake_minimum_required(VERSION 3.28)
 
 project(
   Serene
@@ -23,11 +23,6 @@ project(
 
 # Clangd command file
 set(CMAKE_EXPORT_COMPILE_COMMANDS 1)
-
-# =============================================================================
-# Policies
-# =============================================================================
-cmake_policy(SET CMP0116 OLD)
 
 # =============================================================================
 # User Options
@@ -47,6 +42,10 @@ option(SERENE_DISABLE_COMPILER_RT
 
 # LLVM Info about the target llvm build
 option(LLVM_USE_PERF "If the target LLVM build is built with LLVM_USE_PERF" OFF)
+
+if(NOT SERENE_DISABLE_LIBCXX)
+  set(LLVM_ENABLE_LIBCXX ON)
+endif()
 
 # Only do these if this is the main project, and not if it is included through
 # add_subdirectory
