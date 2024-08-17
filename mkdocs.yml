@@ -1,10 +1,10 @@
 site_name: Serene Programming Language
 site_description: A modern, typed lisp
 site_author: lxsameer
-repo_url: https://devheroes.codes/serene/serene
+repo_url: https://sr.ht/~lxsameer/Serene/
 repo_name: Serene
 copyright: Copyright &copy; 2019 - 2024 Sameer Rahmani
-edit_uri: _edit/master/docs/pages/
+# edit_uri: _edit/master/docs/pages/
 docs_dir: ./docs/pages
 site_dir: ./build/docs
 nav:
@@ -40,19 +40,8 @@ theme:
     - content.code.annotate
   palette:
     - scheme: slate
-      # toggle:
-      #   icon: material/brightness-4
-      #   name: Switch to light mode
       primary: deep purple
       accent: amber
-      # # Palette toggle for light mode
-      # - scheme: default
-      #   toggle:
-      #     icon: material/brightness-7
-      #     name: Switch to dark mode
-      #   primary: deep purple
-      #   accent: amber
-      # # Palette toggle for dark mode
 plugins:
   # - git-revision-date-localized:
   #     enable_creation_date: false

@@ -3,6 +3,21 @@ title: Resources
 ---
 # Development Resource
 
+## Haskell
+- [Megaparsec tutorial](https://markkarpov.com/tutorial/megaparsec.html)
+- [https://www.learnyouahaskell.com/](https://www.learnyouahaskell.com/)
+- [Static binaries with Haskell](https://vaibhavsagar.com/blog/2018/01/03/static-haskell-nix/)
+- [Compiling a functional language to LLVM](https://danieljharvey.github.io/posts/2023-02-08-llvm-compiler-part-1.html)
+- [An introduction to typeclass metaprogramming](https://lexi-lambda.github.io/blog/2021/03/25/an-introduction-to-typeclass-metaprogramming)
+- [Error reporting made easy](https://github.com/Mesabloo/diagnose)
+- [Existential Haskell](https://blog.sumtypeofway.com/posts/existential-haskell.html)
+- [Falsify: Hypothesis-inspired shrinking for Haskell](https://well-typed.com/blog/2023/04/falsify/)
+- [Fast Haskell: Competing with C at parsing XML](https://chrisdone.com/posts/fast-haskell-c-parsing-xml/)
+- [hasp: Writing a Lisp Interpreter in Haskell](https://ericb.xyz/posts/hasp-lisp-interpreter/)
+
+## Nix
+- [FHS Environment](https://ryantm.github.io/nixpkgs/builders/special/fhs-environments/)
+
 ## LLVM
 - [Brief Overview of LLVM](https://www.infoworld.com/article/3247799/what-is-llvm-the-power-behind-swift-rust-clang-and-more.html)
 - [A bit in depth details on LLVM](https://aosabook.org/en/llvm.html)
@@ -18,14 +33,14 @@ title: Resources
 - [Create a backend](https://llvm.org/docs/TableGen/BackGuide.html#creating-a-new-backend)
 
 ## Data Structures
-- [Pure functional datastructures papaer](https://www.cs.cmu.edu/~rwh/theses/okasaki.pdf)
-- [Dynamic typing: syntax and proof theory](https://reader.elsevier.com/reader/sd/pii/0167642394000042?token=CEFF5C5D1B03FD680762FC4889A14C0CA2BB28FE390EC51099984536E12AC358F3D28A5C25C274296ACBBC32E5AE23CD)
+- [Pure functional datastructures papaer](https://www.cs.cmu.edu/~rwh/students/okasaki.pdf)
+- [Dynamic typing: syntax and proof theory](https://doi.org/10.1016/0167-6423(94)00004-2)
 - [Representing Type Information in Dynamically Typed Languages](https://citeseer.ist.psu.edu/viewdoc/summary?doi=10.1.1.39.4394)
 - [An empirical study on the impact of static typing on software maintainability](https://www.researchgate.net/publication/259634489_An_empirical_study_on_the_impact_of_static_typing_on_software_maintainability)
 - [Mapping High Level Constructs to LLVM IR](https://mapping-high-level-constructs-to-llvm-ir.readthedocs.io/en/latest/)
 
 ## Other languages
-- [Julia: A Fresh Approach toNumerical Computing](https://julialang.org/research/julia-fresh-approach-BEKS.pdf)
+- [Julia: A Fresh Approach toNumerical Computing](https://cn.julialang.org/assets/research/julia-fresh-approach-BEKS.pdf)
 
 
 
@@ -100,7 +115,7 @@ title: Resources
 - [No, dynamic type systems are not inherently more open](https://lexi-lambda.github.io/blog/2020/01/19/no-dynamic-type-systems-are-not-inherently-more-open/)
 
 - Practical Foundations of Programming Languages
-    + [Online copy (2nd Edition Preview)](http://www.cs.cmu.edu/~rwh/pfpl/2nded.pdf)
+    + [Online copy (2nd Edition Preview)](http://www.cs.cmu.edu/~rwh/pfpl)
     + [Dead-tree copy (2nd Edition)](https://www.amazon.com/Practical-Foundations-Programming-Languages-Robert/dp/1107150302)
 
 
@@ -123,8 +138,8 @@ title: Resources
 - [Programming In Martin-Löf's Type Theory](http://www.cse.chalmers.se/research/group/logic/book/book.pdf)
 
 - The Works of John Reynolds
-    * [Types, Abstraction and Parametric Polymorphism](http://www.cse.chalmers.se/edu/year/2010/course/DAT140_Types/Reynolds_typesabpara.pdf) (Parametricity for
-     System F)
+    * [Types, Abstraction and Parametric Polymorphism](https://www.cs.cornell.edu/courses/cs7194/2019sp/slides/reynolds-1.pdf)
+    * [Parametricity for System F](https://www.cs.utexas.edu/~bornholt/courses/cs345h-24sp/lectures/8-system-f/)
     * [A Logic For Shared Mutable State](http://www.cs.cmu.edu/~jcr/seplogic.pdf)
     * [Course notes on separation logic](http://www.cs.cmu.edu/afs/cs.cmu.edu/project/fox-19/member/jcr/www15818As2011/cs818A3-11.html)
     * [Course notes on denotational semantics](http://www.cs.cmu.edu/~jcr/cs819-00.html)
