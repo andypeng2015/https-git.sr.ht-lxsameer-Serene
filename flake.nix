@@ -42,6 +42,7 @@
       perSystem = { config, self', inputs', system, pkgs, lib, ... }:
         let
           version = "1.0.0";
+          utils = pkgs.callPackage ./nix/utils.nix { docs = self'.packages.docs; };
         in
         {
           haskellProjects.default = {
@@ -93,7 +94,18 @@
             packages = with pkgs; [
               cabal-install
               haskellPackages.cabal-fmt
+              wrangler
             ] ++ self.checks.${system}.git-hook-check.enabledPackages;
+          };
+
+          packages.docs = pkgs.callPackage ./docs { inherit version; };
+
+          apps = {
+            # This may need wrangler login
+            deployDocs = {
+              type = "app";
+              program = "${utils.deployDocs}/bin/deploy-docs";
+            };
           };
 
           checks = {
