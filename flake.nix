@@ -25,7 +25,6 @@
     treefmt-nix.url = "github:numtide/treefmt-nix";
     treefmt-nix.inputs.nixpkgs.follows = "nixpkgs";
     fourmolu-nix.url = "github:jedimahdi/fourmolu-nix";
-
   };
 
   outputs = { self, nixpkgs, git-hooks, flake-parts, ... }@inputs:
@@ -94,6 +93,7 @@
             packages = with pkgs; [
               cabal-install
               haskellPackages.cabal-fmt
+              dj
               wrangler
             ] ++ self.checks.${system}.git-hook-check.enabledPackages;
           };
@@ -123,7 +123,10 @@
                 yamlfmt.enable = true;
 
                 # Link checker
-                lychee.enable = true;
+                lychee = {
+                  enable = true;
+                  settings.flags = "--exclude-link-local --verbose --exclude gnu.org --progress";
+                };
               };
             };
           };
