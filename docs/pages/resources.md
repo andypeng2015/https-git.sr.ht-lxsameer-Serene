@@ -36,7 +36,7 @@ title: Resources
 - [Pure functional datastructures papaer](https://www.cs.cmu.edu/~rwh/students/okasaki.pdf)
 - [Dynamic typing: syntax and proof theory](https://doi.org/10.1016/0167-6423(94)00004-2)
 - [Representing Type Information in Dynamically Typed Languages](https://citeseer.ist.psu.edu/viewdoc/summary?doi=10.1.1.39.4394)
-- [An empirical study on the impact of static typing on software maintainability](https://www.researchgate.net/publication/259634489_An_empirical_study_on_the_impact_of_static_typing_on_software_maintainability)
+- [An empirical study on the impact of static typing on software maintainability](http://dx.doi.org/10.1007/s10664-013-9289-1)
 - [Mapping High Level Constructs to LLVM IR](https://mapping-high-level-constructs-to-llvm-ir.readthedocs.io/en/latest/)
 
 ## Other languages
@@ -207,3 +207,7 @@ title: Resources
      * [2016](https://www.cs.uoregon.edu/research/summerschool/summer16/curriculum.php)
      * [2017](https://www.cs.uoregon.edu/research/summerschool/summer17/topics.php)
      * [2018](https://www.cs.uoregon.edu/research/summerschool/summer18/topics.php)
+
+- [SIGPLAN Conferences](https://www.sigplan.org/Conferences/)
+- [SIGPLAN](https://sigplan.org)
+- [An index of research confs](https://conf.researchr.org)
