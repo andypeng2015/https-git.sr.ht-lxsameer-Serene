@@ -33,11 +33,27 @@
         let
           version = "1.0.0";
           utils = pkgs.callPackage ./nix/utils.nix { };
+          hpkgs = final: prev: {
+            diagnose = pkgs.haskell.lib.compose.overrideCabal
+              (drv: {
+                src = pkgs.fetchFromSourcehut {
+                  owner = "~lxsameer";
+                  repo = "diag";
+                  vc = "git";
+                  rev = "d8567c0860fb1b37d759738929d2e0595c4cd057";
+                  hash = "sha256-jiZQ0QIZJtwhvEzTXU5eqnrzaVbuDgAfKwkFimbLKnA=";
+                };
+                version = "2.6.0";
+                broken = false;
+              })
+              prev.diagnose;
+          };
         in
         {
           nixit = {
             name = "serene";
             src = ./.;
+            haskell.overrides = hpkgs;
           };
 
           packages.docs = pkgs.callPackage ./docs { inherit version; };

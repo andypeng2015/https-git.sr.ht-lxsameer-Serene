@@ -120,11 +120,11 @@
         "treefmt-nix": "treefmt-nix"
       },
       "locked": {
-        "lastModified": 1724438286,
-        "narHash": "sha256-F2ezK+Mofvp/QAFZWaCyVFMaA3CSK9Fd1WwIsoPZ7Aw=",
+        "lastModified": 1726090503,
+        "narHash": "sha256-vbury4CJ90XXFxUW7KNJW7cHvWcKl8LLXQwhap3aOQs=",
         "ref": "refs/heads/master",
-        "rev": "cc04c52e43729f3107051461b87b0e8e579f8414",
-        "revCount": 8,
+        "rev": "85caa8ff8c5d7dd9a6964173d345325690543e93",
+        "revCount": 11,
         "type": "git",
         "url": "https://git.sr.ht/~lxsameer/nixit"
       },
@@ -191,11 +191,11 @@
     },
     "nixpkgs_2": {
       "locked": {
-        "lastModified": 1724316499,
-        "narHash": "sha256-Qb9MhKBUTCfWg/wqqaxt89Xfi6qTD3XpTzQ9eXi3JmE=",
+        "lastModified": 1725930920,
+        "narHash": "sha256-RVhD9hnlTT2nJzPHlAqrWqCkA7T6CYrP41IoVRkciZM=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "797f7dc49e0bc7fab4b57c021cdf68f595e47841",
+        "rev": "44a71ff39c182edaf25a7ace5c9454e7cba2c658",
         "type": "github"
       },
       "original": {
