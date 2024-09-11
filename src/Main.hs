@@ -1,21 +1,17 @@
-{-# LANGUAGE OverloadedStrings #-}
-
--- |
 -- Module      :  Serene
 -- Copyright   :  (c) Sameer Rahmani 2019-2024,
--- License     :  GPL-2.0-only (see the file LICENSE)
+-- License     :  GPL-3.0-only (see the file LICENSE)
 --
 -- Maintainer  :  lxsameer@gnu.org
--- Stability   :  experimental
+-- Stability   :  Alpha
 -- Portability :  portable
 module Main where
 
 import Serene.Config
 import Serene.Core
-import Serene.Logs qualified as L
 
 main :: IO ()
 main = do
   c <- mkDefaultConfig
   let env = mkEnvironment c
-  L.info env "Running the migrations..."
+  putText "Running the migrations..."

@@ -1,10 +1,11 @@
-{ lib,
-  stdenv,
-  fetchurl,
-  nixVersions,
-  libatomic_ops,
-  cmake,
-  ninja,
+{ lib
+, stdenv
+, fetchurl
+, nixVersions
+, libatomic_ops
+, cmake
+, ninja
+,
 }:
 
 stdenv.mkDerivation (finalAttrs: rec {
@@ -19,7 +20,7 @@ stdenv.mkDerivation (finalAttrs: rec {
   };
 
 
-  nativeBuildInputs = [ cmake ninja  ];
+  nativeBuildInputs = [ cmake ninja ];
   buildInputs = [ libatomic_ops ];
   #outputs = [ "out" "dev" "doc" ];
   ninjaFlags = [ "-v" ];
