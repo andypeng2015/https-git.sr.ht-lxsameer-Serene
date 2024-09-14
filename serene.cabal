@@ -1,118 +1,64 @@
-cabal-version:      3.4
+cabal-version: 3.4
+
+-- This file has been generated from package.yaml by hpack version 0.36.0.
+--
+-- see: https://github.com/sol/hpack
+
 name:               serene
 version:            1.0.0.0
-license:            GPL-3.0-only
-copyright:          2019-2024 lxsameer <lxsameer@lxsameer.com>
-maintainer:         lxsameer@lxsameer.com
-author:             lxsameer
+synopsis:           Yet another Lisp
+description:        Yet another Lisp
 category:           Compiler
-homepage:           https://git.sr.ht/~lxsameer/Serene
-build-type:         Simple
-extra-doc-files:    CHANGELOG.md
 stability:          alpha
-
--- TODO: Before hackage release.
--- A short (one-line) description of the package.
-synopsis:           Example Symopsis
-
--- A longer description of the package.
--- description:
-
--- A URL where users can report bugs.
--- bug-reports:
-
+homepage:           https://serene-lang.org
+author:             Sameer Rahmani
+maintainer:         Sameer Rahmani
+copyright:          2019-2024 Sameer Rahmani <lxsameer@lxsameer.com>
+license:            GPL-3.0-only
+license-file:       LICENSE
+build-type:         Simple
 extra-source-files:
-  LICENSE
-  README.md
+    README.md
 
-common shared
-  ghc-options:
-    -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns
-    -Wmissing-deriving-strategies -Wunused-foralls -Wunused-foralls
-    -fprint-explicit-foralls -fprint-explicit-kinds
-
-  mixins:
-    base hiding (Prelude),
-    relude (Relude as Prelude, Relude.Container.One),
-    relude
-
-  default-extensions:
-    BangPatterns
-    ConstraintKinds
-    DataKinds
-    DeriveDataTypeable
-    DeriveFoldable
-    DeriveFunctor
-    DeriveGeneric
-    DeriveLift
-    DeriveTraversable
-    DerivingStrategies
-    DerivingVia
-    EmptyCase
-    EmptyDataDecls
-    EmptyDataDeriving
-    ExistentialQuantification
-    ExplicitForAll
-    FlexibleContexts
-    FlexibleInstances
-    GADTSyntax
-    GeneralisedNewtypeDeriving
-    ImportQualifiedPost
-    KindSignatures
-    LambdaCase
-    MultiParamTypeClasses
-    MultiWayIf
-    NoStarIsType
-    NumericUnderscores
-    OverloadedStrings
-    PolyKinds
-    PostfixOperators
-    RankNTypes
-    ScopedTypeVariables
-    StandaloneDeriving
-    StandaloneKindSignatures
-    TupleSections
-    TypeApplications
-    TypeFamilies
-    TypeOperators
-    ViewPatterns
-
-  build-depends:
-    , async
-    , base          >=4   && <5
-    , bytestring
-    , data-default
-    , diagnose      >=2.6
-    , directory
-    , filepath
-    , megaparsec
-    , mtl
-    , profunctors
-    , relude        >=1.0
-    , time
-
-  hs-source-dirs:     src
-  default-language:   GHC2021
-
-common modules
-  other-modules:
-    Serene.Config
-    Serene.Reader
+source-repository head
+  type: git
+  location: https://git.sr.ht/~lxsameer/Serene
 
 executable serene
-  import:  shared, modules
   main-is: Main.hs
-
-test-suite tests
-  import:           shared, modules
-  type:             exitcode-stdio-1.0
-  main-is:          tests.hs
-  default-language: GHC2021
-  hs-source-dirs:   test src
+  other-modules:
+      Serene.Config
+      Serene.Core
+      Serene.Errors
+      Serene.Reader
+      Paths_serene
+  autogen-modules:
+      Paths_serene
+  hs-source-dirs:
+      src
+  default-extensions:
+      OverloadedStrings
+      LambdaCase
+      DeriveDataTypeable
+      DeriveFoldable
+      DeriveFunctor
+      DeriveGeneric
+      DeriveLift
+      DeriveTraversable
+      DerivingStrategies
+  ghc-options: -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds -Wmissing-local-signatures -Wmonomorphism-restriction
   build-depends:
-    , hedgehog
-    , hedgehog-classes
-    , HUnit
-    , tasty             >=1.4.3
-    , tasty-hedgehog
-    , tasty-hunit       >=0.10.1
+      aeson
+    , async
+    , base >=4.7 && <5
+    , diagnose >=2.7
+    , directory
+    , filepath
+    , megaparsec >=9.5
+    , mtl
+    , relude >=1.0
+    , time
+  mixins:
+      base hiding (Prelude)
+    , relude (Relude as Prelude, Relude.Container.One, Data.Text)
+  default-language: GHC2021

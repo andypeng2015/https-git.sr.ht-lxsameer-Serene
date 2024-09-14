@@ -40,10 +40,14 @@
                   owner = "~lxsameer";
                   repo = "diag";
                   vc = "git";
-                  rev = "d8567c0860fb1b37d759738929d2e0595c4cd057";
-                  hash = "sha256-jiZQ0QIZJtwhvEzTXU5eqnrzaVbuDgAfKwkFimbLKnA=";
+                  rev = "160e8f043700e326db511fab4f0b03a748d95928";
+                  hash = "sha256-aOYx8lFfmx5wTwmCFGZV7ZwBTTCUbIS7KwLMI6X8joo=";
                 };
-                version = "2.6.0";
+                libraryHaskellDepends = drv.libraryHaskellDepends ++ [
+                  prev.aeson
+                  prev.megaparsec
+                ];
+                version = "2.7.2";
                 broken = false;
               })
               prev.diagnose;

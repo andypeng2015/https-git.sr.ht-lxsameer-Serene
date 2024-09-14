@@ -11,7 +11,6 @@ module Serene.Reader where
 import Data.Char (isPrint, isSpace)
 import Data.Void
 import Error.Diagnose
-import Error.Diagnose.Compat.Megaparsec
 import Text.Megaparsec
 import Text.Megaparsec.Char
 import Text.Megaparsec.Char.Lexer qualified as L
@@ -116,12 +115,12 @@ parseFile p file = runParser p path <$> fileContent
     path = toString file
     fileContent = decodeUtf8 <$> readFileLBS (toString file)
 
-foo :: IO ()
-foo = do
-  res <- parseFile (allExprs <* eof) "/home/lxsameer/.tmp/blah"
-  case res of
-    Left errBundle ->
-      let diag = errorDiagnosticFromBundle (Just "msg1") "msg2" Nothing errBundle
-          diag' = addFile diag "/home/lxsameer/.tmp/blah" (decodeUtf8 <$> readFileBS (toString file))
-       in printDiagnostic stderr True 4 diag'
-    Right res -> print res
+-- foo :: IO ()
+-- foo = do
+--   res <- parseFile (allExprs <* eof) "/home/lxsameer/.tmp/blah"
+--   case res of
+--     Left errBundle ->
+--       let diag = errorDiagnosticFromBundle (Just "msg1") "msg2" Nothing errBundle
+--           diag' = addFile diag "/home/lxsameer/.tmp/blah" (decodeUtf8 <$> readFileBS (toString file))
+--        in printDiagnostic stderr True 4 diag'
+--     Right res -> print res
