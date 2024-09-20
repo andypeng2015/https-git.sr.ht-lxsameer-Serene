@@ -5,6 +5,7 @@ title: Resources
 
 ## Haskell
 - [Megaparsec tutorial](https://markkarpov.com/tutorial/megaparsec.html)
+- [Parser Combinators in Haskell](https://serokell.io/blog/parser-combinators-in-haskell)
 - [https://www.learnyouahaskell.com/](https://www.learnyouahaskell.com/)
 - [Static binaries with Haskell](https://vaibhavsagar.com/blog/2018/01/03/static-haskell-nix/)
 - [Compiling a functional language to LLVM](https://danieljharvey.github.io/posts/2023-02-08-llvm-compiler-part-1.html)
@@ -14,6 +15,8 @@ title: Resources
 - [Falsify: Hypothesis-inspired shrinking for Haskell](https://well-typed.com/blog/2023/04/falsify/)
 - [Fast Haskell: Competing with C at parsing XML](https://chrisdone.com/posts/fast-haskell-c-parsing-xml/)
 - [hasp: Writing a Lisp Interpreter in Haskell](https://ericb.xyz/posts/hasp-lisp-interpreter/)
+- [Typeclassopedia](https://wiki.haskell.org/Typeclassopedia)
+- [Why GADTs matter for performance](https://blog.janestreet.com/why-gadts-matter-for-performance/)
 
 ## Nix
 - [FHS Environment](https://ryantm.github.io/nixpkgs/builders/special/fhs-environments/)
@@ -147,6 +150,7 @@ title: Resources
 - [The HoTT book](http://homotopytypetheory.org/book/)
 - [Student's Notes on HoTT](https://github.com/RobertHarper/hott-notes)
 - [Materials for the Schools and Workshops on UniMath](https://github.com/UniMath/Schools)
+- Dependently typed programming with singletons [ACM](https://dl.acm.org/doi/10.1145/2364506.2364522) or [brynmaw](https://repository.brynmawr.edu/cgi/viewcontent.cgi?article=1009&context=compsci_pubs)
 
 ### Proof Theory
 
