@@ -25,6 +25,8 @@ dependencies:
   - directory
   - filepath
   - megaparsec >=9.5
+  - scientific
+  - containers
   - mtl
   - name: relude
     version: ">=1.0"

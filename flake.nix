@@ -20,6 +20,7 @@
     systems.url = "github:nix-systems/default";
     flake-parts.url = "github:hercules-ci/flake-parts";
     nixit.url = "git+https://git.sr.ht/~lxsameer/nixit";
+    # nixit.url = "/home/lxsameer/src/nixit";
   };
 
   outputs = { nixit, ... }@inputs:
@@ -32,7 +33,8 @@
       perSystem = { config, pkgs, self', ... }:
         let
           version = "1.0.0";
-          utils = pkgs.callPackage ./nix/utils.nix { };
+          docs = pkgs.callPackage ./docs/default.nix { inherit version; };
+          utils = pkgs.callPackage ./nix/utils.nix { inherit docs; };
           hpkgs = final: prev: {
             diagnose = pkgs.haskell.lib.compose.overrideCabal
               (drv: {
@@ -60,7 +62,7 @@
             haskell.overrides = hpkgs;
           };
 
-          packages.docs = pkgs.callPackage ./docs { inherit version; };
+          packages.docs = docs;
 
           apps = {
             # This may need wrangler login

@@ -1,3 +1,6 @@
+{-# LANGUAGE BlockArguments #-}
+{-# LANGUAGE DataKinds #-}
+
 -- |
 -- Module      :  Serene
 -- Copyright   :  (c) Sameer Rahmani 2019-2024,
@@ -9,26 +12,62 @@
 module Serene.Reader where
 
 import Data.Char (isPrint, isSpace)
+import Data.Scientific
+import Data.Set qualified as Set
+import Data.Text (splitOn)
 import Data.Void
 import Error.Diagnose
 import Text.Megaparsec
 import Text.Megaparsec.Char
 import Text.Megaparsec.Char.Lexer qualified as L
-import Prelude hiding (many)
+import Prelude hiding (all, many, some)
+
+data Location = At Int
+  deriving stock (Eq, Ord, Show)
+
+data Number
+  = NInt !Integer
+  | NDouble !Double
+  deriving stock (Eq, Ord, Show)
+
+data Identifier
+  = Identifier
+      -- Namespace
+      (Maybe Text)
+      -- Symbol itself
+      Text
+  deriving stock (Eq, Ord, Show)
+
+-- Unchecked expressions. We will type check these and use another
+-- datatype to represent well typed expressions
+data UExpr
+  = Symbol Location !Identifier
+  | String Location !Text
+  | Number Location !Number
+  | Keyword Location !Text
+  | Quote Location !UExpr
+  | List Location ![UExpr]
+  deriving stock (Eq, Ord, Show) -- Functor, Foldable, Traversable
 
 type Parser = Parsec Void Text
 
-data MetaData = Location Int Int
-  deriving stock (Eq, Ord, Show)
+fancyParseError :: (MonadParsec e s m) => Text -> m a
+fancyParseError = fancyFailure . Set.singleton . ErrorFail . toString
 
-data Expr
-  = Atom !Text
-  | String !Text
-  | Int !Integer
-  | Keyword !Text
-  | Quote !(Expr)
-  | List ![Expr]
-  deriving stock (Eq, Ord, Show) -- Functor, Foldable, Traversable
+terminators :: [Char]
+terminators =
+  [ ')',
+    '(',
+    '[',
+    ']',
+    '{',
+    '}',
+    '`',
+    '\'',
+    '\"',
+    '\n',
+    ' '
+  ]
 
 sc :: Parser ()
 sc =
@@ -37,8 +76,9 @@ sc =
     (L.skipLineComment ";")
     empty
 
-symbol :: Text -> Parser Text
-symbol = L.symbol sc
+-- This is a lexer symbol and not a Lisp symbol
+_symbol :: Text -> Parser Text
+_symbol = L.symbol sc
 
 lexeme :: Parser a -> Parser a
 lexeme = L.lexeme sc
@@ -46,81 +86,114 @@ lexeme = L.lexeme sc
 stringLiteral :: Parser [Char]
 stringLiteral = char '\"' *> manyTill L.charLiteral (char '\"')
 
-stringExpr :: Parser Expr
-stringExpr = String . toText <$> stringLiteral
+stringUExpr :: Parser UExpr
+stringUExpr = lexeme $ do
+  loc <- getOffset
+  str <- toText <$> stringLiteral
+  return $ String (At loc) str
 
-integer :: Parser Integer
-integer = lexeme L.decimal
+numericSign ::
+  (MonadParsec e s m, Token s ~ Char, Num a) =>
+  -- | How to parse the number itself
+  m a ->
+  -- | Parser for signed numbers
+  m a
+numericSign p =
+  option id ((id <$ char '+') <|> (negate <$ char '-')) <*> p
 
-integerExpr :: Parser Expr
-integerExpr = Int <$> integer
-
-atom :: Parser Text
-atom = lexeme (toText <$> str)
+numericUExpr :: Parser UExpr
+numericUExpr = do
+  loc <- getOffset
+  value <- numericSign L.scientific
+  return $ Number (At loc) $ num value
   where
-    firstChar = toText <$> ((: []) <$> letterChar)
-    str = (<>) <$> firstChar <*> atom1
+    num v = case floatingOrInteger v of
+      Left d -> NDouble d
+      Right i -> NInt i
 
-atom1 :: Parser Text
-atom1 = lexeme $ takeWhileP (Just "legal atom char") isValid
+dissectSymbol :: Int -> [Text] -> Parser Identifier
+dissectSymbol _ [] = fancyParseError "Empty Symbol??!!"
+dissectSymbol offset (x1 : xs)
+  | length xs == 0 = return $ Identifier Nothing x1
+  | length xs > 1 = do
+      setOffset offset
+      fancyParseError "Symbols can't contain more than one '/'."
+  | otherwise = case viaNonEmpty head xs of
+      Nothing -> fancyParseError "This should never happen"
+      Just x -> return $ Identifier (Just x1) x
+
+symRest :: Parser Text
+symRest = takeWhileP (Just "legal Symbol char") isValid
   where
     isValid t = isPrint t && notElem t terminators && not (isSpace t)
-    terminators =
-      [ ')',
-        '(',
-        '\'',
-        '\"',
-        '\n',
-        ' '
-      ]
 
-atomExpr :: Parser Expr
-atomExpr = Atom <$> atom
+nonTerminatorAnd :: [Char] -> Parser Char
+nonTerminatorAnd chars = satisfy (`notElem` (terminators ++ chars)) <?> "Non-terminator character"
+
+symFirstChar :: Parser Text
+symFirstChar = toText <$> ((: []) <$> nonTerminatorAnd ['0' .. '9'])
+
+symbol :: Parser Identifier
+symbol = do
+  offset <- getOffset
+  p <- parts
+  dissectSymbol offset p
+  where
+    str = (<>) <$> symFirstChar <*> symRest
+    parts = splitOn "/" <$> str
+
+symbolUExpr :: Parser UExpr
+symbolUExpr = lexeme do
+  offset <- getOffset
+  sym <- symbol
+  return $ Symbol (At offset) sym
 
 keyword :: Parser Text
-keyword = lexeme (char ':' *> atom)
+-- TODO: Add support for double colon keywords
+keyword = lexeme $ (char ':' *> takeWhileP (Just "legal Symbol char") isValid)
+  where
+    isValid t = isPrint t && notElem t terminators && not (isSpace t)
 
-keywordExpr :: Parser Expr
-keywordExpr = Keyword <$> keyword
+keywordUExpr :: Parser UExpr
+keywordUExpr = lexeme do
+  offset <- getOffset
+  kw <- keyword
+  return $ Keyword (At offset) kw
 
-quote :: Parser Expr
-quote = Quote <$> lexeme (char '\'' *> expr)
+quote :: Parser UExpr
+quote = lexeme do
+  offset <- getOffset
+  ex <- (char '\'' *> expr)
+  return $ Quote (At offset) ex
 
 parens :: Parser a -> Parser a
-parens = between (symbol "(") (symbol ")")
+parens = between (_symbol "(") (_symbol ")")
 
-listExpr :: Parser Expr
-listExpr = List <$> lexeme elems
+listUExpr :: Parser UExpr
+listUExpr = lexeme do
+  offset <- getOffset
+  el <- elems
+  return $ List (At offset) el
   where
     elems = parens $ many expr
 
-expr :: Parser Expr
+expr :: Parser UExpr
 expr =
   lexeme $
     choice
-      [ atomExpr,
-        integerExpr,
-        stringExpr,
-        keywordExpr,
+      [ try numericUExpr,
+        symbolUExpr,
+        stringUExpr,
+        keywordUExpr,
         quote,
-        listExpr
+        listUExpr
       ]
 
-allExprs :: Parser [Expr]
-allExprs = many expr
+allUExprs :: Parser [UExpr]
+allUExprs = many expr
 
 parseFile :: Parser a -> Text -> IO (Either (ParseErrorBundle Text Void) a)
 parseFile p file = runParser p path <$> fileContent
   where
     path = toString file
-    fileContent = decodeUtf8 <$> readFileLBS (toString file)
-
--- foo :: IO ()
--- foo = do
---   res <- parseFile (allExprs <* eof) "/home/lxsameer/.tmp/blah"
---   case res of
---     Left errBundle ->
---       let diag = errorDiagnosticFromBundle (Just "msg1") "msg2" Nothing errBundle
---           diag' = addFile diag "/home/lxsameer/.tmp/blah" (decodeUtf8 <$> readFileBS (toString file))
---        in printDiagnostic stderr True 4 diag'
---     Right res -> print res
+    fileContent = decodeUtf8 <$> readFileLBS (toString file) :: IO Text

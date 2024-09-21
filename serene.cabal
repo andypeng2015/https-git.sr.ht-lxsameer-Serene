@@ -29,8 +29,10 @@ executable serene
   other-modules:
       Serene.Config
       Serene.Core
+      Serene.Diagnostics
       Serene.Errors
       Serene.Reader
+      Serene.SourcrMgr
       Paths_serene
   autogen-modules:
       Paths_serene
@@ -51,12 +53,14 @@ executable serene
       aeson
     , async
     , base >=4.7 && <5
+    , containers
     , diagnose >=2.7
     , directory
     , filepath
     , megaparsec >=9.5
     , mtl
     , relude >=1.0
+    , scientific
     , time
   mixins:
       base hiding (Prelude)
