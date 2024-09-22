@@ -22,6 +22,9 @@ import Text.Megaparsec.Char
 import Text.Megaparsec.Char.Lexer qualified as L
 import Prelude hiding (all, many, some)
 
+-- A simple wrapper around the offset value
+-- of each token. This exist for a relatively
+-- simple future proofing.
 data Location = At Int
   deriving stock (Eq, Ord, Show)
 
@@ -33,7 +36,7 @@ data Number
 data Identifier
   = Identifier
       -- Namespace
-      (Maybe Text)
+      !(Maybe Text)
       -- Symbol itself
       Text
   deriving stock (Eq, Ord, Show)
@@ -51,9 +54,12 @@ data UExpr
 
 type Parser = Parsec Void Text
 
+-- A quick helper to halt the process and throw out a fancy parser
+-- error. Have a look at Megaparsec's docs to learn about FancyErrors.
 fancyParseError :: (MonadParsec e s m) => Text -> m a
 fancyParseError = fancyFailure . Set.singleton . ErrorFail . toString
 
+-- All the chars that will end the parsing process of an entity
 terminators :: [Char]
 terminators =
   [ ')',
@@ -69,6 +75,8 @@ terminators =
     ' '
   ]
 
+-- Space consumer. We don't care about multi-line comments
+-- Since we do not have any.
 sc :: Parser ()
 sc =
   L.space
@@ -114,7 +122,7 @@ numericUExpr = do
 dissectSymbol :: Int -> [Text] -> Parser Identifier
 dissectSymbol _ [] = fancyParseError "Empty Symbol??!!"
 dissectSymbol offset (x1 : xs)
-  | length xs == 0 = return $ Identifier Nothing x1
+  | null xs = return $ Identifier Nothing x1
   | length xs > 1 = do
       setOffset offset
       fancyParseError "Symbols can't contain more than one '/'."
@@ -145,8 +153,7 @@ symbol = do
 symbolUExpr :: Parser UExpr
 symbolUExpr = lexeme do
   offset <- getOffset
-  sym <- symbol
-  return $ Symbol (At offset) sym
+  Symbol (At offset) <$> symbol
 
 keyword :: Parser Text
 -- TODO: Add support for double colon keywords
@@ -157,14 +164,12 @@ keyword = lexeme $ (char ':' *> takeWhileP (Just "legal Symbol char") isValid)
 keywordUExpr :: Parser UExpr
 keywordUExpr = lexeme do
   offset <- getOffset
-  kw <- keyword
-  return $ Keyword (At offset) kw
+  Keyword (At offset) <$> keyword
 
 quote :: Parser UExpr
 quote = lexeme do
   offset <- getOffset
-  ex <- (char '\'' *> expr)
-  return $ Quote (At offset) ex
+  Quote (At offset) <$> (char '\'' *> expr)
 
 parens :: Parser a -> Parser a
 parens = between (_symbol "(") (_symbol ")")
@@ -172,8 +177,7 @@ parens = between (_symbol "(") (_symbol ")")
 listUExpr :: Parser UExpr
 listUExpr = lexeme do
   offset <- getOffset
-  el <- elems
-  return $ List (At offset) el
+  List (At offset) <$> elems
   where
     elems = parens $ many expr
 
