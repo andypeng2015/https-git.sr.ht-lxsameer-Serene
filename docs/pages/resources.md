@@ -21,6 +21,15 @@ title: Resources
 ## Nix
 - [FHS Environment](https://ryantm.github.io/nixpkgs/builders/special/fhs-environments/)
 
+## Lisp
+- [Fexprs as the basis of Lisp function application][https://web.cs.wpi.edu/~jshutt/dissertation/etd-090110-124904-Shutt-Dissertation.pdf]
+  An alternative to macros
+- [Realistic Compilation By Partial Evaluation][https://dl.acm.org/doi/pdf/10.1145/249069.231419]
+  Fexpr related paper
+  [Fexprs as the basis of Lisp function application][https://web.cs.wpi.edu/~jshutt/dissertation/etd-090110-124904-Shutt-Dissertation.pdf]
+  It's the Shutts paper (Book rather) on Fexprs
+- [Practical compilation of fexprs using partial evaluation][https://arxiv.org/pdf/2303.12254]
+  An implementation of Fexprs that suppose to be pretty fast.
 ## LLVM
 - [Brief Overview of LLVM](https://www.infoworld.com/article/3247799/what-is-llvm-the-power-behind-swift-rust-clang-and-more.html)
 - [A bit in depth details on LLVM](https://aosabook.org/en/llvm.html)
@@ -44,7 +53,6 @@ title: Resources
 
 ## Other languages
 - [Julia: A Fresh Approach toNumerical Computing](https://cn.julialang.org/assets/research/julia-fresh-approach-BEKS.pdf)
-
 
 
 ## Memory management
@@ -76,6 +84,9 @@ title: Resources
 - [Pointers Are Complicated](https://www.ralfj.de/blog/2020/12/14/provenance.html)
 - [Pointers Are Complicated III, or: Pointer-integer casts exposed](https://www.ralfj.de/blog/2022/04/11/provenance-exposed.html)
 - [A compiler writting journal](https://github.com/DoctorWkt/acwj)
+- [The Spineless Tagless G-machine][https://dl.acm.org/doi/pdf/10.1145/99370.99385]
+  A great paper on the foundations of laziness in GHC
+- [GHC's code generation][https://gitlab.haskell.org/ghc/ghc/-/wikis/commentary/compiler/generated-code]
 
 ## Linker
 - [20 part linker essay](https://lwn.net/Articles/276782/)
@@ -99,7 +110,8 @@ title: Resources
 ## Emacs mode
 - [Adding A New Language to Emacs](https://www.wilfred.me.uk/blog/2015/03/19/adding-a-new-language-to-emacs/)
 - [The Definitive Guide To Syntax Highlighting](https://www.wilfred.me.uk/blog/2014/09/27/the-definitive-guide-to-syntax-highlighting/)
-
+- [NewLisp][https://www.newlisp.org]
+  A lisp based on Fexprs
 
 ## Mathematics
 - [CS410 course: Advance Functional Programming](https://github.com/pigworker/CS410-18)<br/>
@@ -108,6 +120,9 @@ title: Resources
 
 - [Programming Language Foundations in Agda](https://plfa.github.io/)<br/>
   This book is an introduction to programming language theory using the proof assistant Agda.
+
+- [Logic and linear algebra: an introduction][https://arxiv.org/pdf/1407.2650v3]
+  An introduction to linear algebra that can be used to model concurrency in Serene
 
 ### Curry-Howard correspondence
 - [The formulae-as-types notion of construction](https://www.dcc.fc.up.pt/~acm/howard2.pdf)
