@@ -22,9 +22,11 @@ title: Resources
 - [FHS Environment](https://ryantm.github.io/nixpkgs/builders/special/fhs-environments/)
 
 ## Lisp
-- [Fexprs as the basis of Lisp function application][https://web.cs.wpi.edu/~jshutt/dissertation/etd-090110-124904-Shutt-Dissertation.pdf] (An alternative to macros)
-- [Realistic Compilation By Partial Evaluation][https://dl.acm.org/doi/pdf/10.1145/249069.231419] (Fexpr related paper)
-  [Fexprs as the basis of Lisp function application][https://web.cs.wpi.edu/~jshutt/dissertation/etd-090110-124904-Shutt-Dissertation.pdf]
+- [Fexprs as the basis of Lisp function application](https://web.cs.wpi.edu/~jshutt/dissertation/etd-090110-124904-Shutt-Dissertation.pdf) <br/>
+  An alternative to macros
+- [Realistic Compilation By Partial Evaluation](https://dl.acm.org/doi/pdf/10.1145/249069.231419)<br/>
+  Fexpr related paper
+  [Fexprs as the basis of Lisp function application](https://web.cs.wpi.edu/~jshutt/dissertation/etd-090110-124904-Shutt-Dissertation.pdf)
 
 - [Practical compilation of fexprs using partial evaluation][https://arxiv.org/pdf/2303.12254]
   An implementation of Fexprs that suppose to be pretty fast.
@@ -108,7 +110,8 @@ title: Resources
 ## Emacs mode
 - [Adding A New Language to Emacs](https://www.wilfred.me.uk/blog/2015/03/19/adding-a-new-language-to-emacs/)
 - [The Definitive Guide To Syntax Highlighting](https://www.wilfred.me.uk/blog/2014/09/27/the-definitive-guide-to-syntax-highlighting/)
-- [NewLisp][https://www.newlisp.org] (A lisp based on Fexprs)
+- [NewLisp](https://www.newlisp.org)<br/>
+  A lisp based on Fexprs
 
 ## Mathematics
 - [CS410 course: Advance Functional Programming](https://github.com/pigworker/CS410-18)<br/>
@@ -118,7 +121,7 @@ title: Resources
 - [Programming Language Foundations in Agda](https://plfa.github.io/)<br/>
   This book is an introduction to programming language theory using the proof assistant Agda.
 
-- [Logic and linear algebra: an introduction][https://arxiv.org/pdf/1407.2650v3] <br/>
+- [Logic and linear algebra: an introduction](https://arxiv.org/pdf/1407.2650v3) <br/>
   An introduction to linear algebra that can be used to model concurrency in Serene
 
 ### Curry-Howard correspondence
