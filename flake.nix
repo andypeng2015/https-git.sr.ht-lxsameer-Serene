@@ -59,8 +59,17 @@
           nixit = {
             name = "serene";
             src = ./.;
-            haskell.overrides = hpkgs;
+            haskell.overrides = [ hpkgs ];
           };
+
+          devShells.default = self'.devShells.haskell.overrideAttrs (drv:
+            let
+              agda-and-lib = pkgs.agda.withPackages (p: [ p.standard-library ]);
+            in
+            {
+              AGDA_PATH = "${agda-and-lib}/bin/agda";
+              nativeBuildInputs = drv.nativeBuildInputs ++ [ agda-and-lib ];
+            });
 
           packages.docs = docs;
 

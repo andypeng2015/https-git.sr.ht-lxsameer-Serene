@@ -87,6 +87,7 @@ title: Resources
 - [The Spineless Tagless G-machine][https://dl.acm.org/doi/pdf/10.1145/99370.99385]
   A great paper on the foundations of laziness in GHC
 - [GHC's code generation][https://gitlab.haskell.org/ghc/ghc/-/wikis/commentary/compiler/generated-code]
+- [Making a Fast Curry: Push/Enter vs Eval/Apply for Higher-order Languages](https://www.microsoft.com/en-us/research/wp-content/uploads/2016/07/eval-apply.pdf)
 
 ## Linker
 - [20 part linker essay](https://lwn.net/Articles/276782/)

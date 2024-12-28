@@ -25,7 +25,7 @@ import Prelude hiding (all, many, some)
 -- A simple wrapper around the offset value
 -- of each token. This exist for a relatively
 -- simple future proofing.
-data Location = At Int
+newtype Location = At Int
   deriving stock (Eq, Ord, Show)
 
 data Number
@@ -44,12 +44,12 @@ data Identifier
 -- Unchecked expressions. We will type check these and use another
 -- datatype to represent well typed expressions
 data UExpr
-  = Symbol Location !Identifier
-  | String Location !Text
-  | Number Location !Number
-  | Keyword Location !Text
-  | Quote Location !UExpr
-  | List Location ![UExpr]
+  = Symbol !Location !Identifier
+  | String !Location !Text
+  | Number !Location !Number
+  | Keyword !Location !Text
+  | Quote !Location !UExpr
+  | List !Location ![UExpr]
   deriving stock (Eq, Ord, Show) -- Functor, Foldable, Traversable
 
 type Parser = Parsec Void Text
