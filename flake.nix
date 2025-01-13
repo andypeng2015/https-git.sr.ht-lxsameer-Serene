@@ -68,7 +68,12 @@
             in
             {
               AGDA_PATH = "${agda-and-lib}/bin/agda";
-              nativeBuildInputs = drv.nativeBuildInputs ++ [ agda-and-lib ];
+              nativeBuildInputs = drv.nativeBuildInputs ++ [
+                agda-and-lib
+                pkgs.ghc
+                pkgs.haskell-language-server
+                pkgs.hlint
+              ];
             });
 
           packages.docs = docs;

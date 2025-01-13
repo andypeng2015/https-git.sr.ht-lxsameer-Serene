@@ -14,43 +14,15 @@ module Serene.Reader where
 import Data.Char (isPrint, isSpace)
 import Data.Scientific
 import Data.Set qualified as Set
-import Data.Text (splitOn)
+import Data.Text qualified as T
 import Data.Void
 import Error.Diagnose
+import Error.Diagnose.Compat.Megaparsec
+import Serene.Expr
 import Text.Megaparsec
 import Text.Megaparsec.Char
 import Text.Megaparsec.Char.Lexer qualified as L
-import Prelude hiding (all, many, some)
-
--- A simple wrapper around the offset value
--- of each token. This exist for a relatively
--- simple future proofing.
-newtype Location = At Int
-  deriving stock (Eq, Ord, Show)
-
-data Number
-  = NInt !Integer
-  | NDouble !Double
-  deriving stock (Eq, Ord, Show)
-
-data Identifier
-  = Identifier
-      -- Namespace
-      !(Maybe Text)
-      -- Symbol itself
-      Text
-  deriving stock (Eq, Ord, Show)
-
--- Unchecked expressions. We will type check these and use another
--- datatype to represent well typed expressions
-data UExpr
-  = Symbol !Location !Identifier
-  | String !Location !Text
-  | Number !Location !Number
-  | Keyword !Location !Text
-  | Quote !Location !UExpr
-  | List !Location ![UExpr]
-  deriving stock (Eq, Ord, Show) -- Functor, Foldable, Traversable
+import Prelude hiding (all, many, print, some)
 
 type Parser = Parsec Void Text
 
@@ -94,11 +66,11 @@ lexeme = L.lexeme sc
 stringLiteral :: Parser [Char]
 stringLiteral = char '\"' *> manyTill L.charLiteral (char '\"')
 
-stringUExpr :: Parser UExpr
-stringUExpr = lexeme $ do
+stringExpr :: Parser Expr
+stringExpr = lexeme $ do
   loc <- getOffset
   str <- toText <$> stringLiteral
-  return $ String (At loc) str
+  return $ Str (at loc (T.length str)) str
 
 numericSign ::
   (MonadParsec e s m, Token s ~ Char, Num a) =>
@@ -109,26 +81,28 @@ numericSign ::
 numericSign p =
   option id ((id <$ char '+') <|> (negate <$ char '-')) <*> p
 
-numericUExpr :: Parser UExpr
-numericUExpr = do
+numericExpr :: Parser Expr
+numericExpr = do
   loc <- getOffset
   value <- numericSign L.scientific
-  return $ Number (At loc) $ num value
+  let v = fst $ num value
+  let l = snd $ num value
+  return $ Num (at loc l) v
   where
     num v = case floatingOrInteger v of
-      Left d -> NDouble d
-      Right i -> NInt i
+      Left d -> (F64 d, (T.length . show @Text) d)
+      Right i -> (I64 i, (T.length . show @Text) i)
 
-dissectSymbol :: Int -> [Text] -> Parser Identifier
+dissectSymbol :: Int -> [Text] -> Parser Expr
 dissectSymbol _ [] = fancyParseError "Empty Symbol??!!"
 dissectSymbol offset (x1 : xs)
-  | null xs = return $ Identifier Nothing x1
+  | null xs = return $ Sym (at offset (T.length x1)) $ Symbol Nothing x1
   | length xs > 1 = do
       setOffset offset
       fancyParseError "Symbols can't contain more than one '/'."
   | otherwise = case viaNonEmpty head xs of
       Nothing -> fancyParseError "This should never happen"
-      Just x -> return $ Identifier (Just x1) x
+      Just x -> return $ Sym (at offset (T.length x1 + T.length x + 1)) $ Symbol (Just x1) x
 
 symRest :: Parser Text
 symRest = takeWhileP (Just "legal Symbol char") isValid
@@ -141,63 +115,80 @@ nonTerminatorAnd chars = satisfy (`notElem` (terminators ++ chars)) <?> "Non-ter
 symFirstChar :: Parser Text
 symFirstChar = toText <$> ((: []) <$> nonTerminatorAnd ['0' .. '9'])
 
-symbol :: Parser Identifier
-symbol = do
+symbolExpr :: Parser Expr
+symbolExpr = do
   offset <- getOffset
   p <- parts
   dissectSymbol offset p
   where
     str = (<>) <$> symFirstChar <*> symRest
-    parts = splitOn "/" <$> str
-
-symbolUExpr :: Parser UExpr
-symbolUExpr = lexeme do
-  offset <- getOffset
-  Symbol (At offset) <$> symbol
+    parts = T.splitOn "/" <$> str
 
 keyword :: Parser Text
 -- TODO: Add support for double colon keywords
-keyword = lexeme $ (char ':' *> takeWhileP (Just "legal Symbol char") isValid)
+keyword = lexeme (char ':' *> takeWhileP (Just "legal Symbol char") isValid)
   where
     isValid t = isPrint t && notElem t terminators && not (isSpace t)
 
-keywordUExpr :: Parser UExpr
-keywordUExpr = lexeme do
+keywordExpr :: Parser Expr
+keywordExpr = lexeme do
   offset <- getOffset
-  Keyword (At offset) <$> keyword
+  kw <- keyword
+  Keyword (at offset (T.length kw)) <$> keyword
 
-quote :: Parser UExpr
+quote :: Parser Expr
 quote = lexeme do
   offset <- getOffset
-  Quote (At offset) <$> (char '\'' *> expr)
+  -- TODO: Calculate the correct length instead of 1
+  Quote (at offset 1) <$> (char '\'' *> expr)
 
 parens :: Parser a -> Parser a
 parens = between (_symbol "(") (_symbol ")")
 
-listUExpr :: Parser UExpr
-listUExpr = lexeme do
+listExpr :: Parser Expr
+listExpr = lexeme do
   offset <- getOffset
-  List (At offset) <$> elems
+  -- TODO: Calculate the correct length instead of 1
+  List (at offset 1) <$> elems
   where
     elems = parens $ many expr
 
-expr :: Parser UExpr
+expr :: Parser Expr
 expr =
   lexeme $
     choice
-      [ try numericUExpr,
-        symbolUExpr,
-        stringUExpr,
-        keywordUExpr,
+      [ try numericExpr,
+        symbolExpr,
+        stringExpr,
+        keywordExpr,
         quote,
-        listUExpr
+        listExpr
       ]
 
-allUExprs :: Parser [UExpr]
-allUExprs = many expr
+allExprs :: Parser [Expr]
+allExprs = optional space *> many expr
 
 parseFile :: Parser a -> Text -> IO (Either (ParseErrorBundle Text Void) a)
 parseFile p file = runParser p path <$> fileContent
   where
     path = toString file
     fileContent = decodeUtf8 <$> readFileLBS (toString file) :: IO Text
+
+parseText :: Text -> Either (ParseErrorBundle Text Void) [Expr]
+parseText = runParser allExprs "user"
+
+instance HasHints Void msg where
+  hints _ = []
+
+printParserResult :: Text -> Either (ParseErrorBundle Text Void) [Expr] -> IO ()
+printParserResult txt (Left bundle) =
+  let diag = errorDiagnosticFromBundle Nothing ("Error: " :: String) Nothing bundle
+      --   Creates a new diagnostic with no default hints from the bundle returned by megaparsec
+      diag' = addFile diag "user namespace " $ toString txt
+   in do
+        --   Add the file used when parsing with the same filename given to 'MP.runParser'
+        printDiagnostic stderr WithUnicode (TabSize 4) defaultStyle diag'
+printParserResult _ (Right []) = do putTextLn ""
+printParserResult txt (Right (x : xs)) = do
+  putText $ print x <> " "
+  printParserResult txt $ Right xs
