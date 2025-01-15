@@ -27,12 +27,12 @@ source-repository head
 executable serene
   main-is: Main.hs
   other-modules:
-      Serene.Config
-      Serene.Core
+      Serene.Compiler
       Serene.Diagnostics
       Serene.Errors
       Serene.Expr
       Serene.Reader
+      Serene.Repl
       Paths_serene
   autogen-modules:
       Paths_serene
