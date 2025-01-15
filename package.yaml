@@ -33,6 +33,9 @@ dependencies:
     mixin:
       - (Relude as Prelude, Relude.Container.One, Data.Text)
   - time
+  - haskeline >=0.8
+  - optparse-applicative >=0.18
+
 default-extensions:
   - OverloadedStrings
   - LambdaCase

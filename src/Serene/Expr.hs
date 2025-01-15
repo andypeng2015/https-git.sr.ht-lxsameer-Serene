@@ -1,6 +1,3 @@
-{-# LANGUAGE DataKinds #-}
-{-# LANGUAGE GADTs #-}
-
 -- |
 -- Module      :  Serene
 -- Copyright   :  (c) Sameer Rahmani 2019-2024,
@@ -9,6 +6,9 @@
 -- Maintainer  :  lxsameer@gnu.org
 -- Stability   :  alpha
 -- Portability :  portable
+{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE GADTs #-}
+
 module Serene.Expr where
 
 import Data.Map qualified as M
@@ -131,12 +131,9 @@ print (List _ exprs) = "(" <> foldl printElems "" exprs  <> ")"
 
 print (Err _ e) = "(error \"" <> e <> "\")"
 print (Nil _) = "nil"
-print (Def _ _ _) = "(def )"
-
+print (Def {}) = "(def )"
 
 -- getType :: Env -> Expr -> Text
-
-
 
 call :: (Context ctx) => ctx -> Metadata -> Expr -> (ctx, Expr)
 call env callsite fn@(Fn m args body) = (env, Err callsite "can't call yet")

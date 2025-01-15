@@ -8,7 +8,7 @@
 -- Portability :  portable
 module Serene.Config where
 
-newtype Config = Config
+data Config = Config
   { formatter :: !Text
   }
   deriving stock (Show)
