@@ -20,6 +20,8 @@
     systems.url = "github:nix-systems/default";
     flake-parts.url = "github:hercules-ci/flake-parts";
     nixit.url = "git+https://git.sr.ht/~lxsameer/nixit";
+    pre-commit-hooks.url = "github:cachix/git-hooks.nix";
+
     # nixit.url = "/home/lxsameer/src/nixit";
   };
 
@@ -30,7 +32,7 @@
       imports = [
         nixit.flakeModules.haskell
       ];
-      perSystem = { config, pkgs, self', ... }:
+      perSystem = { config, pkgs, self', system, ... }:
         let
           version = "1.0.0";
           docs = pkgs.callPackage ./docs/default.nix { inherit version; };
@@ -54,6 +56,28 @@
               })
               prev.diagnose;
           };
+
+          pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
+            src = ./.;
+            # If your hooks are intrusive, avoid running on each commit with a default_states like this:
+            # default_stages = ["manual" "pre-push"];
+            hooks = {
+              nixpkgs-fmt.enable = true;
+              shellcheck.enable = true;
+              yamlfmt.enable = true;
+              lychee = {
+                enable = true;
+                settings.flags = "--exclude-link-local --verbose --exclude gnu.org";
+              };
+
+              # override a package with a different version
+              fourmolu.enable = true;
+              # fourmolu.package = pkgs.haskellPackages.formolu;
+              # fourmolu.settings.defaultExtensions = [ "lhs" "hs" ];
+            };
+          };
+
+
         in
         {
           nixit = {
@@ -68,12 +92,17 @@
             in
             {
               AGDA_PATH = "${agda-and-lib}/bin/agda";
+              shellHook = ''
+                ${pre-commit-check.shellHook}
+              '';
+
               nativeBuildInputs = drv.nativeBuildInputs ++ [
                 agda-and-lib
                 pkgs.ghc
                 pkgs.haskell-language-server
                 pkgs.hlint
               ];
+              buildInputs = pre-commit-check.enabledPackages;
             });
 
           packages.docs = docs;
@@ -85,6 +114,8 @@
               program = "${utils.deployDocs}/bin/deploy-docs";
             };
           };
+
+          checks = { };
         };
     };
 }
