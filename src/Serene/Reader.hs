@@ -21,17 +21,19 @@ import Error.Diagnose
 import Error.Diagnose.Compat.Megaparsec
 import Serene.Expr
 import Text.Megaparsec
-import Text.Megaparsec.Byte
-import Text.Megaparsec.Byte.Lexer qualified as L
+import Text.Megaparsec.Char
+import Text.Megaparsec.Char.Lexer qualified as L
 import Prelude hiding (all, many, print, some)
 
 
-type Parser = ParsecT Void ByteString (R.Reader ParserEnv)
+type Parser = ParsecT Void Text (R.Reader ParserEnv)
 
 
 newtype ParserEnv = ParserEnv
   {locator :: Int -> Int -> Metadata}
 
+
+-- TODO: Replace T.length with bytestring. STAN-0208
 
 -- A quick helper to halt the process and throw out a fancy parser
 -- error. Have a look at Megaparsec's docs to learn about FancyErrors.

@@ -8,31 +8,37 @@
 module Main where
 
 import Options.Applicative
-import Serene.Config
-import Serene.Core
+import Serene.Repl qualified as R
+
 
 data Command = Repl | Build
-    deriving stock (Eq, Ord, Show)
+  deriving stock (Eq, Ord, Show)
+
 
 replParser :: Parser Command
 replParser = pure Repl
 
+
 buildParser :: Parser Command
 buildParser = pure Build
 
+
 commandParser :: Parser Command
 commandParser =
-    subparser
-        ( command "repl" (info replParser (progDesc "Spawn a Serene Repl."))
-            <> command "bulid" (info buildParser (progDesc "Nothing for now."))
-        )
+  subparser
+    ( command "repl" (info replParser (progDesc "Spawn a Serene Repl."))
+        <> command "bulid" (info buildParser (progDesc "Nothing for now."))
+    )
+
 
 opts :: ParserInfo Command
 opts = info (commandParser <**> helper) idm
 
+
 main :: IO ()
 main = execParser opts >>= run
 
+
 run :: Command -> IO ()
-run Repl = do putTextLn "Repl"
+run Repl = R.main
 run Build = do putTextLn "Build"

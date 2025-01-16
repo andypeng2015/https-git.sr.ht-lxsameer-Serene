@@ -20,6 +20,11 @@ import Data.Text (null)
 import Prelude hiding (null, print)
 
 
+{- | # Expression
+Expression provides the basic building block for the interpreter.
+The aim is to keep it as simple as possible and leave whatever we
+can to be defined in Serene itself.
+-}
 data Symbol
   = Symbol
       -- Namespace
@@ -54,6 +59,10 @@ data Expression ann
 type Expr = Expression Metadata
 
 
+{- | # Metadata
+We use Location and Metadata to keep extra info about each node
+in the AST.
+-}
 data Location
   = At
       -- start Location
