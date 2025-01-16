@@ -1,5 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE GADTs #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 {- |
 Module      :  Serene
@@ -12,75 +13,11 @@ Portability :  portable
 -}
 module Serene.Expr where
 
+import Control.Lens hiding (Context, List)
 import Data.List (foldl)
 import Data.Map qualified as M
 import Data.Text (null)
 import Prelude hiding (null, print)
-
-
-data Location
-  = At
-      -- start Location
-      !Int
-      -- Length
-      !Int
-  deriving stock (Eq, Ord, Show)
-
-
-data Metadata = Metadata
-  { loc :: !Location,
-    path :: !(Maybe Metadata),
-    ns :: !Text
-  }
-  deriving stock (Eq, Ord, Show)
-
-
-metadataAt :: Text -> Int -> Int -> Metadata
-metadataAt ns pos len = Metadata {loc = At pos len, path = Nothing, ns = ns}
-
-
-class Context ctx where
-  lookup :: ctx -> Expr -> Maybe Expr
-  define :: ctx -> Text -> Expr -> ctx
-
-
-data Env = Env
-  { name :: !Text,
-    level :: !Int,
-    parent :: !(Maybe Env),
-    root :: !(Maybe Env),
-    symTable :: !(M.Map Text Expr),
-    imports :: !(M.Map Text Env)
-  }
-  deriving stock (Eq, Ord, Show)
-
-
-instance Context Env where
-  -- NS local symbol lookup in a root env
-  lookup Env {parent = Nothing, symTable = symT} (Sym _ (Symbol Nothing name)) =
-    M.lookup name symT
-  -- NS local symbol lookup in a child env
-  lookup Env {parent = Just p, symTable = symT} sym@(Sym _ (Symbol Nothing name)) =
-    case M.lookup name symT of
-      Nothing -> lookup p sym
-      Just x -> Just x
-  -- Fully qualified symbol lookup in a root env
-  lookup Env {parent = Nothing, imports = imports} (Sym m (Symbol (Just ns) name)) =
-    case M.lookup ns imports of
-      Nothing -> Just $ Err m $ "Can't find the namespace \"" <> ns <> "\". Did you forget to require it."
-      Just env' -> lookup env' (Sym m (Symbol Nothing name))
-  -- Fully qualified symbol lookup in a child env
-  lookup Env {parent = Just p, symTable = symT} sym@(Sym _ (Symbol (Just ns) name)) =
-    case M.lookup (ns <> "/" <> name) symT of
-      -- Note: This algorithm allows shadowing imported symbols in inner environments.
-      Nothing -> lookup p sym
-      Just x -> Just x
-  -- Lookup of anything beside symbol is an error
-  lookup _ e@(Err {}) = Just e
-  lookup _ expr = Just $ Err (getMetadata expr) "Can't lookup anything beside a symbol."
-
-
-  define env name expr = env {symTable = M.insert name expr $ symTable env}
 
 
 data Symbol
@@ -115,6 +52,77 @@ data Expression ann
 
 
 type Expr = Expression Metadata
+
+
+data Location
+  = At
+      -- start Location
+      !Int
+      -- Length
+      !Int
+  deriving stock (Eq, Ord, Show)
+
+
+data Metadata = Metadata
+  { loc :: !Location,
+    path :: !(Maybe Metadata),
+    ns :: !Text
+  }
+  deriving stock (Eq, Ord, Show)
+
+
+$(makeLenses ''Metadata)
+
+
+metadataAt :: Text -> Int -> Int -> Metadata
+metadataAt ns pos len = Metadata {loc = At pos len, path = Nothing, ns = ns}
+
+
+class Context ctx where
+  lookup :: ctx -> Expr -> Maybe Expr
+  define :: ctx -> Text -> Expr -> ctx
+
+
+data Env = Env
+  { name :: !Text,
+    level :: !Int,
+    parent :: !(Maybe Env),
+    root :: !(Maybe Env),
+    symTable :: !(M.Map Text Expr),
+    imports :: !(M.Map Text Env)
+  }
+  deriving stock (Eq, Ord, Show)
+
+
+$(makeLenses ''Env)
+
+
+instance Context Env where
+  -- NS local symbol lookup in a root env
+  lookup Env {parent = Nothing, symTable = symT} (Sym _ (Symbol Nothing name)) =
+    M.lookup name symT
+  -- NS local symbol lookup in a child env
+  lookup Env {parent = Just p, symTable = symT} sym@(Sym _ (Symbol Nothing name)) =
+    case M.lookup name symT of
+      Nothing -> lookup p sym
+      Just x -> Just x
+  -- Fully qualified symbol lookup in a root env
+  lookup Env {parent = Nothing, imports = imports} (Sym m (Symbol (Just ns) name)) =
+    case M.lookup ns imports of
+      Nothing -> Just $ Err m $ "Can't find the namespace \"" <> ns <> "\". Did you forget to require it."
+      Just env' -> lookup env' (Sym m (Symbol Nothing name))
+  -- Fully qualified symbol lookup in a child env
+  lookup Env {parent = Just p, symTable = symT} sym@(Sym _ (Symbol (Just ns) name)) =
+    case M.lookup (ns <> "/" <> name) symT of
+      -- Note: This algorithm allows shadowing imported symbols in inner environments.
+      Nothing -> lookup p sym
+      Just x -> Just x
+  -- Lookup of anything beside symbol is an error
+  lookup _ e@(Err {}) = Just e
+  lookup _ expr = Just $ Err (getMetadata expr) "Can't lookup anything beside a symbol."
+
+
+  define env name expr = env {symTable = M.insert name expr $ symTable env}
 
 
 eval :: (Context ctx) => ctx -> Expr -> (ctx, Expr)

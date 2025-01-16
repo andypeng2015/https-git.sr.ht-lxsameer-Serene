@@ -20,6 +20,7 @@ dependencies:
     mixin:
       - hiding (Prelude)
   - aeson
+  - lens
   - async
   - diagnose >= 2.7
   - directory
@@ -35,7 +36,6 @@ dependencies:
   - time
   - haskeline >=0.8
   - optparse-applicative >=0.18
-
 default-extensions:
   - OverloadedStrings
   - LambdaCase

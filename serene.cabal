@@ -58,6 +58,7 @@ executable serene
     , directory
     , filepath
     , haskeline >=0.8
+    , lens
     , megaparsec >=9.5
     , mtl
     , optparse-applicative >=0.18
