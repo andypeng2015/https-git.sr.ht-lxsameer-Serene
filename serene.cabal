@@ -27,6 +27,7 @@ source-repository head
 executable serene
   main-is: Main.hs
   other-modules:
+      Serene.Builtins
       Serene.Compiler
       Serene.Diagnostics
       Serene.Errors

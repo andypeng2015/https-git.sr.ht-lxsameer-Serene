@@ -123,7 +123,7 @@ dissectSymbol offset (x1 : xs)
   | null xs = do
       env <- ask
       let at = locator env
-      return $ Sym (at offset (T.length x1)) $ Symbol Nothing x1
+      return $ Symbol (at offset (T.length x1)) Nothing x1
   | length xs > 1 = do
       setOffset offset
       fancyParseError "Symbols can't contain more than one '/'."
@@ -132,7 +132,7 @@ dissectSymbol offset (x1 : xs)
       Just x -> do
         env <- ask
         let at = locator env
-        return $ Sym (at offset (T.length x1 + T.length x + 1)) $ Symbol (Just x1) x
+        return $ Symbol (at offset (T.length x1 + T.length x + 1)) (Just x1) x
 
 
 symRest :: Parser Text

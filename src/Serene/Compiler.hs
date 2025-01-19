@@ -11,6 +11,7 @@ module Serene.Compiler where
 
 import Control.Lens hiding (Context, List)
 import Data.Map qualified as M
+import Serene.Builtins qualified as B
 import Serene.Expr
 
 
@@ -23,22 +24,15 @@ data CompilerState = CompilerState
 $(makeLenses ''CompilerState)
 
 
-builtins :: M.Map Text Expr
-builtins =
-  M.fromList
-    [ ("define", Str (metadataAt "serene.core" 0 0) "defineE"),
-      ("fn", Str (metadataAt "serene.core" 0 0) "fnE")
-    ]
-
-
 defaultEnv :: Env
 defaultEnv =
   Env
-    { name = "serene.core",
+    { nsName = "serene.core",
       level = 0,
       parent = Nothing,
       root = Nothing,
-      symTable = builtins,
+      symTable = B.builtins,
+      typeTable = M.empty,
       imports = M.empty
     }
 

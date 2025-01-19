@@ -8,6 +8,7 @@
 module Main where
 
 import Options.Applicative
+import Serene.Compiler
 import Serene.Repl qualified as R
 
 
@@ -40,5 +41,5 @@ main = execParser opts >>= run
 
 
 run :: Command -> IO ()
-run Repl = R.main
+run Repl = R.main makeCompilerState
 run Build = do putTextLn "Build"

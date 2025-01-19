@@ -24,6 +24,8 @@ data Type'
   = U
   | BoundSymbol' !Type'
   | UnboundSymbol'
+  | Keyword'
+  | Number'
   | String'
   | Fn' !Type' !Type'
   | Expr' !Type'
@@ -43,6 +45,8 @@ typeName (Expr' t) = "(Expression of type \"" <> typeName t <> "\")"
 typeName (Cons' t g) = "(Cons of type \"" <> typeName t <> ", \"" <> typeName g <> "\")"
 typeName Nil' = "Nil"
 typeName Error' = "Error"
+typeName Keyword' = "Keyword"
+typeName Number' = "Number"
 
 
 {- | # Expression
@@ -65,9 +69,9 @@ data Expression ann
       -- Symbol name
       !Text
   | Str !ann !Text
-  | -- | Num !ann !Number
-    -- | Keyword !ann !Text
-    Quote !ann !(Expression ann)
+  | Num !ann !Number
+  | Keyword !ann !Text
+  | Quote !ann !(Expression ann)
   | List !ann ![Expression ann]
   | Err !ann !Text
   | Nil !ann
@@ -194,13 +198,13 @@ print :: Expr -> Text
 print (Symbol _ Nothing s) = s
 print (Symbol _ (Just ns) s) = ns <> "/" <> s
 print (Str _ s) = "\"" <> s <> "\""
--- print (Num _ (I1 True)) = "0b1"
--- print (Num _ (I1 False)) = "0b0"
--- print (Num _ (I64 n)) = show n
--- print (Num _ (F64 n)) = show n
--- print (Keyword _ k) = ":" <> k
+print (Num _ (I1 True)) = "0b1"
+print (Num _ (I1 False)) = "0b0"
+print (Num _ (I64 n)) = show n
+print (Num _ (F64 n)) = show n
+print (Keyword _ k) = ":" <> k
 print (Quote _ expr) = "(quote " <> print expr <> ")"
-print (List _ exprs) = "(" <> foldl printElems "" exprs <> ")"
+print (List _ exprs) = "(" <> foldl' printElems "" exprs <> ")"
   where
     printElems acc x
       | null acc = print x
@@ -232,8 +236,8 @@ call env callsite expr =
 getMetadata :: Expr -> Metadata
 getMetadata (Symbol m _ _) = m
 getMetadata (Str m _) = m
--- getMetadata (Num m _) = m
--- getMetadata (Keyword m _) = m
+getMetadata (Num m _) = m
+getMetadata (Keyword m _) = m
 getMetadata (Quote m _) = m
 getMetadata (List m _) = m
 getMetadata (Err m _) = m
@@ -266,10 +270,18 @@ getType env (Define _ _ expr) = Fn' (Expr' targetType) $ BoundSymbol' targetType
     targetType = getType env expr
 getType env (Fn _ a b) = Fn' (getType env a) (getType env b)
 getType _ (Type {}) = U
+getType _ (Keyword {}) = Keyword'
+getType _ (Num {}) = Number'
 
 -- typeCheck :: (Context ctx) => ctx -> Expr -> (ctx, Expr)
--- typeCheck env s@(Sym m _) =
+-- typeCheck env s@(Symbol m ns name) =
 --   let v = eval env s
---   in case v of
---     Err m' msg -> Err m' msg
---     _ ->
+--    in _
+
+-- defineFn :: (Context ctx) => ctx -> Type' -> Metadata -> Expr -> Expr -> (ctx, Expr)
+-- defineFn env (Fn' _ r) m arg body =
+--   let t' = getType env body
+--    in if r == t'
+--         then (env, Fn m arg body)
+--         else (env, Err m "The return types don't match. \nExpected: " <> typeName r <> "\ngot: " <> typeName t')
+-- defineFn env _ m _ _ = (env, Err m "foo")
