@@ -31,9 +31,11 @@ executable serene
       Serene.Compiler
       Serene.Diagnostics
       Serene.Errors
-      Serene.Expr
+      Serene.Expression
+      Serene.Metadata
       Serene.Reader
       Serene.Repl
+      Serene.Semantics
       Paths_serene
   autogen-modules:
       Paths_serene

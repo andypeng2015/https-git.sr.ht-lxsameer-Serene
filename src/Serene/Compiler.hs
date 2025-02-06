@@ -10,9 +10,7 @@
 module Serene.Compiler where
 
 import Control.Lens hiding (Context, List)
-import Data.Map qualified as M
-import Serene.Builtins qualified as B
-import Serene.Expr
+import Serene.Expression
 
 
 data CompilerState = CompilerState
@@ -25,16 +23,7 @@ $(makeLenses ''CompilerState)
 
 
 defaultEnv :: Env
-defaultEnv =
-  Env
-    { nsName = "serene.core",
-      level = 0,
-      parent = Nothing,
-      root = Nothing,
-      symTable = B.builtins,
-      typeTable = M.empty,
-      imports = M.empty
-    }
+defaultEnv = mkEmptyEnv "serene.core" Nothing
 
 
 makeCompilerState :: CompilerState
