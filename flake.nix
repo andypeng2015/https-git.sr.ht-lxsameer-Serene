@@ -16,7 +16,7 @@
 {
   description = "Serene programming language";
   inputs = {
-    nixpkgs.url = "github:nixos/nixpkgs/nixos-24.05";
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     systems.url = "github:nix-systems/default";
     flake-parts.url = "github:hercules-ci/flake-parts";
     nixit.url = "git+https://git.sr.ht/~lxsameer/nixit";
