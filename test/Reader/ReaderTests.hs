@@ -12,8 +12,10 @@ module Main where
 import Serene.Reader
 import Test.Tasty
 import Test.Tasty.HUnit
+import Text.Megaparsec.Error
 
 
+main :: IO ()
 main = defaultMain tests
 
 
@@ -28,5 +30,5 @@ tests =
     [ testCase "Read symbol namespaceless symbol" $
         case parse "x" of
           Right [Symbol _ Nothing name] -> name @=? "x"
-          _ -> assertFailure
+          _ -> assertFailure "Should not happen"
     ]
