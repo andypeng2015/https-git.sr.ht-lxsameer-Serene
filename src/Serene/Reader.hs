@@ -1,4 +1,5 @@
 {-# LANGUAGE DataKinds #-}
+{-# OPTIONS_GHC -Wno-orphans #-}
 
 module Serene.Reader where
 
@@ -176,10 +177,6 @@ parseText ns content =
    in R.runReader (runParserT allExprs (toString ns) content) pe
 
 
-instance HasHints Void msg where
-  hints _ = []
-
-
 printParserErrors :: Text -> ParseErrorBundle Text Void -> IO ()
 printParserErrors txt bundle =
   let diag = errorDiagnosticFromBundle Nothing ("Error: " :: String) Nothing bundle
@@ -188,3 +185,7 @@ printParserErrors txt bundle =
    in do
         --   Add the file used when parsing with the same filename given to 'MP.runParser'
         printDiagnostic stderr WithUnicode (TabSize 4) defaultStyle diag'
+
+
+instance HasHints Void String where
+  hints _ = []

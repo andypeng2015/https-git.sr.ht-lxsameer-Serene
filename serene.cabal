@@ -13,7 +13,7 @@ stability:          alpha
 homepage:           https://serene-lang.org
 author:             Sameer Rahmani
 maintainer:         Sameer Rahmani
-copyright:          2019-2024 Sameer Rahmani <lxsameer@lxsameer.com>
+copyright:          2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
 license:            GPL-3.0-only
 license-file:       LICENSE
 build-type:         Simple
@@ -24,9 +24,8 @@ source-repository head
   type: git
   location: https://git.sr.ht/~lxsameer/Serene
 
-executable serene
-  main-is: Main.hs
-  other-modules:
+library
+  exposed-modules:
       Serene.Builtins
       Serene.Compiler
       Serene.Diagnostics
@@ -36,6 +35,7 @@ executable serene
       Serene.Reader
       Serene.Repl
       Serene.Semantics
+  other-modules:
       Paths_serene
   autogen-modules:
       Paths_serene
@@ -51,7 +51,7 @@ executable serene
       DeriveLift
       DeriveTraversable
       DerivingStrategies
-  ghc-options: -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds -Wmissing-local-signatures -Wmonomorphism-restriction
+  ghc-options: -threaded -rtsopts -with-rtsopts=-N -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds -Wmissing-local-signatures -Wmonomorphism-restriction
   build-depends:
       async
     , base >=4.7 && <5
@@ -66,6 +66,101 @@ executable serene
     , optparse-applicative >=0.18
     , relude >=1.0
     , scientific
+    , time
+    , vector
+  mixins:
+      base hiding (Prelude)
+    , relude (Relude as Prelude, Relude.Container.One, Data.Text)
+  default-language: GHC2021
+
+executable serene
+  main-is: Main.hs
+  other-modules:
+      Paths_serene
+  autogen-modules:
+      Paths_serene
+  hs-source-dirs:
+      cli/
+  default-extensions:
+      OverloadedStrings
+      LambdaCase
+      DeriveDataTypeable
+      DeriveFoldable
+      DeriveFunctor
+      DeriveGeneric
+      DeriveLift
+      DeriveTraversable
+      DerivingStrategies
+  ghc-options: -threaded -rtsopts -with-rtsopts=-N -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds -Wmissing-local-signatures -Wmonomorphism-restriction
+  build-depends:
+      async
+    , base >=4.7 && <5
+    , containers
+    , diagnose >=2.7
+    , directory
+    , filepath
+    , haskeline >=0.8
+    , lens
+    , megaparsec >=9.5
+    , mtl
+    , optparse-applicative >=0.18
+    , relude >=1.0
+    , scientific
+    , serene
+    , time
+    , vector
+  mixins:
+      base hiding (Prelude)
+    , relude (Relude as Prelude, Relude.Container.One, Data.Text)
+  default-language: GHC2021
+
+test-suite reader-tests
+  type: exitcode-stdio-1.0
+  main-is: Reader/ReaderTests.hs
+  other-modules:
+      Serene.Builtins
+      Serene.Compiler
+      Serene.Diagnostics
+      Serene.Errors
+      Serene.Expression
+      Serene.Metadata
+      Serene.Reader
+      Serene.Repl
+      Serene.Semantics
+      Paths_serene
+  autogen-modules:
+      Paths_serene
+  hs-source-dirs:
+      test
+      src
+  default-extensions:
+      OverloadedStrings
+      LambdaCase
+      DeriveDataTypeable
+      DeriveFoldable
+      DeriveFunctor
+      DeriveGeneric
+      DeriveLift
+      DeriveTraversable
+      DerivingStrategies
+  ghc-options: -threaded -rtsopts -with-rtsopts=-N -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds -Wmissing-local-signatures -Wmonomorphism-restriction
+  build-depends:
+      async
+    , base >=4.7 && <5
+    , containers
+    , diagnose >=2.7
+    , directory
+    , filepath
+    , haskeline >=0.8
+    , lens
+    , megaparsec >=9.5
+    , mtl
+    , optparse-applicative >=0.18
+    , relude >=1.0
+    , scientific
+    , serene
+    , tasty
+    , tasty-hunit
     , time
     , vector
   mixins:

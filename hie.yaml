@@ -1,0 +1,6 @@
+cradle:
+  cabal:
+    - path: "./src"
+      component: "exe:serene"
+    - path: "./test/Serene/ReaderTest.hs"
+      component: "test:reader-tests"

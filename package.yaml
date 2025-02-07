@@ -8,7 +8,7 @@ license: GPL-3.0-only
 license-file: LICENSE
 author: "Sameer Rahmani"
 maintainer: "Sameer Rahmani"
-copyright: "2019-2024 Sameer Rahmani <lxsameer@lxsameer.com>"
+copyright: "2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>"
 category: "Compiler"
 stability: alpha
 build-type: Simple
@@ -47,6 +47,9 @@ default-extensions:
   - DeriveTraversable
   - DerivingStrategies
 ghc-options:
+  - -threaded
+  - -rtsopts
+  - -with-rtsopts=-N
   - -Wall
   - -Wextra
   - -Wincomplete-record-updates
@@ -59,17 +62,24 @@ ghc-options:
   - -Wmonomorphism-restriction
 extra-source-files:
   - README.md
+library:
+  language: GHC2021
+  source-dirs: src
 executables:
   serene:
     language: GHC2021
-    source-dirs: src
+    source-dirs: cli/
     main: Main.hs
-
-# tests:
-#   reader-tests:
-#     main:                ReaderTests.hs
-#     source-dirs:         test/reader
-#     ghc-options:
-#     - -threaded
-#     - -rtsopts
-#     - -with-rtsopts=-N
+    dependencies:
+      - serene
+tests:
+  reader-tests:
+    language: GHC2021
+    main: Reader/ReaderTests.hs
+    source-dirs:
+      - test
+      - src
+    dependencies:
+      - serene
+      - tasty
+      - tasty-hunit

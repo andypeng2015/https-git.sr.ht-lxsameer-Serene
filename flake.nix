@@ -21,7 +21,6 @@
     flake-parts.url = "github:hercules-ci/flake-parts";
     nixit.url = "git+https://git.sr.ht/~lxsameer/nixit";
     pre-commit-hooks.url = "github:cachix/git-hooks.nix";
-
     # nixit.url = "/home/lxsameer/src/nixit";
   };
 
@@ -56,6 +55,10 @@
               })
               prev.diagnose;
           };
+          agda-and-lib = pkgs.agda.withPackages (p: [
+            p.standard-library
+
+          ]);
 
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
@@ -87,11 +90,9 @@
           };
 
           devShells.default = self'.devShells.haskell.overrideAttrs (drv:
-            let
-              agda-and-lib = pkgs.agda.withPackages (p: [ p.standard-library ]);
-            in
             {
               AGDA_PATH = "${agda-and-lib}/bin/agda";
+
               shellHook = ''
                 ${pre-commit-check.shellHook}
               '';
@@ -106,7 +107,6 @@
             });
 
           packages.docs = docs;
-
           apps = {
             # This may need wrangler login
             deployDocs = {
