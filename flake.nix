@@ -92,7 +92,7 @@
           devShells.default = self'.devShells.haskell.overrideAttrs (drv:
             {
               AGDA_PATH = "${agda-and-lib}/bin/agda";
-
+              SERENE_TEST_DIR = ./test/data;
               shellHook = ''
                 ${pre-commit-check.shellHook}
               '';

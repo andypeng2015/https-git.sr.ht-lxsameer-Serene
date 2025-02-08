@@ -95,15 +95,15 @@ symbolExpr = lexeme $ do
 
 dissectSymbol :: Int -> [Text] -> Parser AST
 dissectSymbol _ [] = fancyParseError "Empty Symbol??!!"
-dissectSymbol offset (x1 : xs)
-  | null xs = do
-      env <- ask
-      let at = locator env
-      return $ Symbol (at offset (T.length x1)) Nothing x1
-  | otherwise = do
-      env <- ask
-      let at = locator env
-      return $ Symbol (at offset (T.length (T.concat (x1 : xs)))) (Just x1) (T.intercalate "/" xs)
+dissectSymbol offset [x] = do
+  env <- ask
+  let at = locator env
+  return $ Symbol (at offset (T.length x)) Nothing x
+dissectSymbol offset [ns, sym] = do
+  env <- ask
+  let at = locator env
+  return $ Symbol (at offset (T.length $ ns <> sym)) (Just ns) sym
+dissectSymbol _ _ = fancyParseError "Multiple namespace delimiters?"
 
 
 keywordExpr :: Parser AST

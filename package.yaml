@@ -35,7 +35,7 @@ dependencies:
   - time
   - haskeline >=0.8
   - optparse-applicative >=0.18
-  - vector
+  - bytestring
 default-extensions:
   - OverloadedStrings
   - LambdaCase
@@ -83,3 +83,4 @@ tests:
       - serene
       - tasty
       - tasty-hunit
+      - split

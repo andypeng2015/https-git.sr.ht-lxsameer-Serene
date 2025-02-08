@@ -55,6 +55,7 @@ library
   build-depends:
       async
     , base >=4.7 && <5
+    , bytestring
     , containers
     , diagnose >=2.7
     , directory
@@ -67,7 +68,6 @@ library
     , relude >=1.0
     , scientific
     , time
-    , vector
   mixins:
       base hiding (Prelude)
     , relude (Relude as Prelude, Relude.Container.One, Data.Text)
@@ -95,6 +95,7 @@ executable serene
   build-depends:
       async
     , base >=4.7 && <5
+    , bytestring
     , containers
     , diagnose >=2.7
     , directory
@@ -108,7 +109,6 @@ executable serene
     , scientific
     , serene
     , time
-    , vector
   mixins:
       base hiding (Prelude)
     , relude (Relude as Prelude, Relude.Container.One, Data.Text)
@@ -147,6 +147,7 @@ test-suite reader-tests
   build-depends:
       async
     , base >=4.7 && <5
+    , bytestring
     , containers
     , diagnose >=2.7
     , directory
@@ -159,10 +160,10 @@ test-suite reader-tests
     , relude >=1.0
     , scientific
     , serene
+    , split
     , tasty
     , tasty-hunit
     , time
-    , vector
   mixins:
       base hiding (Prelude)
     , relude (Relude as Prelude, Relude.Container.One, Data.Text)
