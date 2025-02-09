@@ -83,9 +83,9 @@ instance Monad Result where
 
 
 foldResults :: (a -> Result b) -> [a] -> Result [b]
-foldResults f = foldl' reducer (ok [])
+foldResults f = foldr reducer (ok [])
   where
-    reducer acc x = do
+    reducer x acc = do
       e <- f x
       fmap (e :) acc
 
