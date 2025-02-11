@@ -1,4 +1,5 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DeriveAnyClass #-}
 
 {- |
 Module      :  Serene
@@ -23,31 +24,14 @@ import Prelude hiding (absurd, print)
 --- Result Helpers
 -------------------------------------------------------------------------------
 
-failWithTypeMismatch :: Type' -> Type' -> Result a
-failWithTypeMismatch expected got =
-  failure TypeMismatch $
+failWithTypeMismatch :: Metadata -> Type' -> Type' -> Result a
+failWithTypeMismatch m expected got =
+  failure m TypeMismatch $
     "Expected: " <> typeName expected <> "got: " <> typeName got
 
 
--------------------------------------------------------------------------------
---- Metadata helpers
--------------------------------------------------------------------------------
-
-getMetadata :: Expr -> Metadata
-getMetadata (Symbol m _) = m
-getMetadata (Str m _) = m
--- getMetadata (Pi m _) = m
--- getMetadata (Sigma m _) = m
-getMetadata (Fn m _ _ _) = m
-getMetadata (Type m _) = m
-getMetadata (App m _ _) = m
-getMetadata (Sort m _) = m
--- getMetadata (Let m _ _) = m
-getMetadata (Thunk m _ _) = m
-getMetadata (Nil m) = m
-getMetadata (Closure m _ _ _ _) = m
-getMetadata (CurriedClosure m _ _ _ _) = m
-getMetadata (Builtin m _ _ _) = m
+doubleQuote :: Text -> Text
+doubleQuote x = "\"" <> x <> "\""
 
 
 -------------------------------------------------------------------------------
@@ -93,6 +77,16 @@ instance Context Env Expr where
   define env@(Env {symTable = st}) sym e = env {symTable = M.insert sym e st}
 
 
+-- instance Context Env (Environment Expr) where
+--   lookup :: Env -> Text -> Maybe Expr
+--   lookup (Env {parent = Nothing, symTable = st}) sym = M.lookup sym st
+--   lookup (Env {parent = Just p, symTable = st}) sym = case M.lookup sym st of
+--     Nothing -> lookup p sym
+--     e -> e
+
+--   define :: Env -> Text -> Expr -> Env
+--   define env@(Env {symTable = st}) sym e = env {symTable = M.insert sym e st}
+
 -------------------------------------------------------------------------------
 --- Types and type checker
 -------------------------------------------------------------------------------
@@ -108,7 +102,8 @@ data Type'
     Thunk' !Type'
   | Nil'
   | Unknown'
-  deriving stock (Eq, Show)
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 
 typeName :: Type' -> Text
@@ -141,6 +136,51 @@ typeOf = getTypeOf
 
 
 -------------------------------------------------------------------------------
+--- Annotation and Metadata helpers
+-------------------------------------------------------------------------------
+
+data Annotation = Ann !Type' !Metadata
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+
+getMetadata :: Expr -> Metadata
+getMetadata (NoDef (Ann _ m)) = m
+getMetadata (Symbol (Ann _ m) _) = m
+getMetadata (Str (Ann _ m) _) = m
+-- getMetadata (Pi m _) = m
+-- getMetadata (Sigma m _) = m
+getMetadata (Fn (Ann _ m) _ _ _) = m
+getMetadata (Type (Ann _ m) _) = m
+getMetadata (App (Ann _ m) _ _) = m
+getMetadata (Sort (Ann _ m) _) = m
+-- getMetadata (Let m _ _) = m
+getMetadata (Thunk (Ann _ m) _ _) = m
+getMetadata (Nil (Ann _ m)) = m
+getMetadata (Closure (Ann _ m) _ _ _ _) = m
+getMetadata (CurriedClosure (Ann _ m) _ _ _ _) = m
+getMetadata (Builtin (Ann _ m) _ _ _) = m
+
+
+getAnnotation :: Expr -> Annotation
+getAnnotation (NoDef m) = m
+getAnnotation (Symbol m _) = m
+getAnnotation (Str m _) = m
+-- getAnnotation (Pi m _) = m
+-- getAnnotation (Sigma m _) = m
+getAnnotation (Fn m _ _ _) = m
+getAnnotation (Type m _) = m
+getAnnotation (App m _ _) = m
+getAnnotation (Sort m _) = m
+-- getAnnotation (Let m _ _) = m
+getAnnotation (Thunk m _ _) = m
+getAnnotation (Nil m) = m
+getAnnotation (Closure m _ _ _ _) = m
+getAnnotation (CurriedClosure m _ _ _ _) = m
+getAnnotation (Builtin m _ _ _) = m
+
+
+-------------------------------------------------------------------------------
 --- Expressions and Values
 -------------------------------------------------------------------------------
 data BuiltinFn = BuiltinFn !Text !(Env -> [Expr] -> Result (Env, Expr))
@@ -152,29 +192,30 @@ instance Show BuiltinFn where
 
 
 data Expr
-  = Str !Metadata !Text
-  | Symbol !Metadata !Text
-  | Fn !Metadata !Type' ![Expr] !Expr
-  | CurriedClosure !Metadata !Env !Type' ![Expr] !Expr
-  | Closure !Metadata !Env !Type' ![Expr] !Expr
-  | App !Metadata !Expr ![Expr]
+  = NoDef !Annotation
+  | Str !Annotation !Text
+  | Symbol !Annotation !Text
+  | Fn !Annotation !Type' ![Expr] !Expr
+  | CurriedClosure !Annotation !Env !Type' ![Expr] !Expr
+  | Closure !Annotation !Env !Type' ![Expr] !Expr
+  | App !Annotation !Expr ![Expr]
   | -- | Let !Metadata !Expr !Expr
     -- | Pi !Metadata !Type' !Type'
     -- | Sigma !Metadata !Type' !Type'
-    Type !Metadata !Type'
-  | Sort !Metadata !Int
-  | Thunk !Metadata !Env !Expr
-  | Nil !Metadata
-  | Builtin !Metadata !Type' !BuiltinFn ![Expr]
-  deriving stock (Show)
+    Type !Annotation !Type'
+  | Sort !Annotation !Int
+  | Thunk !Annotation !Env !Expr
+  | Nil !Annotation
+  | Builtin !Annotation !Type' !BuiltinFn ![Expr]
+  deriving stock (Show, Generic)
 
 
 instance Typeable' Expr where
   -- typeOf env (Pi _ a b) = ok $ Pi' (typeOf env a) (typeOf env b)
   getTypeOf _ (Type _ t) = ok t
-  getTypeOf env (Symbol _ name) =
+  getTypeOf env (Symbol (Ann _ m) name) =
     case lookup env name of
-      Nothing -> failure Can'tResolveSymbol name
+      Nothing -> failure m Can'tResolveSymbol name
       Just (x :: Expr) -> typeOf env x
   getTypeOf _ (Fn _ t _ _) = ok t
   getTypeOf _ (CurriedClosure _ _ t _ _) = ok t
@@ -186,10 +227,28 @@ instance Typeable' Expr where
   getTypeOf _ (Str _ _) = ok String'
   getTypeOf _ (Sort _ i) = ok $ Sort' i
   getTypeOf _ (Builtin _ t _ _) = ok t
+  getTypeOf _ (NoDef (Ann t _)) = ok t
+
+
+refineExprType :: Type' -> Expr -> Expr
+refineExprType t (NoDef (Ann _ m)) = NoDef $ Ann t m
+refineExprType t (Str (Ann _ m) s) = Str (Ann t m) s
+refineExprType t (Symbol (Ann _ m) name) = Symbol (Ann t m) name
+refineExprType t (Fn (Ann _ m) ty args body) = Fn (Ann t m) ty args body
+refineExprType t (Closure (Ann _ m) env ty args body) = Closure (Ann t m) env ty args body
+refineExprType t (App (Ann _ m) f args) = App (Ann t m) f args
+refineExprType t (Type (Ann _ m) ty) = Type (Ann t m) ty
+refineExprType t (Sort (Ann _ m) l) = Sort (Ann t m) l
+refineExprType t (Thunk (Ann _ m) env expr) = Thunk (Ann t m) env expr
+refineExprType t (Nil (Ann _ m)) = Nil (Ann t m)
+refineExprType t (CurriedClosure (Ann _ m) env ty args body) =
+  CurriedClosure (Ann t m) env ty args body
+refineExprType t (Builtin (Ann _ m) ty builtin args) =
+  Builtin (Ann t m) ty builtin args
 
 
 -------------------------------------------------------------------------------
---- Type cheker
+--- Type checker
 -------------------------------------------------------------------------------
 typeCheck :: Env -> Expr -> Result Type'
 typeCheck = typeOf
@@ -220,7 +279,7 @@ curryClosure env (Closure m env' (Fn' ts t) params body) args =
         (drop (length args) params)
         (App m body (drop (length params) args))
     )
-curryClosure _ _ _ = absurd
+curryClosure _ e _ = absurd (getMetadata e)
 
 
 {- | This functions assumes that the number of parameters in the input closure
@@ -228,7 +287,7 @@ matches exactly with the number of arguments. And the closure and arguments
 are well typed.
 -}
 applyClosure :: Env -> Expr -> [Expr] -> Result (Env, Expr)
-applyClosure callsiteEnv (Closure _ env' (Fn' ts t) params body) args = do
+applyClosure callsiteEnv (Closure _ env' (Fn' _ _) params body) args = do
   -- TODO: make sure to type check here
   appliedEnv <- foldM reducer env' $ zip params args
   eval appliedEnv body
@@ -238,36 +297,37 @@ applyClosure callsiteEnv (Closure _ env' (Fn' ts t) params body) args = do
       case param of
         Symbol m' symName ->
           ok $ define acc symName $ Thunk m' callsiteEnv arg
-        _anyOtherExpr -> failure NotImplemented "none symbol args"
-applyClosure _ _ _ = absurd
+        e -> failure (getMetadata e) NotImplemented "none symbol args"
+applyClosure _ e _ = absurd $ getMetadata e
 
 
 eval :: Env -> Expr -> Result (Env, Expr)
-eval env (Symbol _ name) =
+eval env (Symbol (Ann _ m) name) =
   case lookup env name of
     Just x -> eval env x
-    Nothing -> failure Can'tResolveSymbol name
+    Nothing -> failure m Can'tResolveSymbol name
 -- TODO: Should we merge env and env' here?
 -- TODO: Typecheck
-eval env expr@(Fn m t params body) = do
+eval env expr@(Fn m _ params body) = do
   ty <- typeCheck env expr
   ok (env, Closure m env ty params body)
-eval env (App _ f args) = do
+eval env (App (Ann _ m) f args) = do
   (newenv, vf) <- eval env f
   case vf of
     cl@(Closure _ _ _ params _) ->
       case compare (length args) (length params) of
         LT -> curryClosure newenv cl args
         EQ -> applyClosure newenv cl args
-        GT -> absurd
+        GT -> absurd m
     e -> do
       ty <- typeOf env e
-      failure Can'tCall $ "Can't call a value of type '" <> typeName ty <> "'"
+      failure (getMetadata e) Can'tCall $
+        "Can't call a value of type " <> (doubleQuote . typeName) ty
 -- eval env (Let _ expr body) = do
 --   vexpr <- eval env expr
 --   eval (define env var vexpr) body
 eval _ (Thunk _ env' x) = eval env' x
-eval _ (Sort {}) = failure NotImplemented "Sort"
+eval _ (Sort (Ann _ m) _) = failure m NotImplemented "Sort"
 eval env (Builtin _ _ (BuiltinFn _ f) xs) =
   -- TODO: type check
   f env xs
@@ -275,12 +335,15 @@ eval env expr = ok (env, expr)
 
 
 print :: Expr -> Text
+print (NoDef (Ann t _)) = "Expected an expression of type " <> (doubleQuote . typeName) t
 print (Str _ t) = "\"" <> t <> "\""
 print (Symbol _ name) = name
 print (Fn _ t args body) = printFunction t args body
 print (CurriedClosure _ _ t args body) = printFunction t args body
 print (Closure _ _ t args body) = printFunction t args body
-print (App _ f args) = "(" <> print f <> ")"
+print (App _ f args) = "(" <> foldl' reducer " " (f : args) <> ")"
+  where
+    reducer acc x = acc <> print x
 print (Type _ t) = typeName t
 print (Sort _ t) = "<Sort " <> show t <> ">"
 print (Thunk _ _ expr) = "<Thunk " <> print expr <> ">"

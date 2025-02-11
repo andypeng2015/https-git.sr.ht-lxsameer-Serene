@@ -31,7 +31,7 @@ evalAndPrint :: Env -> [Expr] -> Result (Env, Expr)
 evalAndPrint env =
   foldl' evaluate init
   where
-    init = ok (env, Nil $ metadataAt "placeholder" 0 0)
+    init = ok (env, Nil $ Ann Nil' $ metadataAt "placeholder" 0 0)
     evaluate :: Result (Env, Expr) -> Expr -> Result (Env, Expr)
     evaluate acc x = do
       (env', _) <- acc

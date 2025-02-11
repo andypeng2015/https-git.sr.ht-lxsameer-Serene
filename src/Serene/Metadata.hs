@@ -25,10 +25,7 @@ data Location
   deriving anyclass (NFData)
 
 
-data Metadata = Metadata
-  { loc :: !Location,
-    ns :: !Text
-  }
+data Metadata = Metadata !Text !Location
   deriving stock (Eq, Show, Ord, Generic)
   deriving anyclass (NFData)
 
@@ -37,4 +34,8 @@ $(makeLenses ''Metadata)
 
 
 metadataAt :: Text -> Int -> Int -> Metadata
-metadataAt ns_ pos len = Metadata {loc = At pos len, ns = ns_}
+metadataAt ns_ pos len = Metadata ns_ $ At pos len
+
+
+absurdMetadata :: Metadata
+absurdMetadata = Metadata "serene.internals" $ At 0 0

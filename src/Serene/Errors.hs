@@ -12,6 +12,7 @@ types.
 -}
 module Serene.Errors where
 
+import Serene.Metadata
 import Text.Show qualified
 import Prelude hiding (absurd)
 
@@ -20,22 +21,23 @@ import Prelude hiding (absurd)
 of Serene as constructors.
 -}
 data ErrorType
-  = Can'tResolveSymbol
+  = Absurd
+  | NoDefinition
+  | Can'tResolveSymbol
   | Can'tCall
   | TypeMismatch
   | NotImplemented
   | WrongNumberOfArguments
-  | Absurd
   deriving stock (Eq, Show)
 
 
-data Error = Error !ErrorType !Text
+data Error = Error !Metadata !ErrorType !Text
   deriving stock (Eq)
 
 
 instance Show Error where
   show :: Error -> String
-  show (Error t msg) = show t <> ": " <> toString msg
+  show (Error _ t msg) = show t <> ": " <> toString msg
 
 
 instance Exception Error
@@ -50,18 +52,18 @@ newtype Result t = Result {getResult :: Either ErrorList t}
   deriving stock (Eq)
 
 
-failure :: ErrorType -> Text -> Result a
-failure t msg = Result $ Left $ err :| []
+failure :: Metadata -> ErrorType -> Text -> Result a
+failure m t msg = Result $ Left $ err :| []
   where
-    err = Error t msg
+    err = Error m t msg
 
 
 ok :: a -> Result a
 ok = pure
 
 
-absurd :: Result a
-absurd = failure Absurd "This should never happens."
+absurd :: Metadata -> Result a
+absurd m = failure m Absurd "This should never happens."
 
 
 instance Functor Result where
