@@ -17,7 +17,7 @@ import Data.Map qualified as M
 import Serene.Errors
 import Serene.Metadata
 import Text.Show qualified
-import Prelude hiding (absurd, print)
+import Prelude hiding (absurd, print, universe)
 
 
 -------------------------------------------------------------------------------
@@ -27,7 +27,7 @@ import Prelude hiding (absurd, print)
 failWithTypeMismatch :: Metadata -> Type' -> Type' -> Result a
 failWithTypeMismatch m expected got =
   failure m TypeMismatch $
-    "Expected: " <> typeName expected <> "got: " <> typeName got
+    "Expected: " <> typeName expected <> ", got: " <> typeName got
 
 
 doubleQuote :: Text -> Text
@@ -91,34 +91,50 @@ instance Context Env Expr where
 --- Types and type checker
 -------------------------------------------------------------------------------
 
+-- Universe levels
+newtype Level = Level Int
+  deriving stock (Show, Eq, Ord, Generic)
+  deriving anyclass (NFData)
+
+
 data Type'
-  = U' !Int
-  | Sort' !Int
-  | String'
-  | Symbol'
-  | Fn' ![Type'] !Type'
-  | -- | Pi' !Type' !Type'
-    -- | Sigma' !Type' !Type'
-    Thunk' !Type'
-  | Nil'
+  = U' !Level
+  | -- | String'
+    Symbol'
+  | Pi' ![Type'] !Type'
+  | Sigma' !Type' !Type'
+  | GADT' ![Type']
+  | Thunk' !Type'
+  | Form'
   | Unknown'
+  -- \| Nil'
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
 
+universe :: Int -> Type'
+universe i = U' $ Level i
+
+
 typeName :: Type' -> Text
 typeName (U' level) = "Universe " <> show level
-typeName (Sort' level) = "Sort " <> show level
 typeName Unknown' = "Unknown"
-typeName String' = "String"
+-- typeName String' = "String"
 typeName Symbol' = "Symbol"
-typeName Nil' = "Nil"
--- typeName (Pi' t r) = "∏(" <> typeName t <> ", " <> typeName r <> ")"
--- typeName (Sigma' t r) = "∑(" <> typeName t <> ", " <> typeName r <> ")"
-typeName (Thunk' t) = "Thunk (" <> typeName t <> ")"
-typeName (Fn' xs r) = "(->" <> foldl' reducer " " xs <> typeName r <> ")"
+-- typeName Nil' = "Nil"
+typeName (Pi' ts r) = "∏(" <> foldl' reducer " " ts <> ", " <> typeName r <> ")"
   where
     reducer acc x = acc <> typeName x
+typeName (Sigma' t r) = "∑(" <> typeName t <> ", " <> typeName r <> ")"
+typeName (Thunk' t) = "Thunk (" <> typeName t <> ")"
+typeName (GADT' ts) = "GADT (" <> foldl' reducer " " ts <> ")"
+  where
+    reducer acc x = acc <> typeName x
+
+-- typeName (Fn' xs r) = "(->" <> foldl' reducer " " xs <> typeName r <> ")"
+--   where
+--     reducer acc x = acc <> typeName x
+typeName Form' = "Form"
 
 
 class Typeable' a where
@@ -127,8 +143,8 @@ class Typeable' a where
 
 -- This is totally wrong, but for now i need it to do the rest
 instance Typeable' Type' where
-  getTypeOf _ (U' i) = ok $ U' (i + 1)
-  getTypeOf _ _ = ok $ U' 1
+  getTypeOf _ (U' (Level i)) = ok $ universe (i + 1)
+  getTypeOf _ _ = ok $ universe 0
 
 
 typeOf :: (Typeable' t) => Env -> t -> Result Type'
@@ -147,16 +163,16 @@ data Annotation = Ann !Type' !Metadata
 getMetadata :: Expr -> Metadata
 getMetadata (NoDef (Ann _ m)) = m
 getMetadata (Symbol (Ann _ m) _) = m
-getMetadata (Str (Ann _ m) _) = m
+-- getMetadata (Str (Ann _ m) _) = m
 -- getMetadata (Pi m _) = m
 -- getMetadata (Sigma m _) = m
 getMetadata (Fn (Ann _ m) _ _ _) = m
 getMetadata (Type (Ann _ m) _) = m
 getMetadata (App (Ann _ m) _ _) = m
-getMetadata (Sort (Ann _ m) _) = m
+-- getMetadata (Sort (Ann _ m) _) = m
 -- getMetadata (Let m _ _) = m
 getMetadata (Thunk (Ann _ m) _ _) = m
-getMetadata (Nil (Ann _ m)) = m
+-- getMetadata (Nil (Ann _ m)) = m
 getMetadata (Closure (Ann _ m) _ _ _ _) = m
 getMetadata (CurriedClosure (Ann _ m) _ _ _ _) = m
 getMetadata (Builtin (Ann _ m) _ _ _) = m
@@ -165,16 +181,16 @@ getMetadata (Builtin (Ann _ m) _ _ _) = m
 getAnnotation :: Expr -> Annotation
 getAnnotation (NoDef m) = m
 getAnnotation (Symbol m _) = m
-getAnnotation (Str m _) = m
+-- getAnnotation (Str m _) = m
 -- getAnnotation (Pi m _) = m
 -- getAnnotation (Sigma m _) = m
 getAnnotation (Fn m _ _ _) = m
 getAnnotation (Type m _) = m
 getAnnotation (App m _ _) = m
-getAnnotation (Sort m _) = m
+-- getAnnotation (Sort m _) = m
 -- getAnnotation (Let m _ _) = m
 getAnnotation (Thunk m _ _) = m
-getAnnotation (Nil m) = m
+-- getAnnotation (Nil m) = m
 getAnnotation (Closure m _ _ _ _) = m
 getAnnotation (CurriedClosure m _ _ _ _) = m
 getAnnotation (Builtin m _ _ _) = m
@@ -183,7 +199,8 @@ getAnnotation (Builtin m _ _ _) = m
 -------------------------------------------------------------------------------
 --- Expressions and Values
 -------------------------------------------------------------------------------
-data BuiltinFn = BuiltinFn !Text !(Env -> [Expr] -> Result (Env, Expr))
+type BuiltinFunction = Metadata -> Env -> [Expr] -> Result (Env, Expr)
+data BuiltinFn = BuiltinFn !Text !BuiltinFunction
 
 
 instance Show BuiltinFn where
@@ -193,8 +210,8 @@ instance Show BuiltinFn where
 
 data Expr
   = NoDef !Annotation
-  | Str !Annotation !Text
-  | Symbol !Annotation !Text
+  | -- | Str !Annotation !Text
+    Symbol !Annotation !Text
   | Fn !Annotation !Type' ![Expr] !Expr
   | CurriedClosure !Annotation !Env !Type' ![Expr] !Expr
   | Closure !Annotation !Env !Type' ![Expr] !Expr
@@ -203,10 +220,9 @@ data Expr
     -- | Pi !Metadata !Type' !Type'
     -- | Sigma !Metadata !Type' !Type'
     Type !Annotation !Type'
-  | Sort !Annotation !Int
   | Thunk !Annotation !Env !Expr
-  | Nil !Annotation
-  | Builtin !Annotation !Type' !BuiltinFn ![Expr]
+  | -- | Nil !Annotation
+    Builtin !Annotation !Type' !BuiltinFn ![Expr]
   deriving stock (Show, Generic)
 
 
@@ -218,31 +234,40 @@ instance Typeable' Expr where
       Nothing -> failure m Can'tResolveSymbol name
       Just (x :: Expr) -> typeOf env x
   getTypeOf _ (Fn _ t _ _) = ok t
-  getTypeOf _ (CurriedClosure _ _ t _ _) = ok t
+  -- getTypeOf _ (CurriedClosure _ _ t _ _) = ok t
   getTypeOf _ (Closure _ _ t _ _) = ok t
   getTypeOf env (App _ f _) = typeOf env f
   --  getTypeOf env (Let _ _ body) = typeOf env body -- TODO: Expand the env here
   getTypeOf env (Thunk _ _ x) = fmap Thunk' (typeOf env x)
-  getTypeOf _ (Nil _) = ok Nil'
-  getTypeOf _ (Str _ _) = ok String'
-  getTypeOf _ (Sort _ i) = ok $ Sort' i
+  -- getTypeOf _ (Nil _) = ok Nil'
+  -- getTypeOf _ (Str _ _) = ok String'
+  -- getTypeOf _ (Sort _ i) = ok $ Sort' i
   getTypeOf _ (Builtin _ t _ _) = ok t
   getTypeOf _ (NoDef (Ann t _)) = ok t
 
 
 refineExprType :: Type' -> Expr -> Expr
 refineExprType t (NoDef (Ann _ m)) = NoDef $ Ann t m
-refineExprType t (Str (Ann _ m) s) = Str (Ann t m) s
+-- refineExprType t (Str (Ann _ m) s) = Str (Ann t m) s
 refineExprType t (Symbol (Ann _ m) name) = Symbol (Ann t m) name
 refineExprType t (Fn (Ann _ m) ty args body) = Fn (Ann t m) ty args body
 refineExprType t (Closure (Ann _ m) env ty args body) = Closure (Ann t m) env ty args body
 refineExprType t (App (Ann _ m) f args) = App (Ann t m) f args
 refineExprType t (Type (Ann _ m) ty) = Type (Ann t m) ty
-refineExprType t (Sort (Ann _ m) l) = Sort (Ann t m) l
-refineExprType t (Thunk (Ann _ m) env expr) = Thunk (Ann t m) env expr
-refineExprType t (Nil (Ann _ m)) = Nil (Ann t m)
+-- refineExprType t (Sort (Ann _ m) l) = Sort (Ann t m) l
+refineExprType t (Thunk (Ann _ m) env expr) =
+  Thunk
+    (Ann t m)
+    env
+    expr
+-- refineExprType t (Nil (Ann _ m)) = Nil (Ann t m)
 refineExprType t (CurriedClosure (Ann _ m) env ty args body) =
-  CurriedClosure (Ann t m) env ty args body
+  CurriedClosure
+    (Ann t m)
+    env
+    ty
+    args
+    body
 refineExprType t (Builtin (Ann _ m) ty builtin args) =
   Builtin (Ann t m) ty builtin args
 
@@ -269,13 +294,13 @@ curryClosure ::
   -- Arguments
   [Expr] ->
   Result (Env, Expr)
-curryClosure env (Closure m env' (Fn' ts t) params body) args =
+curryClosure env (Closure m env' (Pi' ts t) params body) args =
   ok
     ( env,
       CurriedClosure
         m
         env'
-        (Fn' (drop (length args) ts) t)
+        (Pi' (drop (length args) ts) t)
         (drop (length args) params)
         (App m body (drop (length params) args))
     )
@@ -287,7 +312,7 @@ matches exactly with the number of arguments. And the closure and arguments
 are well typed.
 -}
 applyClosure :: Env -> Expr -> [Expr] -> Result (Env, Expr)
-applyClosure callsiteEnv (Closure _ env' (Fn' _ _) params body) args = do
+applyClosure callsiteEnv (Closure _ env' (Pi' _ _) params body) args = do
   -- TODO: make sure to type check here
   appliedEnv <- foldM reducer env' $ zip params args
   eval appliedEnv body
@@ -327,16 +352,25 @@ eval env (App (Ann _ m) f args) = do
 --   vexpr <- eval env expr
 --   eval (define env var vexpr) body
 eval _ (Thunk _ env' x) = eval env' x
-eval _ (Sort (Ann _ m) _) = failure m NotImplemented "Sort"
-eval env (Builtin _ _ (BuiltinFn _ f) xs) =
+eval env (Builtin (Ann _ m) _ (BuiltinFn _ f) xs) =
   -- TODO: type check
-  f env xs
+  f m env xs
 eval env expr = ok (env, expr)
+
+
+mapEval :: Env -> [Expr] -> Result (Env, [Expr])
+mapEval env xs = foldl' reducer (ok (env, [])) xs
+  where
+    reducer :: Result (Env, [Expr]) -> Expr -> Result (Env, [Expr])
+    reducer acc x = do
+      (env', arr) <- acc
+      (env'', res) <- eval env' x
+      ok (env'', (arr ++ [res]))
 
 
 print :: Expr -> Text
 print (NoDef (Ann t _)) = "Expected an expression of type " <> (doubleQuote . typeName) t
-print (Str _ t) = "\"" <> t <> "\""
+-- print (Str _ t) = "\"" <> t <> "\""
 print (Symbol _ name) = name
 print (Fn _ t args body) = printFunction t args body
 print (CurriedClosure _ _ t args body) = printFunction t args body
@@ -344,10 +378,9 @@ print (Closure _ _ t args body) = printFunction t args body
 print (App _ f args) = "(" <> foldl' reducer " " (f : args) <> ")"
   where
     reducer acc x = acc <> print x
-print (Type _ t) = typeName t
-print (Sort _ t) = "<Sort " <> show t <> ">"
+print (Type _ t) = ":t " <> typeName t
 print (Thunk _ _ expr) = "<Thunk " <> print expr <> ">"
-print (Nil _) = "nil"
+-- print (Nil _) = "nil"
 print (Builtin _ t (BuiltinFn name _) args) =
   "("
     <> name

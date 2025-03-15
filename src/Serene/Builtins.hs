@@ -8,36 +8,100 @@
 module Serene.Builtins where
 
 import Serene.Errors
-import Serene.Expression qualified as E
+import Serene.Expression
 import Serene.Metadata
 import Prelude hiding (absurd)
 
 
-type BuiltinFunction = E.Env -> [E.Expr] -> Result (E.Env, E.Expr)
-
-
-definition :: E.BuiltinFn
-definition = E.BuiltinFn "definition" define_
+assumption :: BuiltinFn
+assumption = BuiltinFn "assumption" assumption_
   where
-    defineWithType :: E.Env -> Text -> E.Expr -> E.Expr -> Result (E.Env, E.Expr)
-    defineWithType env name sym expr = do
-      ty <- E.typeCheck env expr
-      ok (E.define env name (E.refineExprType ty expr), sym)
-    define_ :: BuiltinFunction
-    define_ env [sym@(E.Symbol _ name), expr] = do
-      case E.lookup env name of
-        Just e -> case E.getAnnotation e of
-          E.Ann E.Unknown' _ -> do
-            defineWithType env name sym expr
-          E.Ann t _ -> do
-            ty <- E.typeCheck env expr
-            if t == ty
-              then ok (E.define env name expr, sym)
-              else E.failWithTypeMismatch (E.getMetadata expr) t ty
-        Nothing -> defineWithType env name sym expr
-    define_ _ (x : xs) =
-      failure (E.getMetadata x) WrongNumberOfArguments $
-        "Expected 2, got " <> (show . (+) 1 . length) xs
-    define_ _ [] = absurd absurdMetadata
+    assumption_ :: BuiltinFunction
+    assumption_ _ env [sym@(Symbol _ name), tyExpr] = do
+      (env', ty) <- eval env tyExpr
+      case ty of
+        Type (Ann _ m) t -> ok (define env' name (NoDef (Ann t m)), sym)
+        e -> do
+          ty' <- typeOf env e
+          failWithTypeMismatch (getMetadata e) (U' $ Level 0) ty'
+    assumption_ _ env (x : []) = do
+      ty <- typeOf env x
+      failWithTypeMismatch (getMetadata x) Symbol' ty
+    assumption_ meta _ xs = failure meta WrongNumberOfArguments $ "Expected 2, got " <> (show . length) xs
 
--- fn :: E.Env -> [E.Expr] -> Result (E.Env, E.Expr)
+
+definition :: BuiltinFn
+definition = BuiltinFn "definition" define_
+  where
+    defineWithType :: Env -> Text -> Expr -> Expr -> Result (Env, Expr)
+    defineWithType env name sym expr = do
+      ty <- typeCheck env expr
+      ok (define env name (refineExprType ty expr), sym)
+    define_ :: BuiltinFunction
+    define_ _ env [sym@(Symbol _ name), expr] = do
+      case lookup env name of
+        Just e -> case getAnnotation e of
+          Ann Unknown' _ -> do
+            defineWithType env name sym expr
+          Ann t _ -> do
+            ty <- typeCheck env expr
+            if t == ty
+              then ok (define env name expr, sym)
+              else failWithTypeMismatch (getMetadata expr) t ty
+        Nothing -> defineWithType env name sym expr
+    define_ _ _ (x : xs) =
+      failure (getMetadata x) WrongNumberOfArguments $
+        "Expected 2, got " <> (show . (+) 1 . length) xs
+    define_ m _ [] = absurd m
+
+-- arrow :: BuiltinFn
+-- arrow = BuiltinFn "->" define_
+--   where
+--     arrow_ :: BuiltinFunction
+--     arrow_ m env [] =
+--       failure m WrongNumberOfArguments $
+--         "Expected >0, got " <> (show . (+) 1 . length) xs
+--     arrow_ meta env xs = do
+--       args <- mapEval env xs
+--       tys <- map (typeOf env) args
+--       if all (== U' 0)
+--       case args of
+--         [x] -> Type (Ann (Fn' [] x)  meta)
+--         _gt_one ->
+--         Just e -> case getAnnotation e of
+--           Ann Unknown' _ -> do
+--             defineWithType env name sym expr
+--           Ann t _ -> do
+--             ty <- typeCheck env expr
+--             if t == ty
+--               then ok (define env name expr, sym)
+--               else failWithTypeMismatch (getMetadata expr) t ty
+--         Nothing -> defineWithType env name sym expr
+--     define_ _ _ (x : xs) =
+--       failure (getMetadata x) WrongNumberOfArguments $
+--         "Expected 2, got " <> (show . (+) 1 . length) xs
+--     define_ m _ [] = absurd m
+
+-- fn :: BuiltinFn
+-- fn = BuiltinFn "definition" define_
+--   where
+--     defineWithType :: Env -> Text -> Expr -> Expr -> Result (Env, Expr)
+--     defineWithType env name sym expr = do
+--       ty <- typeCheck env expr
+--       ok (define env name (refineExprType ty expr), sym)
+--     define_ :: BuiltinFunction
+--     define_ _ env [sym@(Symbol _ name), expr] = do
+--       case lookup env name of
+--         Just e -> case getAnnotation e of
+--           Ann Unknown' _ -> do
+--             defineWithType env name sym expr
+--           Ann t _ -> do
+--             ty <- typeCheck env expr
+--             if t == ty
+--               then ok (define env name expr, sym)
+--               else failWithTypeMismatch (getMetadata expr) t ty
+--         Nothing -> defineWithType env name sym expr
+--     define_ _ _ (x : xs) =
+--       failure (getMetadata x) WrongNumberOfArguments $
+--         "Expected 2, got " <> (show . (+) 1 . length) xs
+--     define_ m _ [] = absurd m

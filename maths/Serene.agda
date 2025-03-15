@@ -10,7 +10,6 @@ open import Data.Maybe
 open import Data.String.Base
 open import Data.Tree.AVL.IndexedMap
 import Relation.Binary.PropositionalEquality as Eq
-open import Data.Nat
 open import Data.Bool
 
 {-# FOREIGN GHC import qualified Data.Text as T #-}
@@ -19,70 +18,68 @@ open import Data.Bool
 postulate
   putStrLn : String → IO ⊤
 
-data Location : Set where
-  _::_ : ℕ -> ℕ -> Location
-
-record Metadata : Set where
-  inductive
-  constructor at
-  field
-    ns : String
-    location : Location
-    path : Maybe Metadata
-
-
-data Universe : Set where
-  universe : Universe
-
-data Type' : Set where
-  Fn' : Type' -> Type'
-  Cons' : Type' -> Type'
-  Unkown' : Type'
-
+-- Forward decl
 data Expr : Set
-lookupType = Maybe String -> String -> Maybe Expr
+t? : Expr -> Bool
 
-record Env : Set
+-- Fundamentals
+data Atom : Set where
+  intern : String -> Atom
+
+
+data List (A : Set) : Set where
+  [] : List A
+  cons : A -> List A -> List A
+
 
 data Expr where
-  symbol : Metadata -> Maybe String -> String -> Expr
-  fn : Metadata ->  Expr -> Expr -> Expr
-  err : Metadata -> String -> Expr
-  type : Metadata -> Type' -> Expr
-  app : Metadata -> Expr -> Expr -> Expr
-
-data Closure : Set where
-  _::_ : Env -> Expr -> Closure
-
-get-metadata : Expr -> Metadata
-get-metadata (symbol m _ _) = m
-get-metadata (fn m _ _) = m
-get-metadata (err m _) = m
-get-metadata (type m _) = m
-get-metadata (app m _ _) = m
+  atom : Atom -> Expr
+  list : List Expr -> Expr
 
 
-record Env where
-  inductive
-  constructor Γ
-  field
-    name : String
-    table : Map Env
 
-just-or-err : Env -> Metadata -> Maybe Expr -> String -> Expr
-just-or-err env m (just x) _ =  x
-just-or-err env m nothing msg = err m msg
+t : Expr
+t = atom (intern "t")
 
-symbol-name : Maybe String -> String -> String
-symbol-name (just x) name =  x ++ "/" ++ name
-symbol-name nothing name = name
+nil : Expr
+nil = list []
 
 
-eval : Env -> Expr -> Closure
-eval env@(Γ name lookup define) (symbol m ns sym)  = env :: expr'
-  where
-    msg = "Can not resolve symbol '" ++ symbol-name ns sym ++ "'"
-    maybe-expr = lookup ns sym
-    expr' = just-or-err env m maybe-expr msg
+atom? : Expr -> Expr
+atom? (atom x) = t
+atom? (list x) = nil
 
-eval env expr =  env :: expr
+first : Expr -> Expr
+first (atom x) = nil
+first (list []) = nil
+first (list (cons x y)) = x
+
+rest : Expr -> Expr
+rest (atom x) = nil
+rest (list []) = nil
+rest (list (cons x xs)) = list xs
+
+eq? : Expr -> Expr -> Expr
+eq? (atom (intern x)) (atom (intern y)) =  if x == y then t else nil
+eq? (list []) (list []) = t
+eq? x y = nil
+
+
+-- evalζ : Expr -> Expr
+-- evalζ (atom x) = atom x
+-- evalζ (list []) = nil
+-- evalζ (list (cons (atom (intern "atom?")) y)) = {!!}
+-- evalζ (list (cons (list x) x₁)) = {!!}
+
+
+cond : Expr -> Expr
+cond (atom x) = {!!}
+cond (list []) = nil
+cond (list (cons (atom x) x₁)) = {!!}
+cond (list (cons (list []) x₁)) = {!!}
+cond (list (cons (list (cons x x₂)) x₁)) = {!!}
+
+-- Helper functions
+
+t? (atom (intern "t")) = true
+t? _ = false
