@@ -99,8 +99,8 @@ newtype Level = Level Int
 
 data Type'
   = U' !Level
-  | -- | String'
-    Symbol'
+  | String'
+  | Symbol'
   | Pi' ![Type'] !Type'
   | Sigma' !Type' !Type'
   | GADT' ![Type']
@@ -119,7 +119,7 @@ universe i = U' $ Level i
 typeName :: Type' -> Text
 typeName (U' level) = "Universe " <> show level
 typeName Unknown' = "Unknown"
--- typeName String' = "String"
+typeName String' = "String"
 typeName Symbol' = "Symbol"
 -- typeName Nil' = "Nil"
 typeName (Pi' ts r) = "∏(" <> foldl' reducer " " ts <> ", " <> typeName r <> ")"
@@ -163,7 +163,7 @@ data Annotation = Ann !Type' !Metadata
 getMetadata :: Expr -> Metadata
 getMetadata (NoDef (Ann _ m)) = m
 getMetadata (Symbol (Ann _ m) _) = m
--- getMetadata (Str (Ann _ m) _) = m
+getMetadata (Str (Ann _ m) _) = m
 -- getMetadata (Pi m _) = m
 -- getMetadata (Sigma m _) = m
 getMetadata (Fn (Ann _ m) _ _ _) = m
@@ -181,7 +181,7 @@ getMetadata (Builtin (Ann _ m) _ _ _) = m
 getAnnotation :: Expr -> Annotation
 getAnnotation (NoDef m) = m
 getAnnotation (Symbol m _) = m
--- getAnnotation (Str m _) = m
+getAnnotation (Str m _) = m
 -- getAnnotation (Pi m _) = m
 -- getAnnotation (Sigma m _) = m
 getAnnotation (Fn m _ _ _) = m
@@ -210,8 +210,8 @@ instance Show BuiltinFn where
 
 data Expr
   = NoDef !Annotation
-  | -- | Str !Annotation !Text
-    Symbol !Annotation !Text
+  | Str !Annotation !Text
+  | Symbol !Annotation !Text
   | Fn !Annotation !Type' ![Expr] !Expr
   | CurriedClosure !Annotation !Env !Type' ![Expr] !Expr
   | Closure !Annotation !Env !Type' ![Expr] !Expr
@@ -240,7 +240,7 @@ instance Typeable' Expr where
   --  getTypeOf env (Let _ _ body) = typeOf env body -- TODO: Expand the env here
   getTypeOf env (Thunk _ _ x) = fmap Thunk' (typeOf env x)
   -- getTypeOf _ (Nil _) = ok Nil'
-  -- getTypeOf _ (Str _ _) = ok String'
+  getTypeOf _ (Str _ _) = ok String'
   -- getTypeOf _ (Sort _ i) = ok $ Sort' i
   getTypeOf _ (Builtin _ t _ _) = ok t
   getTypeOf _ (NoDef (Ann t _)) = ok t
@@ -248,7 +248,7 @@ instance Typeable' Expr where
 
 refineExprType :: Type' -> Expr -> Expr
 refineExprType t (NoDef (Ann _ m)) = NoDef $ Ann t m
--- refineExprType t (Str (Ann _ m) s) = Str (Ann t m) s
+refineExprType t (Str (Ann _ m) s) = Str (Ann t m) s
 refineExprType t (Symbol (Ann _ m) name) = Symbol (Ann t m) name
 refineExprType t (Fn (Ann _ m) ty args body) = Fn (Ann t m) ty args body
 refineExprType t (Closure (Ann _ m) env ty args body) = Closure (Ann t m) env ty args body
@@ -294,15 +294,16 @@ curryClosure ::
   -- Arguments
   [Expr] ->
   Result (Env, Expr)
-curryClosure env (Closure m env' (Pi' ts t) params body) args =
+curryClosure env (Closure m env' (Pi' ts t) params body) args = do
+  (_, evaledArgs) <- mapEval env args
   ok
     ( env,
       CurriedClosure
         m
         env'
-        (Pi' (drop (length args) ts) t)
-        (drop (length args) params)
-        (App m body (drop (length params) args))
+        (Pi' (drop (length evaledArgs) ts) t)
+        (drop (length evaledArgs) params)
+        (App m body (drop (length params) evaledArgs))
     )
 curryClosure _ e _ = absurd (getMetadata e)
 
@@ -314,7 +315,8 @@ are well typed.
 applyClosure :: Env -> Expr -> [Expr] -> Result (Env, Expr)
 applyClosure callsiteEnv (Closure _ env' (Pi' _ _) params body) args = do
   -- TODO: make sure to type check here
-  appliedEnv <- foldM reducer env' $ zip params args
+  (callsiteEnv', evaledArgs) <- mapEval callsiteEnv args
+  appliedEnv <- foldM reducer env' $ zip params evaledArgs
   eval appliedEnv body
   where
     reducer :: Env -> (Expr, Expr) -> Result Env
@@ -370,7 +372,7 @@ mapEval env xs = foldl' reducer (ok (env, [])) xs
 
 print :: Expr -> Text
 print (NoDef (Ann t _)) = "Expected an expression of type " <> (doubleQuote . typeName) t
--- print (Str _ t) = "\"" <> t <> "\""
+print (Str _ t) = "\"" <> t <> "\""
 print (Symbol _ name) = name
 print (Fn _ t args body) = printFunction t args body
 print (CurriedClosure _ _ t args body) = printFunction t args body
