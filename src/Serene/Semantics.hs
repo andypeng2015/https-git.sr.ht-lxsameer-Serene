@@ -20,9 +20,10 @@ import Serene.Reader
 rewrite :: AST -> Result E.Expr
 -- rewrite (Symbol m Nothing "String") = ok $ E.Type (E.Ann (E.U' 0) m) E.String'
 rewrite (Symbol m Nothing "Symbol") = ok $ E.Type (E.Ann (E.universe 0) m) E.Symbol'
+rewrite (Symbol m Nothing "String") = ok $ E.Type (E.Ann (E.universe 0) m) E.String'
+rewrite (Symbol m Nothing "Form") = ok $ E.Type (E.Ann (E.universe 0) m) E.Form'
 -- rewrite (Symbol m Nothing "Nil") = ok $ E.Type (E.Ann (E.universe 0) m) E.Nil'
 -- rewrite (Symbol m Nothing "nil") = ok $ E.Nil (E.Ann E.Nil' m)
--- rewrite (Symbol m Nothing "Form") = ok $ E.Type (E.Ann (E.U' 0) m) E.Form'
 
 rewrite (Symbol m Nothing name) = ok $ E.Symbol (E.Ann E.Unknown' m) name
 rewrite (Symbol m (Just _) name) = ok $ E.Symbol (E.Ann E.Unknown' m) name
