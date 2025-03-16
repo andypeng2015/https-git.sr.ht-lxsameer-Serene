@@ -37,22 +37,24 @@ doubleQuote x = "\"" <> x <> "\""
 -------------------------------------------------------------------------------
 --- Context and environment
 -------------------------------------------------------------------------------
+type Identifier = Text
+
 
 class Context c e where
-  lookup :: (Context c e) => c -> Text -> Maybe e
-  define :: (Context c e) => c -> Text -> e -> c
+  lookup :: (Context c e) => c -> Identifier -> Maybe e
+  define :: (Context c e) => c -> Identifier -> e -> c
 
 
 data Environment a = Env
-  { nsName :: !Text,
+  { nsName :: !Identifier,
     parent :: !(Maybe (Environment a)),
-    symTable :: !(M.Map Text a),
-    imports :: !(M.Map Text (Environment a))
+    symTable :: !(M.Map Identifier a),
+    imports :: !(M.Map Identifier (Environment a))
   }
   deriving stock (Eq, Show)
 
 
-mkEmptyEnv :: Text -> Maybe Env -> Env
+mkEmptyEnv :: Identifier -> Maybe Env -> Env
 mkEmptyEnv ns parent_ =
   Env
     { nsName = ns,
@@ -66,14 +68,14 @@ type Env = Environment Expr
 
 
 instance Context Env Expr where
-  lookup :: Env -> Text -> Maybe Expr
+  lookup :: Env -> Identifier -> Maybe Expr
   lookup (Env {parent = Nothing, symTable = st}) sym = M.lookup sym st
   lookup (Env {parent = Just p, symTable = st}) sym = case M.lookup sym st of
     Nothing -> lookup p sym
     e -> e
 
 
-  define :: Env -> Text -> Expr -> Env
+  define :: Env -> Identifier -> Expr -> Env
   define env@(Env {symTable = st}) sym e = env {symTable = M.insert sym e st}
 
 
@@ -200,7 +202,7 @@ getAnnotation (Builtin m _ _ _) = m
 --- Expressions and Values
 -------------------------------------------------------------------------------
 type BuiltinFunction = Metadata -> Env -> [Expr] -> Result (Env, Expr)
-data BuiltinFn = BuiltinFn !Text !BuiltinFunction
+data BuiltinFn = BuiltinFn !Identifier !BuiltinFunction
 
 
 instance Show BuiltinFn where
@@ -210,8 +212,8 @@ instance Show BuiltinFn where
 
 data Expr
   = NoDef !Annotation
-  | Str !Annotation !Text
-  | Symbol !Annotation !Text
+  | Str !Annotation !Identifier
+  | Symbol !Annotation !Identifier
   | Fn !Annotation !Type' ![Expr] !Expr
   | CurriedClosure !Annotation !Env !Type' ![Expr] !Expr
   | Closure !Annotation !Env !Type' ![Expr] !Expr
@@ -234,7 +236,7 @@ instance Typeable' Expr where
       Nothing -> failure m Can'tResolveSymbol name
       Just (x :: Expr) -> typeOf env x
   getTypeOf _ (Fn _ t _ _) = ok t
-  -- getTypeOf _ (CurriedClosure _ _ t _ _) = ok t
+  getTypeOf _ (CurriedClosure _ _ t _ _) = ok t
   getTypeOf _ (Closure _ _ t _ _) = ok t
   getTypeOf env (App _ f _) = typeOf env f
   --  getTypeOf env (Let _ _ body) = typeOf env body -- TODO: Expand the env here
