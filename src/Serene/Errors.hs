@@ -31,8 +31,11 @@ data ErrorType
   deriving stock (Eq, Show)
 
 
-data Error = Error !Metadata !ErrorType !Text
-  deriving stock (Eq)
+data Error = forall m. (HasMetadata m) => Error !m !ErrorType !Text
+
+
+instance Eq Error where
+  (Error _ ty txt) == (Error _ ty' txt') = ty == ty' && txt == txt'
 
 
 instance Show Error where
@@ -49,10 +52,11 @@ concatErrors (x :| xs) (y :| ys) = x :| (xs ++ (y : ys))
 
 
 newtype Result t = Result {getResult :: Either ErrorList t}
-  deriving stock (Eq)
 
 
-failure :: Metadata -> ErrorType -> Text -> Result a
+-- deriving stock (Eq)
+
+failure :: (HasMetadata m) => m -> ErrorType -> Text -> Result a
 failure m t msg = Result $ Left $ err :| []
   where
     err = Error m t msg
@@ -62,7 +66,7 @@ ok :: a -> Result a
 ok = pure
 
 
-absurd :: Metadata -> Result a
+absurd :: (HasMetadata m) => m -> Result a
 absurd m = failure m Absurd "This should never happens."
 
 

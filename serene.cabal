@@ -29,9 +29,13 @@ library
       Serene.Builtins
       Serene.Compiler
       Serene.Diagnostics
+      Serene.Environment
       Serene.Errors
+      Serene.Evaluation
       Serene.Expression
+      Serene.Interfaces
       Serene.Metadata
+      Serene.Pie
       Serene.Reader
       Serene.Repl
       Serene.Semantics
@@ -121,9 +125,13 @@ test-suite reader-tests
       Serene.Builtins
       Serene.Compiler
       Serene.Diagnostics
+      Serene.Environment
       Serene.Errors
+      Serene.Evaluation
       Serene.Expression
+      Serene.Interfaces
       Serene.Metadata
+      Serene.Pie
       Serene.Reader
       Serene.Repl
       Serene.Semantics

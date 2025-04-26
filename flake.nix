@@ -97,12 +97,18 @@
                 ${pre-commit-check.shellHook}
               '';
 
-              nativeBuildInputs = drv.nativeBuildInputs ++ [
+              nativeBuildInputs = drv.nativeBuildInputs ++ (with pkgs;[
+                chez
+                rlwrap
+                idris2Packages.idris2
+                idris2Packages.pack
+                idris2Packages.idris2Lsp
+
                 agda-and-lib
-                pkgs.ghc
-                pkgs.haskell-language-server
-                pkgs.hlint
-              ];
+                ghc
+                haskell-language-server
+                hlint
+              ]);
               buildInputs = pre-commit-check.enabledPackages;
             });
 

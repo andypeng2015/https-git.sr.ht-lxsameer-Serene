@@ -22,14 +22,17 @@ data CompilerState = CompilerState
 $(makeLenses ''CompilerState)
 
 
-defaultEnv :: Env
-defaultEnv = mkEmptyEnv "serene.core" Nothing
+rootEnvironment :: Env
+rootEnvironment =
+  mkEnv
+    Nothing
+    []
 
 
 makeCompilerState :: CompilerState
 makeCompilerState =
   CompilerState
-    { rootEnv = defaultEnv,
+    { rootEnv = rootEnvironment,
       inNS = "serene.core"
     }
 

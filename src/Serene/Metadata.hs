@@ -17,6 +17,14 @@ module Serene.Metadata where
 import Control.Lens hiding (Context, List)
 
 
+class HasLocation a where
+  location :: a -> Location
+
+
+class HasMetadata a where
+  metadata :: a -> Metadata
+
+
 data Location
   = At
       {-# UNPACK #-} !Int -- Start location
@@ -31,6 +39,14 @@ data Metadata = Metadata !Text !Location
 
 
 $(makeLenses ''Metadata)
+
+
+instance HasMetadata Metadata where
+  metadata = id
+
+
+instance HasLocation Metadata where
+  location (Metadata _ loc) = loc
 
 
 metadataAt :: Text -> Int -> Int -> Metadata

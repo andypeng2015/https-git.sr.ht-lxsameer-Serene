@@ -10,29 +10,32 @@ module Serene.Repl where
 import Data.List
 import Serene.Compiler
 import Serene.Errors
+import Serene.Evaluation
 import Serene.Expression
 import Serene.Metadata
 import Serene.Reader
 import Serene.Semantics
 import System.Console.Haskeline
+import System.Environment
+import System.FilePath
 import Prelude hiding (print)
 
 
-settings :: (MonadIO m) => Settings m
-settings =
+mkSettings :: (MonadIO m) => FilePath -> Settings m
+mkSettings home = do
   Settings
     { complete = completeFilename,
-      historyFile = Just "~/.serene.history",
+      historyFile = Just home,
       autoAddHistory = True
     }
 
 
-evalAndPrint :: Env -> [Expr] -> Result (Env, Expr)
+evalAndPrint :: Env -> [Expr] -> Result (Env, Value)
 evalAndPrint env =
   foldl' evaluate init
   where
-    init = ok (env, NoDef $ Ann Unknown' $ metadataAt "placeholder" 0 0)
-    evaluate :: Result (Env, Expr) -> Expr -> Result (Env, Expr)
+    init = ok (env, VNil $ metadataAt "placeholder" 0 0)
+    evaluate :: Result (Env, Value) -> Expr -> Result (Env, Value)
     evaluate acc x = do
       (env', _) <- acc
       eval env' x
@@ -46,7 +49,10 @@ handleResult env result =
 
 
 main :: CompilerState -> IO ()
-main compiler = runInputT settings $ loop compiler
+main compiler = do
+  home <- getEnv "HOME"
+  let settings = mkSettings $ home </> ".serene.history"
+  runInputT settings $ loop compiler
   where
     handle env ast = handleResult env $ analyzeAndPrint env ast
     analyzeAndPrint :: Env -> [AST] -> Result (Env, Text)
