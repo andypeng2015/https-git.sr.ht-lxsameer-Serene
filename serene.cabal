@@ -28,14 +28,13 @@ library
   exposed-modules:
       Serene.Builtins
       Serene.Compiler
+      Serene.Core
       Serene.Diagnostics
       Serene.Environment
       Serene.Errors
       Serene.Evaluation
       Serene.Expression
-      Serene.Interfaces
       Serene.Metadata
-      Serene.Pie
       Serene.Reader
       Serene.Repl
       Serene.Semantics
@@ -124,14 +123,13 @@ test-suite reader-tests
   other-modules:
       Serene.Builtins
       Serene.Compiler
+      Serene.Core
       Serene.Diagnostics
       Serene.Environment
       Serene.Errors
       Serene.Evaluation
       Serene.Expression
-      Serene.Interfaces
       Serene.Metadata
-      Serene.Pie
       Serene.Reader
       Serene.Repl
       Serene.Semantics

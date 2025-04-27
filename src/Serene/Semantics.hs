@@ -21,7 +21,7 @@ rewrite (Symbol m Nothing name) = ok $ EAtom m $ Atom name
 rewrite (Symbol m (Just _) name) = ok $ EAtom m $ Atom name
 rewrite (Number m _) = undefined
 rewrite (Keyword m _) = undefined
-rewrite (String m s) = undefined
+rewrite (String m s) = ok $ EString m s
 rewrite (Quote m e) = do
   e' <- rewrite e
   ok $ EQuote m e'

@@ -32,9 +32,9 @@ mkSettings home = do
 
 evalAndPrint :: Env -> [Expr] -> Result (Env, Value)
 evalAndPrint env =
-  foldl' evaluate init
+  foldl' evaluate init_
   where
-    init = ok (env, VNil $ metadataAt "placeholder" 0 0)
+    init_ = ok (env, VNil $ metadataAt "placeholder" 0 0)
     evaluate :: Result (Env, Value) -> Expr -> Result (Env, Value)
     evaluate acc x = do
       (env', _) <- acc
@@ -59,14 +59,14 @@ main compiler = do
     analyzeAndPrint env ast = do
       exprs <- analyze "user.core" ast
       (env', result) <- evalAndPrint env exprs
-      ok (env', print result)
+      ok (env', (toText . print) result)
 
     loop :: CompilerState -> InputT IO ()
     loop s = do
       minput <- getInputLine . toString $ inNS s <> "> "
       case minput of
         Nothing -> return ()
-        Just "quit" -> return ()
+        Just ":quit" -> return ()
         Just input -> do
           case parseText (inNS s) (toText input) of
             Left err -> do

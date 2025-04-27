@@ -10,6 +10,7 @@
 module Serene.Compiler where
 
 import Control.Lens hiding (Context, List)
+import Serene.Core qualified
 import Serene.Expression
 
 
@@ -26,7 +27,9 @@ rootEnvironment :: Env
 rootEnvironment =
   mkEnv
     Nothing
-    []
+    [ ("print", Serene.Core.print),
+      ("read", Serene.Core.read)
+    ]
 
 
 makeCompilerState :: CompilerState

@@ -19,6 +19,8 @@ module Serene.Expression (
   BuiltinFn (..),
   Env,
   Print (..),
+  Str (..),
+  HasType (..),
   mkEmptyEnv,
   mkEnv,
   module Serene.Environment,
@@ -51,7 +53,7 @@ mkEnv parent_ init_ = Environment parent_ init_
 -- error messages and such and Print to be Serene specific and the Lisp
 -- print
 class (Show a) => Print a where
-  print :: a -> Text
+  print :: a -> Str
 
 
 data Atom = Atom Identifier
@@ -60,7 +62,7 @@ data Atom = Atom Identifier
 
 
 instance Print Atom where
-  print (Atom t) = t
+  print (Atom t) = Str t
 
 
 data Fn = Fn Expr Expr
@@ -72,13 +74,56 @@ instance Print Fn where
   print (Fn param body) = "((λ " <> show param <> ") " <> show body <> ")"
 
 
+-- | Str is just a wrapper around Text but we need it to handle Lisp `print`
+data Str
+  = Str
+      {-# UNPACK #-} !Text
+  deriving stock (Eq, Show, Ord, Generic)
+  deriving anyclass (NFData)
+
+
+instance IsString Str where
+  fromString = Str . fromString
+
+
+instance Semigroup Str where
+  Str x <> Str y = Str $ x <> y
+
+
+instance ToText Str where
+  toText (Str t) = t
+
+
+-------------------------------------------------------------------------------
+--- Type
+-------------------------------------------------------------------------------
+
 data Type
   = TAtom
   | TList
   | TUniverse Natural
+  | TString
   | TFn Type Type
+  | TUnit
+  | TQuote
+  | TPlaceholder
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
+
+
+class HasType a where
+  typeOf :: a -> Type
+
+
+instance HasType Type where
+  typeOf TAtom = TUniverse 0
+  typeOf TList = TUniverse 0
+  typeOf (TUniverse n) = TUniverse $ n + 1
+  typeOf TString = TUniverse 0
+  typeOf (TFn _ _) = TUniverse 0
+  typeOf TUnit = TUniverse 0
+  typeOf TQuote = TUniverse 0
+  typeOf TPlaceholder = TUniverse 0
 
 
 instance Print Type where
@@ -86,12 +131,21 @@ instance Print Type where
   print TList = "List"
   print (TUniverse n) = "Universe" <> show n
   print (TFn param ret) = "(-> " <> show param <> " " <> show ret <> ")"
+  print TString = "String"
+  print TUnit = "Unit"
+  print TQuote = "Quote"
+  print TPlaceholder = "It's type placeholder. If you're seeing this report it as a bug"
 
+
+-------------------------------------------------------------------------------
+--- Expr
+-------------------------------------------------------------------------------
 
 data Expr
   = EAtom Metadata Atom
   | EQuote Metadata Expr
   | EList Metadata [Expr]
+  | EString Metadata Text
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -100,12 +154,23 @@ instance HasMetadata Expr where
   metadata (EAtom m _) = m
   metadata (EQuote m _) = m
   metadata (EList m _) = m
+  metadata (EString m _) = m
+
+
+instance HasType Expr where
+  typeOf (EAtom _ _) = TAtom
+  typeOf (EQuote _ _) = TQuote
+  typeOf (EList _ _) = TList
+  typeOf (EString _ _) = TString
 
 
 instance Print Expr where
   print (EAtom _ sym) = print sym
-  print (EList _ exprs) = "(" <> intercalate " " (map print exprs) <> ")"
+  print (EList _ exprs) = Str $ "(" <> intercalate " " (map (strToText . print) exprs) <> ")"
+    where
+      strToText (Str s) = s
   print (EQuote _ e) = "'" <> print e
+  print (EString _ content) = "\"" <> Str content <> "\""
 
 
 data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> Value -> Result (Env, Value))
@@ -128,6 +193,7 @@ data Value
   | VBuiltinFn Metadata BuiltinFn
   | VQuote Metadata Expr
   | VType Metadata Type
+  | VString Metadata Str
   | VNil Metadata
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -140,6 +206,7 @@ instance HasMetadata Value where
   metadata (VType m _) = m
   metadata (VBuiltinFn m _) = m
   metadata (VNil m) = m
+  metadata (VString m _) = m
 
 
 instance Print Value where
@@ -147,5 +214,16 @@ instance Print Value where
   print (VFn _ _ fn) = print fn
   print (VQuote _ e) = "'" <> print e
   print (VType _ t) = "'" <> print t
-  print (VBuiltinFn _ (BuiltinFn name _)) = name
+  print (VBuiltinFn _ (BuiltinFn name _)) = Str name
   print (VNil _) = "nil"
+  print (VString _ content) = content
+
+
+instance HasType Value where
+  typeOf (VAtom _ _) = TAtom
+  typeOf (VQuote _ _) = TQuote
+  typeOf (VString _ _) = TString
+  typeOf (VNil _) = TUnit
+  typeOf (VBuiltinFn _ _) = TPlaceholder
+  typeOf (VFn _ _ _) = TPlaceholder
+  typeOf (VType _ t) = typeOf t

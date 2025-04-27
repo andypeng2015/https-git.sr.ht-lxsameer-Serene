@@ -12,17 +12,18 @@ module Serene.Evaluation where
 import Serene.Errors
 import Serene.Expression
 import Serene.Metadata
-import Prelude hiding (lookup, print)
+import Prelude hiding (Type, lookup, print)
 
 
 -------------------------------------------------------------------------------
 --- Helpers
 -------------------------------------------------------------------------------
 
--- failWithTypeMismatch :: Metadata -> Type -> Type -> Result a
--- failWithTypeMismatch m expected got =
---   failure m TypeMismatch $
---     "Expected: " <> typeName expected <> ", got: " <> typeName got
+failWithTypeMismatch :: (Print a) => Metadata -> a -> a -> Result b
+failWithTypeMismatch m expected got =
+  failure m TypeMismatch $
+    "Expected: " <> (toText . print) expected <> ", got: " <> (toText . print) got
+
 
 doubleQuote :: Text -> Text
 doubleQuote x = "\"" <> x <> "\""
@@ -33,6 +34,7 @@ eval env (EAtom m (Atom sym)) = case lookup env sym of
   Nothing -> failure m Can'tResolveSymbol sym
   Just v -> ok (env, v)
 eval env (EQuote m expr) = ok (env, VQuote m expr)
+eval env (EString m str) = ok (env, VString m $ Str str)
 eval env (EList m [first_, rest_]) = do
   (env', val) <- eval env first_
   case val of
@@ -43,4 +45,4 @@ eval env (EList m [first_, rest_]) = do
     VBuiltinFn m' (BuiltinFn _ f) -> do
       (env'', arg) <- eval env' rest_
       f m' env'' arg
-    _ -> failure m Can'tCall $ print val
+    _ -> failure m Can'tCall $ toText $ print val

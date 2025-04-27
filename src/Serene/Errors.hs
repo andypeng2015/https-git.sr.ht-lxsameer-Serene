@@ -25,6 +25,7 @@ data ErrorType
   | NoDefinition
   | Can'tResolveSymbol
   | Can'tCall
+  | Can'tParse
   | TypeMismatch
   | NotImplemented
   | WrongNumberOfArguments
