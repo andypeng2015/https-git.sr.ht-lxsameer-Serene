@@ -19,20 +19,20 @@ import Serene.Reader
 rewrite :: AST -> Result Expr
 rewrite (Symbol m Nothing name) = ok $ EAtom m $ Atom name
 rewrite (Symbol m (Just _) name) = ok $ EAtom m $ Atom name
-rewrite (Number m _) = undefined
-rewrite (Keyword m _) = undefined
+rewrite (Number m _) = todo m "rewrite numbers"
+rewrite (Keyword m _) = todo m "rewrite kewords"
 rewrite (String m s) = ok $ EString m s
 rewrite (Quote m e) = do
   e' <- rewrite e
   ok $ EQuote m e'
-rewrite (QuasiQuote _ _) = undefined
+rewrite (QuasiQuote m _) = todo m "rewrite quasi quotes"
 rewrite (List m exprs) = do
   es <- rewriteToExprs exprs
   ok $ EList m es
 
 
 rewriteToExprs :: [AST] -> Result [Expr]
-rewriteToExprs = foldResults rewrite
+rewriteToExprs = mapResults rewrite
 
 
 analyze :: Text -> [AST] -> Result [Expr]

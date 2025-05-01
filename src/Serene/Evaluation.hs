@@ -9,6 +9,7 @@ Portability :  portable
 -}
 module Serene.Evaluation where
 
+import Data.Foldable (foldlM)
 import Serene.Errors
 import Serene.Expression
 import Serene.Metadata
@@ -29,20 +30,64 @@ doubleQuote :: Text -> Text
 doubleQuote x = "\"" <> x <> "\""
 
 
+expandEnv :: Env -> [(Expr, Value)] -> Result Env
+expandEnv env [] = ok env
+expandEnv env ((param, v) : rest) =
+  case param of
+    EAtom m (Atom name) -> expandEnv (define env name v) rest
+    _otherwise -> todo (metadata param) $ "Make pattern matching possible for " <> show param
+
+
+-------------------------------------------------------------------------------
+--- Main evaluation logic
+-------------------------------------------------------------------------------
+
 eval :: Env -> Expr -> Result (Env, Value)
 eval env (EAtom m (Atom sym)) = case lookup env sym of
   Nothing -> failure m Can'tResolveSymbol sym
   Just v -> ok (env, v)
 eval env (EQuote m expr) = ok (env, VQuote m expr)
 eval env (EString m str) = ok (env, VString m $ Str str)
-eval env (EList m [first_, rest_]) = do
-  (env', val) <- eval env first_
-  case val of
-    VFn _ env'' (Fn (EAtom _ (Atom ident)) body) -> do
-      (_, arg) <- eval env' rest_
-      let defSiteEnv = define env'' ident arg
-      eval defSiteEnv body
-    VBuiltinFn m' (BuiltinFn _ f) -> do
-      (env'', arg) <- eval env' rest_
-      f m' env'' arg
-    _ -> failure m Can'tCall $ toText $ print val
+eval env (EList m elements) =
+  case first elements of
+    Nothing -> ok (env, VNil m)
+    Just first_ -> do
+      (env', val) <- eval env first_
+      let rest_ = rest elements
+      case val of
+        VFn _ env'' (Fn params body) -> do
+          case compare (length params) (length rest_) of
+            LT ->
+              -- Must check the body for a function as a return value
+              -- and check the combined arity of both function with the
+              -- number of arguments
+              todo m "Check the function arity for LE case"
+            EQ -> do
+              -- Evaluate the arguments
+              (_, args) <- foldlM evalMany (env', []) rest_
+              let bindings = zip params args
+              -- Populate the env for body
+              defSiteEnv <- expandEnv env'' bindings
+              -- execute the body
+              eval defSiteEnv body
+            GT ->
+              -- Must curry the function and return a new function
+              -- with the remaining parameters
+              todo m "Curry the function"
+        VBuiltinFn m' (BuiltinFn _ f) -> do
+          (env'', args) <- foldlM evalMany (env', []) rest_
+          f m' env'' args
+        _ -> failure m Can'tCall $ toText $ print val
+  where
+    rest :: [a] -> [a]
+    rest [] = []
+    rest (_ : xs) = xs
+
+    first :: [a] -> Maybe a
+    first [] = Nothing
+    first (x : _) = Just x
+
+    evalMany :: (Env, [Value]) -> Expr -> Result (Env, [Value])
+    evalMany (env, values) expr = do
+      (env', v) <- eval env expr
+      ok (env', values ++ [v])

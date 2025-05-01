@@ -65,13 +65,13 @@ instance Print Atom where
   print (Atom t) = Str t
 
 
-data Fn = Fn Expr Expr
+data Fn = Fn [Expr] Expr
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
 
 instance Print Fn where
-  print (Fn param body) = "((λ " <> show param <> ") " <> show body <> ")"
+  print (Fn params body) = "((λ " <> show params <> ") " <> show body <> ")"
 
 
 -- | Str is just a wrapper around Text but we need it to handle Lisp `print`
@@ -95,7 +95,7 @@ instance ToText Str where
 
 
 -------------------------------------------------------------------------------
---- Type
+--- Type stuff
 -------------------------------------------------------------------------------
 
 data Type
@@ -137,6 +137,12 @@ instance Print Type where
   print TPlaceholder = "It's type placeholder. If you're seeing this report it as a bug"
 
 
+-- typeCheck :: (HasType expected, HasType got) => Env -> expected -> got -> Result ()
+-- typeCheck env expected got = do
+--   if getType expected == getType got
+--     then ok ()
+--     else failWithTypeMismatch
+
 -------------------------------------------------------------------------------
 --- Expr
 -------------------------------------------------------------------------------
@@ -173,7 +179,7 @@ instance Print Expr where
   print (EString _ content) = "\"" <> Str content <> "\""
 
 
-data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> Value -> Result (Env, Value))
+data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Value] -> Result (Env, Value))
   deriving stock (Generic)
   deriving anyclass (NFData)
 

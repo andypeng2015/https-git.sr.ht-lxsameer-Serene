@@ -22,6 +22,7 @@ of Serene as constructors.
 -}
 data ErrorType
   = Absurd
+  | TODO
   | NoDefinition
   | Can'tResolveSymbol
   | Can'tCall
@@ -71,6 +72,10 @@ absurd :: (HasMetadata m) => m -> Result a
 absurd m = failure m Absurd "This should never happens."
 
 
+todo :: (HasMetadata m) => m -> Text -> Result a
+todo m msg = failure m TODO msg
+
+
 instance Functor Result where
   fmap f (Result {getResult = Right t}) = Result $ Right $ f t
   fmap _ (Result {getResult = Left e}) = Result $ Left e
@@ -89,12 +94,15 @@ instance Monad Result where
   Result {getResult = Left e} >>= _ = Result $ Left e
 
 
-foldResults :: (a -> Result b) -> [a] -> Result [b]
-foldResults f = foldr reducer (ok [])
-  where
-    reducer x acc = do
-      e <- f x
-      fmap (e :) acc
+-- mapResults :: (a -> Result b) -> [a] -> Result [b]
+-- mapResults f = foldr reducer (ok [])
+--   where
+--     reducer x acc = do
+--       e <- f x
+--       fmap (e :) acc
+
+mapResults :: (a -> Result b) -> [a] -> Result [b]
+mapResults = mapM
 
 
 instance (Show a) => Show (Result a) where
