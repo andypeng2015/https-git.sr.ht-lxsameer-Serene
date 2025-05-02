@@ -27,8 +27,8 @@ rootEnvironment :: Env
 rootEnvironment =
   mkEnv
     Nothing
-    [ -- string
-      Serene.Core.toStr
+    [ Serene.Core.string,
+      Serene.Core.fn
       -- Serene.Core.read
     ]
 

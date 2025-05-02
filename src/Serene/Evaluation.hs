@@ -9,11 +9,10 @@ Portability :  portable
 -}
 module Serene.Evaluation where
 
-import Data.Foldable (foldlM)
 import Serene.Errors
 import Serene.Expression
 import Serene.Metadata
-import Prelude hiding (Type, lookup, print)
+import Prelude hiding (Type, print)
 
 
 -------------------------------------------------------------------------------
@@ -30,11 +29,19 @@ doubleQuote :: Text -> Text
 doubleQuote x = "\"" <> x <> "\""
 
 
-expandEnv :: Env -> [(Expr, Value)] -> Result Env
+-- This Function is in charge of expanding the environment
+-- with the given bindings. Based on the pattern of each
+-- binding it will decide whether to evaluate the argument
+-- or not.
+expandEnv :: Env -> [(Expr, Expr)] -> Result Env
 expandEnv env [] = ok env
 expandEnv env ((param, v) : rest) =
   case param of
-    EAtom m (Atom name) -> expandEnv (define env name v) rest
+    EAtom m (Atom name) -> do
+      -- Evaluate the arguments
+      (env', arg) <- eval env v
+      expandEnv (define env' name arg) rest
+    EQuote m (EAtom _ (Atom name)) -> expandEnv (define env name $ VQuote m v) rest
     _otherwise -> todo (metadata param) $ "Make pattern matching possible for " <> show param
 
 
@@ -63,9 +70,7 @@ eval env (EList m elements) =
               -- number of arguments
               todo m "Check the function arity for LE case"
             EQ -> do
-              -- Evaluate the arguments
-              (_, args) <- foldlM evalMany (env', []) rest_
-              let bindings = zip params args
+              let bindings = zip params rest_
               -- Populate the env for body
               defSiteEnv <- expandEnv env'' bindings
               -- execute the body
@@ -74,10 +79,8 @@ eval env (EList m elements) =
               -- Must curry the function and return a new function
               -- with the remaining parameters
               todo m "Curry the function"
-        VBuiltinFn m' (BuiltinFn _ f) -> do
-          (env'', args) <- foldlM evalMany (env', []) rest_
-          f m' env'' args
-        _ -> failure m Can'tCall $ toText $ print val
+        VBuiltinFn m' (BuiltinFn _ f) -> f m' env' rest_
+        _anyOtherValue -> failure m Can'tCall $ toText $ print val
   where
     rest :: [a] -> [a]
     rest [] = []
@@ -87,7 +90,14 @@ eval env (EList m elements) =
     first [] = Nothing
     first (x : _) = Just x
 
+
+{- | Evaluates all the expressions using the given environment
+and flatten the result.
+-}
+mapEval :: Env -> [Expr] -> Result (Env, [Value])
+mapEval env = foldlM evalMany (env, [])
+  where
     evalMany :: (Env, [Value]) -> Expr -> Result (Env, [Value])
-    evalMany (env, values) expr = do
-      (env', v) <- eval env expr
-      ok (env', values ++ [v])
+    evalMany (env', values) expr = do
+      (env'', v) <- eval env' expr
+      ok (env'', values ++ [v])

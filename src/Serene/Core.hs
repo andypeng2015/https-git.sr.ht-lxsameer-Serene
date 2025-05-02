@@ -12,7 +12,7 @@ module Serene.Core where
 
 import Data.Text (intercalate)
 import Serene.Errors
-import Serene.Evaluation (failWithTypeMismatch)
+import Serene.Evaluation
 import Serene.Expression
 import Serene.Expression qualified as E
 import Serene.Metadata
@@ -21,7 +21,7 @@ import Serene.Semantics (rewriteToExprs)
 import Prelude hiding (intercalate, read)
 
 
-type BFn = Metadata -> Env -> [Value] -> Result (Env, Value)
+type BFn = Metadata -> Env -> [Expr] -> Result (Env, Value)
 
 
 coreMetadata :: Metadata
@@ -32,19 +32,24 @@ mkBuiltinFn :: Identifier -> BFn -> Value
 mkBuiltinFn name impl = VBuiltinFn coreMetadata $ BuiltinFn name impl
 
 
-toStr :: (Identifier, Value)
-toStr = ("string", mkBuiltinFn "string" toStr_)
+string :: (Identifier, Value)
+string = ("string", mkBuiltinFn "string" toStr_)
   where
     toStr_ :: BFn
-    toStr_ _ env args = ok (env, (str . Str . intercalate " ") $ map (strToText . E.print) args)
+    toStr_ _ env args = do
+      (env', evaluatedArgs) <- mapEval env args
+      ok (env', (str . Str . intercalate " ") $ map (strToText . E.print) evaluatedArgs)
+
     strToText (Str s) = s
     str = VString coreMetadata
 
--- fn :: Value
--- fn = mkBuiltinFn "fn" fn_
---   where
---    fn_ :: BFn
---    fn_ m env =
+
+fn :: (Identifier, Value)
+fn = ("fn", mkBuiltinFn "fn" fn_)
+  where
+    fn_ :: BFn
+    fn_ m env [EList _ elements, body] = ok (env, VFn m env (Fn elements body))
+    fn_ m _ _ = failure m Can'tParse "'fn' requires exactly 2 arguments."
 
 -- TODO: We need to decide on the spec of the `read` function
 -- read :: Value

@@ -179,7 +179,7 @@ instance Print Expr where
   print (EString _ content) = "\"" <> Str content <> "\""
 
 
-data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Value] -> Result (Env, Value))
+data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Result (Env, Value))
   deriving stock (Generic)
   deriving anyclass (NFData)
 
