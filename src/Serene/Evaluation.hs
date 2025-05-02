@@ -91,6 +91,11 @@ eval env (EList m elements) =
     first (x : _) = Just x
 
 
+evalValue :: Env -> Value -> Result (Env, Value)
+evalValue env (VQuote _ expr) = eval env expr
+evalValue env v = ok (env, v)
+
+
 {- | Evaluates all the expressions using the given environment
 and flatten the result.
 -}
@@ -100,4 +105,13 @@ mapEval env = foldlM evalMany (env, [])
     evalMany :: (Env, [Value]) -> Expr -> Result (Env, [Value])
     evalMany (env', values) expr = do
       (env'', v) <- eval env' expr
+      ok (env'', values ++ [v])
+
+
+mapEvalV :: Env -> [Value] -> Result (Env, [Value])
+mapEvalV env = foldlM evalMany (env, [])
+  where
+    evalMany :: (Env, [Value]) -> Value -> Result (Env, [Value])
+    evalMany (env', values) x = do
+      (env'', v) <- evalValue env' x
       ok (env'', values ++ [v])

@@ -18,7 +18,7 @@ import Serene.Expression qualified as E
 import Serene.Metadata
 import Serene.Reader (parseText)
 import Serene.Semantics (rewriteToExprs)
-import Prelude hiding (intercalate, read)
+import Prelude hiding (absurd, intercalate, read)
 
 
 type BFn = Metadata -> Env -> [Expr] -> Result (Env, Value)
@@ -49,7 +49,29 @@ fn = ("fn", mkBuiltinFn "fn" fn_)
   where
     fn_ :: BFn
     fn_ m env [EList _ elements, body] = ok (env, VFn m env (Fn elements body))
-    fn_ m _ _ = failure m Can'tParse "'fn' requires exactly 2 arguments."
+    fn_ m _ _ = failure m ArityMismatch "'fn' requires exactly 2 arguments."
+
+
+eval :: (Identifier, Value)
+eval = ("eval", mkBuiltinFn "eval" eval_)
+  where
+    eval_ :: BFn
+    eval_ m _ [] = failure m ArityMismatch "'eval' requires at least 1 arguments."
+    eval_ m env exprs = do
+      (env', evaluatedArgs) <- mapEval env exprs
+      (env'', values) <- mapEvalV env' evaluatedArgs
+      let lastValue = viaNonEmpty last values
+      case lastValue of
+        Nothing -> absurd m
+        Just x -> ok (env'', x)
+
+
+quote :: (Identifier, Value)
+quote = ("quote", mkBuiltinFn "quote" quote_)
+  where
+    quote_ :: BFn
+    quote_ m env [expr] = ok (env, VQuote m expr)
+    quote_ m _ _ = failure m ArityMismatch "'quote' requires exactly 1 arguments."
 
 -- TODO: We need to decide on the spec of the `read` function
 -- read :: Value
@@ -59,7 +81,7 @@ fn = ("fn", mkBuiltinFn "fn" fn_)
 --     read_ m env (VString _ (Str t)) =
 --       -- TODO: Use the current NS
 --       case parseText "serene.core" t of
---         Left e -> failure m Can'tParse "TODO"
+--         Left e -> failure m ArityMismatch "TODO"
 --         Right ast -> do
 --           exprs <- rewriteToExprs ast
 --           case exprs of

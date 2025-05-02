@@ -27,6 +27,7 @@ data ErrorType
   | Can'tResolveSymbol
   | Can'tCall
   | Can'tParse
+  | ArityMismatch
   | TypeMismatch
   | NotImplemented
   | WrongNumberOfArguments
