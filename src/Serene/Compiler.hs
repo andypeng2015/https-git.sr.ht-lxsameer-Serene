@@ -30,6 +30,7 @@ rootEnvironment =
     [ Serene.Core.string,
       Serene.Core.fn,
       Serene.Core.quote,
+      Serene.Core.apply,
       Serene.Core.eval
       -- Serene.Core.read
     ]

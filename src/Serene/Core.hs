@@ -12,7 +12,7 @@ module Serene.Core where
 
 import Data.Text (intercalate)
 import Serene.Errors
-import Serene.Evaluation
+import Serene.Evaluation qualified as Eval
 import Serene.Expression
 import Serene.Expression qualified as E
 import Serene.Metadata
@@ -37,7 +37,7 @@ string = ("string", mkBuiltinFn "string" toStr_)
   where
     toStr_ :: BFn
     toStr_ _ env args = do
-      (env', evaluatedArgs) <- mapEval env args
+      (env', evaluatedArgs) <- Eval.mapEval env args
       ok (env', (str . Str . intercalate " ") $ map (strToText . E.print) evaluatedArgs)
 
     strToText (Str s) = s
@@ -58,8 +58,8 @@ eval = ("eval", mkBuiltinFn "eval" eval_)
     eval_ :: BFn
     eval_ m _ [] = failure m ArityMismatch "'eval' requires at least 1 arguments."
     eval_ m env exprs = do
-      (env', evaluatedArgs) <- mapEval env exprs
-      (env'', values) <- mapEvalV env' evaluatedArgs
+      (env', evaluatedArgs) <- Eval.mapEval env exprs
+      (env'', values) <- Eval.mapEvalV env' evaluatedArgs
       let lastValue = viaNonEmpty last values
       case lastValue of
         Nothing -> absurd m
@@ -72,6 +72,15 @@ quote = ("quote", mkBuiltinFn "quote" quote_)
     quote_ :: BFn
     quote_ m env [expr] = ok (env, VQuote m expr)
     quote_ m _ _ = failure m ArityMismatch "'quote' requires exactly 1 arguments."
+
+
+apply :: (Identifier, Value)
+apply = ("apply", mkBuiltinFn "apply" apply_)
+  where
+    apply_ :: BFn
+    apply_ m _ [] = failure m ArityMismatch "'apply' requires at least 1 arguments."
+    apply_ m env exprs = do
+      Eval.eval env (EList m exprs)
 
 -- TODO: We need to decide on the spec of the `read` function
 -- read :: Value
