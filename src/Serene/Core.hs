@@ -32,6 +32,14 @@ mkBuiltinFn :: Identifier -> BFn -> Value
 mkBuiltinFn name impl = VBuiltinFn coreMetadata $ BuiltinFn name impl
 
 
+stringType :: (Identifier, Value)
+stringType = ("String", VType coreMetadata TString)
+
+
+atomType :: (Identifier, Value)
+atomType = ("Atom", VType coreMetadata TAtom)
+
+
 string :: (Identifier, Value)
 string = ("string", mkBuiltinFn "string" toStr_)
   where

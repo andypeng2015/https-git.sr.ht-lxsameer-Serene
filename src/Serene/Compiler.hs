@@ -27,7 +27,9 @@ rootEnvironment :: Env
 rootEnvironment =
   mkEnv
     Nothing
-    [ Serene.Core.string,
+    [ Serene.Core.stringType,
+      Serene.Core.atomType,
+      Serene.Core.string,
       Serene.Core.fn,
       Serene.Core.quote,
       Serene.Core.apply,
