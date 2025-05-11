@@ -1,5 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DeriveAnyClass #-}
+{-# LANGUAGE StrictData #-}
 
 {- |
 Module      :  Serene
@@ -42,7 +43,7 @@ mkEmptyEnv parent_ = Environment parent_ []
 
 
 mkEnv :: Maybe Env -> [(Identifier, Value)] -> Env
-mkEnv parent_ init_ = Environment parent_ init_
+mkEnv = Environment
 
 
 -------------------------------------------------------------------------------
@@ -231,5 +232,5 @@ instance HasType Value where
   typeOf (VString _ _) = TString
   typeOf (VNil _) = TUnit
   typeOf (VBuiltinFn _ _) = TPlaceholder
-  typeOf (VFn _ _ _) = TPlaceholder
+  typeOf (VFn {}) = TPlaceholder
   typeOf (VType _ t) = typeOf t
