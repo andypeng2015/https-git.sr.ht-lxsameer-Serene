@@ -55,10 +55,6 @@
               })
               prev.diagnose;
           };
-          agda-and-lib = pkgs.agda.withPackages (p: [
-            p.standard-library
-
-          ]);
 
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
@@ -98,13 +94,6 @@
               '';
 
               nativeBuildInputs = drv.nativeBuildInputs ++ (with pkgs;[
-                chez
-                rlwrap
-                idris2Packages.idris2
-                idris2Packages.pack
-                idris2Packages.idris2Lsp
-
-                agda-and-lib
                 ghc
                 haskell-language-server
                 hlint
