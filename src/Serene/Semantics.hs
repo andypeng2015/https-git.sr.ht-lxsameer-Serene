@@ -16,7 +16,7 @@ import Serene.Expression
 import Serene.Reader
 
 
-rewrite :: AST -> Result Expr
+rewrite :: Syntax -> Result Expr
 rewrite (Symbol m Nothing name) = ok $ EAtom m $ Atom name
 rewrite (Symbol m (Just _) name) = ok $ EAtom m $ Atom name
 rewrite (Number m _) = todo m "rewrite numbers"
@@ -31,10 +31,10 @@ rewrite (List m exprs) = do
   ok $ EList m es
 
 
-rewriteToExprs :: [AST] -> Result [Expr]
+rewriteToExprs :: [Syntax] -> Result [Expr]
 rewriteToExprs = mapResults rewrite
 
 
-analyze :: Text -> [AST] -> Result [Expr]
+analyze :: Text -> [Syntax] -> Result [Expr]
 analyze _ ast = do
   rewriteToExprs ast

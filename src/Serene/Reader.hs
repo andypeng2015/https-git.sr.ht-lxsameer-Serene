@@ -1,4 +1,5 @@
-{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE DeriveAnyClass #-}
+{-# LANGUAGE StrictData #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
 module Serene.Reader where
@@ -16,19 +17,24 @@ import Text.Megaparsec.Char.Lexer qualified as L
 import Prelude hiding (all, many, print, some)
 
 
-data Number' = I' !Int | F' !Double
-  deriving stock (Eq, Show)
+{- | Syntax represent the first layer of abstraction
+after parsing the input text. List and Vector here
+only refer to the syntactic concepts and not the implementation.
+Thus, they are just tagged Haskell Lists under the hood.
 
+Same goes for Atoms as well. Quotes, numbers, symbols and
+the rest are just atoms.
 
-data AST
-  = Symbol !Metadata !(Maybe Text) !Text
-  | List !Metadata ![AST]
-  | Number !Metadata !Number'
-  | Keyword !Metadata !Text
-  | String !Metadata !Text
-  | Quote !Metadata !AST
-  | QuasiQuote !Metadata !AST
-  deriving stock (Eq, Show)
+Later in the pass pipeline, the Syntax type will be converted
+to Expressions.
+-}
+data Syntax
+  = Atom Metadata Text
+  | List Metadata [Syntax]
+  | Vector Metadata [Syntax]
+  | String Metadata Text
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
 
 
 type Parser = ParsecT Void Text (R.Reader ParserEnv)
@@ -53,7 +59,11 @@ lexeme :: Parser a -> Parser a
 lexeme = L.lexeme sc
 
 
-stringLiteral :: Parser AST
+glyph :: Text -> Parser Text
+glyph = L.symbol sc
+
+
+stringLiteral :: Parser Syntax
 stringLiteral = lexeme $ do
   loc <- getOffset
   str <- toText <$> (char '"' *> manyTill L.charLiteral (char '"'))
@@ -62,114 +72,66 @@ stringLiteral = lexeme $ do
   return $ String (at loc (T.length str)) str
 
 
-numericExpr :: Parser AST
-numericExpr = lexeme $ do
-  loc <- getOffset
-  value <- numericSign L.scientific
-  let v = case floatingOrInteger value of
-        Left d -> F' d
-        Right i -> I' i
+atom :: Parser Syntax
+atom = lexeme $ do
   env <- ask
-  let at = locator env
-  return $ Number (at loc (T.length (show value))) v
-  where
-    numericSign :: Parser Scientific -> Parser Scientific
-    numericSign p = option id ((id <$ char '+') <|> (negate <$ char '-')) <*> p
-
-
-symbolExpr :: Parser AST
-symbolExpr = lexeme $ do
   offset <- getOffset
   p <- parts
-  dissectSymbol offset p
+  let at = locator env
+  return $ Atom (at offset (T.length p)) p
   where
-    parts = T.splitOn "/" <$> ((<>) <$> firstChar <*> symRest)
+    parts = (<>) <$> firstChar <*> readRest
     firstChar :: Parser Text
     firstChar = toText <$> ((: []) <$> satisfy (`notElem` terminators))
-    symRest :: Parser Text
-    symRest = takeWhileP (Just "legal Symbol char") isValid
+    readRest :: Parser Text
+    readRest = takeWhileP (Just "legal Symbol char") isValid
     isValid t = isPrint t && notElem t terminators && not (isSpace t)
 
 
-dissectSymbol :: Int -> [Text] -> Parser AST
-dissectSymbol _ [] = fancyParseError "Empty Symbol??!!"
-dissectSymbol offset [x] = do
-  env <- ask
-  let at = locator env
-  return $ Symbol (at offset (T.length x)) Nothing x
-dissectSymbol offset [ns, sym] = do
-  env <- ask
-  let at = locator env
-  return $ Symbol (at offset (T.length $ ns <> sym)) (Just ns) sym
-dissectSymbol _ _ = fancyParseError "Multiple namespace delimiters?"
+parens :: Parser a -> Parser a
+parens = between (glyph "(") (glyph ")")
 
 
-keywordExpr :: Parser AST
-keywordExpr = lexeme $ do
-  offset <- getOffset
-  kw <- char ':' *> takeWhileP (Just "keyword char") isValid
-  env <- ask
-  let at = locator env
-  return $ Keyword (at offset (T.length kw)) kw
-  where
-    isValid t = isPrint t && notElem t terminators && not (isSpace t)
+brackets :: Parser a -> Parser a
+brackets = between (glyph "(") (glyph ")")
 
 
-quoteExpr :: Parser AST
-quoteExpr = lexeme $ do
-  offset <- getOffset
-  env <- ask
-  let at = locator env
-  Quote (at offset 1) <$> (char '\'' *> expr)
-
-
-quasiQuoteExpr :: Parser AST
-quasiQuoteExpr = lexeme $ do
-  offset <- getOffset
-  env <- ask
-  let at = locator env
-  QuasiQuote (at offset 1) <$> (char '`' *> expr)
-
-
-listExpr :: Parser AST
-listExpr = lexeme $ do
+list :: Parser Syntax
+list = lexeme $ do
   offset <- getOffset
   env <- ask
   let at = locator env
   List (at offset 1) <$> parens (many expr)
 
 
-parens :: Parser a -> Parser a
-parens = between (_symbol "(") (_symbol ")")
+vector :: Parser Syntax
+vector = lexeme $ do
+  offset <- getOffset
+  env <- ask
+  let at = locator env
+  List (at offset 1) <$> brackets (many expr)
 
 
-expr :: Parser AST
+expr :: Parser Syntax
 expr =
   lexeme $
     choice
-      [ quasiQuoteExpr,
-        try numericExpr,
-        keywordExpr,
-        symbolExpr,
-        stringLiteral,
-        quoteExpr,
-        listExpr
+      [ stringLiteral,
+        atom,
+        list,
+        vector
       ]
 
 
-allExprs :: Parser [AST]
+allExprs :: Parser [Syntax]
 allExprs = optional space *> many expr
-
-
-_symbol :: Text -> Parser Text
-_symbol = L.symbol sc
 
 
 terminators :: [Char]
 terminators = "()[]{}'\"\n~# "
 
 
-parseText :: Text -> Text -> Either (ParseErrorBundle Text Void) [AST]
+parseText :: Text -> Text -> Either (ParseErrorBundle Text Void) [Syntax]
 parseText ns content =
   let pe = ParserEnv {locator = metadataAt ns}
    in R.runReader (runParserT allExprs (toString ns) content) pe
