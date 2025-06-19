@@ -48,6 +48,11 @@ handleResult env result =
     Left err -> (env, show err)
 
 
+-- TODO: Print diagnostics.
+printError :: (Show a) => Text -> a -> IO ()
+printError _ err = (putTextLn . show @Text) err
+
+
 main :: CompilerState -> IO ()
 main compiler = do
   home <- getEnv "HOME"
@@ -70,7 +75,7 @@ main compiler = do
         Just input -> do
           case parseText (inNS s) (toText input) of
             Left err -> do
-              lift $ printParserErrors (toText input) err
+              lift $ printError (toText input) err
               loop s
             Right ast -> do
               let (env', out) = handle (rootEnv s) ast

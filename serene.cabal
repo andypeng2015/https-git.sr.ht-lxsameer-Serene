@@ -1,6 +1,6 @@
 cabal-version: 3.4
 
--- This file has been generated from package.yaml by hpack version 0.36.1.
+-- This file has been generated from package.yaml by hpack version 0.37.0.
 --
 -- see: https://github.com/sol/hpack
 
@@ -60,7 +60,6 @@ library
     , base >=4.7 && <5
     , bytestring
     , containers
-    , diagnose >=2.7
     , directory
     , filepath
     , haskeline >=0.8
@@ -100,7 +99,6 @@ executable serene
     , base >=4.7 && <5
     , bytestring
     , containers
-    , diagnose >=2.7
     , directory
     , filepath
     , haskeline >=0.8
@@ -155,7 +153,6 @@ test-suite reader-tests
     , base >=4.7 && <5
     , bytestring
     , containers
-    , diagnose >=2.7
     , directory
     , filepath
     , haskeline >=0.8

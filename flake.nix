@@ -59,13 +59,13 @@
 
         in
         {
-          devShells.default = self'.devShells.haskell.overrideAttrs (drv:
-            {
-              shellHook = ''
-                ${pre-commit-check.shellHook}
-              '';
-              buildInputs = pre-commit-check.enabledPackages;
-            });
+          devShells.default = self'.devShells.haskell.overrideAttrs (drv: {
+            shellHook = ''
+              ${pre-commit-check.shellHook}
+            '';
+
+            buildInputs = pre-commit-check.enabledPackages;
+          });
 
           packages.docs = docs;
           apps = {

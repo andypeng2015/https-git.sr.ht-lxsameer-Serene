@@ -17,32 +17,7 @@
 {
   perSystem = { pkgs, lib, ... }:
     let
-      ghc = "ghc96";
-      diag = final: prev: {
-        diagnose = pkgs.haskell.lib.compose.overrideCabal
-          (drv: {
-            src = pkgs.fetchFromSourcehut {
-              owner = "~lxsameer";
-              repo = "diag";
-              vc = "git";
-              rev = "160e8f043700e326db511fab4f0b03a748d95928";
-              hash = "sha256-aOYx8lFfmx5wTwmCFGZV7ZwBTTCUbIS7KwLMI6X8joo=";
-            };
-            libraryHaskellDepends = drv.libraryHaskellDepends ++ [
-              prev.aeson
-              prev.megaparsec
-            ];
-            version = "2.7.2";
-            broken = false;
-          })
-          prev.diagnose;
-      };
-      overrides = lib.lists.foldr lib.composeExtensions (_: _: { }) [ diag ];
-
-      hpkgs = pkgs.haskell.packages.${ghc}.override {
-        inherit overrides;
-      };
-
+      hpkgs = pkgs.haskell.packages.ghc98;
       drv = hpkgs.callCabal2nix "serene" ../. { };
 
       drv' = drv.env.overrideAttrs

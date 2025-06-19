@@ -21,7 +21,6 @@ dependencies:
       - hiding (Prelude)
   - lens
   - async
-  - diagnose >= 2.7
   - directory
   - filepath
   - megaparsec >=9.5

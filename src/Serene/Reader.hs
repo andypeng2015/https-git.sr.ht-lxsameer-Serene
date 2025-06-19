@@ -9,8 +9,6 @@ import Data.Scientific
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Void
-import Error.Diagnose
-import Error.Diagnose.Compat.Megaparsec
 import Serene.Metadata
 import Text.Megaparsec
 import Text.Megaparsec.Char
@@ -175,17 +173,3 @@ parseText :: Text -> Text -> Either (ParseErrorBundle Text Void) [AST]
 parseText ns content =
   let pe = ParserEnv {locator = metadataAt ns}
    in R.runReader (runParserT allExprs (toString ns) content) pe
-
-
-printParserErrors :: Text -> ParseErrorBundle Text Void -> IO ()
-printParserErrors txt bundle =
-  let diag = errorDiagnosticFromBundle Nothing ("Error: " :: String) Nothing bundle
-      --   Creates a new diagnostic with no default hints from the bundle returned by megaparsec
-      diag' = addFile diag "user namespace " $ toString txt
-   in do
-        --   Add the file used when parsing with the same filename given to 'MP.runParser'
-        printDiagnostic stderr WithUnicode (TabSize 4) defaultStyle diag'
-
-
-instance HasHints Void String where
-  hints _ = []
