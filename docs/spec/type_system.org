@@ -1,0 +1,250 @@
+* Type System
+
+** Typing Contexts and Judgments
+
+*** Contexts
+A *context* $\Gamma$ is a sequence of variable bindings:
+
+\begin{align}
+\Gamma ::= \cdot \mid \Gamma, x : \tau
+\end{align}
+
+*** Judgment Forms
+1. $\Gamma \vdash e : \tau$ — "in context $\Gamma$, expression $e$ has type $\tau$"
+2. $\Gamma \vdash \tau : \mathsf{Type}_i$ — "in context $\Gamma$, $\tau$ is a type at level $i$"
+3. $\Gamma \vdash e \equiv e' : \tau$ — "in context $\Gamma$, $e$ and $e'$ are definitionally equal at type $\tau$"
+
+** Core Typing Rules
+
+*** Variables
+
+\begin{prooftree}
+\hypo{\Gamma \vdash \mathsf{ok}}
+\hypo{x : \tau \in \Gamma}
+\infer2{\Gamma \vdash x : \tau}
+\end{prooftree}
+
+*** Type Universe
+
+\begin{prooftree}
+\hypo{\Gamma \vdash \mathsf{ok}}
+\infer1{\Gamma \vdash \mathsf{\mu}_i : \mathsf{\mu}_{i+1}}
+\end{prooftree}
+
+*** Function Types ($\Pi-types$)
+
+*- Formation:*
+
+\begin{prooftree}
+\hypo{\Gamma \vdash A : \mathsf{Type}_i}
+\hypo{\Gamma, x : A \vdash B : \mathsf{Type}_j}
+\infer2{\Gamma \vdash (\forall [x : A]\ B) : \mathsf{Type}_{\max(i,j)}}
+\end{prooftree}
+
+- *Introduction (Lambda):*
+
+\begin{prooftree}
+\hypo{\Gamma, x : A \vdash e : B}
+\infer1{\Gamma \vdash (\lambda [x]\ e) : (\forall [x : A]\ B)}
+\end{prooftree}
+
+- *Elimination (Application):*
+
+\begin{prooftree}
+\hypo{\Gamma \vdash f : (\forall [x : A]\ B)}
+\hypo{\Gamma \vdash a : A}
+\infer2{\Gamma \vdash (f\ a) : B[a/x]}
+\end{prooftree}
+
+*** Let Binding
+
+\begin{prooftree}
+\hypo{\Gamma \vdash e_1 : \tau}
+\hypo{\Gamma, x : \tau \vdash e_2 : \sigma}
+\infer2{\Gamma \vdash (\mathsf{let}\ [x\ e_1]\ e_2) : \sigma}
+\end{prooftree}
+
+*** Type Annotation
+
+\begin{prooftree}
+\hypo{\Gamma \vdash e : \tau}
+\hypo{\Gamma \vdash \tau : \mathsf{Type}_i}
+\infer2{\Gamma \vdash (: e\ \tau) : \tau}
+\end{prooftree}
+
+** Definitional Equality
+
+*** $\beta-reduction$ (Computation)
+
+\begin{align}
+((\lambda [x]\ e)\ a) &\equiv e[a/x] \\
+(\mathsf{let}\ [x\ e_1]\ e_2) &\equiv e_2[e_1/x]
+\end{align}
+
+*** $\eta-expansion$ (Extensionality)
+
+\begin{align}
+f \equiv (\lambda [x]\ (f\ x)) \quad \text{when } x \notin \mathsf{FV}(f)
+\end{align}
+
+*** Conversion Rule
+
+\begin{prooftree}
+\hypo{\Gamma \vdash e : \tau}
+\hypo{\Gamma \vdash \tau \equiv \sigma : \mathsf{Type}_i}
+\infer2{\Gamma \vdash e : \sigma}
+\end{prooftree}
+
+** Inductive Types
+
+*** Formation Rule
+
+\begin{prooftree}
+\hypo{\Gamma \vdash \mathit{params}\ \mathsf{ok}}
+\hypo{\Gamma, \mathit{params} \vdash \mathit{constructors}\ \mathsf{ok}}
+\infer2{\Gamma \vdash (\mathsf{deftype}\ D\ \mathit{params} : \mathsf{Type}_i\ \mathit{constructors})}
+\end{prooftree}
+
+*** Example: Natural Numbers
+
+#+BEGIN_SRC lisp
+(deftype Nat : Type
+  zero : Nat
+  succ : (→ Nat Nat))
+#+END_SRC
+
+This generates:
+- Type constructor: $\mathsf{Nat} : \mathsf{Type}$
+- Data constructors: $\mathsf{zero} : \mathsf{Nat}$, $\mathsf{succ} : \mathsf{Nat} \to \mathsf{Nat}$
+- Eliminator: $\mathsf{Nat\text{-}elim} : \forall P : (\mathsf{Nat} \to \mathsf{Type}) \to P\ \mathsf{zero} \to (\forall n \to P\ n \to P\ (\mathsf{succ}\ n)) \to \forall n \to P\ n$
+
+*** Pattern Matching
+
+\begin{prooftree}
+\hypo{\Gamma \vdash e : D}
+\hypo{\text{for each } i: \Gamma, \Delta_i \vdash e_i : \tau}
+\infer2{\Gamma \vdash (\mathsf{match}\ e\ [p_1\ e_1] \ldots [p_n\ e_n]) : \tau}
+\end{prooftree}
+
+Where patterns must be:
+1. *Exhaustive*: Cover all constructors
+2. *Non-overlapping*: Each value matches at most one pattern
+
+** Type Checking Algorithm
+
+*** Bidirectional Type Checking
+
+We split typing into two modes:
+
+*Inference mode* $\Gamma \vdash e \Rightarrow \tau$ (synthesize type):
+
+\begin{prooftree}
+\hypo{x : \tau \in \Gamma}
+\infer1{\Gamma \vdash x \Rightarrow \tau}
+\end{prooftree}
+
+\begin{prooftree}
+\hypo{\Gamma \vdash e \Leftarrow \tau}
+\infer1{\Gamma \vdash (: e\ \tau) \Rightarrow \tau}
+\end{prooftree}
+
+\begin{prooftree}
+\hypo{\Gamma \vdash f \Rightarrow (\forall [x : A]\ B)}
+\hypo{\Gamma \vdash a \Leftarrow A}
+\infer2{\Gamma \vdash (f\ a) \Rightarrow B[a/x]}
+\end{prooftree}
+
+*Checking mode* $\Gamma \vdash e \Leftarrow \tau$ (check against type):
+
+\begin{prooftree}
+\hypo{\Gamma, x : A \vdash e \Leftarrow B}
+\infer1{\Gamma \vdash (\lambda [x]\ e) \Leftarrow (\forall [x : A]\ B)}
+\end{prooftree}
+
+\begin{prooftree}
+\hypo{\Gamma \vdash e \Rightarrow \tau'}
+\hypo{\Gamma \vdash \tau' \equiv \tau}
+\infer2{\Gamma \vdash e \Leftarrow \tau}
+\end{prooftree}
+
+** Evaluation Strategy
+
+*** Compile-Time Normalization
+
+During type checking, we normalize terms to check equality:
+
+\begin{align}
+\mathsf{normalize}(\mathsf{Type}_i) &= \mathsf{Type}_i \\
+\mathsf{normalize}((\lambda [x]\ e)) &= (\lambda [x]\ \mathsf{normalize}(e)) \\
+\mathsf{normalize}((f\ a)) &= \begin{cases}
+  \mathsf{normalize}(e[a/x]) & \text{if } \mathsf{normalize}(f) = (\lambda [x]\ e) \\
+  (f'\ \mathsf{normalize}(a)) & \text{if } \mathsf{normalize}(f) = f'
+\end{cases}
+\end{align}
+
+*** Type Erasure
+
+After type checking, we erase all type information:
+
+\begin{align}
+\mathsf{erase}(x) &= x \\
+\mathsf{erase}((\lambda [x : \tau]\ e)) &= (\lambda [x]\ \mathsf{erase}(e)) \\
+\mathsf{erase}((f\ a)) &= (\mathsf{erase}(f)\ \mathsf{erase}(a)) \\
+\mathsf{erase}((\forall [x : \tau]\ \sigma)) &= \bot \\
+\mathsf{erase}(\mathsf{Type}_i) &= \bot
+\end{align}
+
+** Examples
+
+*** Identity Function
+
+#+BEGIN_SRC lisp
+Γ ⊢ id : (∀ [A : Type] (→ A A))
+id = (λ [A] (λ [x] x))
+#+END_SRC
+
+*Derivation:*
+
+\begin{prooftree}
+\hypo{x : A \in (\cdot, A : \mathsf{Type}, x : A)}
+\infer1{\cdot, A : \mathsf{Type}, x : A \vdash x : A}
+\infer1[\scriptsize{λ}]{\cdot, A : \mathsf{Type} \vdash (\lambda [x]\ x) : (A \to A)}
+\infer1[\scriptsize{λ}]{\cdot \vdash (\lambda [A]\ (\lambda [x]\ x)) : (\forall [A : \mathsf{Type}]\ (A \to A))}
+\end{prooftree}
+
+*** Vector Type
+
+#+BEGIN_SRC lisp
+(deftype Vec (n : Nat) (A : Type) : Type
+  nil : (Vec zero A)
+  cons : (∀ [m : Nat] (→ A (Vec m A) (Vec (succ m) A))))
+#+END_SRC
+
+*** Safe Head Function
+
+#+BEGIN_SRC lisp
+head : (∀ [n : Nat] [A : Type] (→ (Vec (succ n) A) A))
+head = (λ [n] (λ [A] (λ [v]
+  (match v
+    [(cons m x xs) x]))))
+#+END_SRC
+
+The pattern match is exhaustive because $v : \mathsf{Vec}\ (\mathsf{succ}\ n)\ A$ can only be constructed with $\mathsf{cons}$!
+
+** Properties
+
+*** Type Safety
+
+*Progress*: If $\cdot \vdash e : \tau$, then either:
+1. $e$ is a value (lambda or constructor), or
+2. $e \leadsto e'$ for some $e'$
+
+*Preservation*: If $\Gamma \vdash e : \tau$ and $e \leadsto e'$, then $\Gamma \vdash e' : \tau$
+
+*** Strong Normalization
+
+Every well-typed term reduces to a normal form in finitely many steps.
+
+*** Decidability
+
+Type checking is decidable: given $\Gamma$, $e$, and $\tau$, we can algorithmically determine whether $\Gamma \vdash e : \tau$.
