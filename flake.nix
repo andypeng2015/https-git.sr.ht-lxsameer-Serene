@@ -1,4 +1,4 @@
-# serene
+# Serene programming language
 # Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
 #
 # This program is free software: you can redistribute it and/or modify
@@ -19,42 +19,24 @@
     nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
     systems.url = "github:nix-systems/default";
     flake-parts.url = "github:hercules-ci/flake-parts";
-    nixit.url = "git+https://git.sr.ht/~lxsameer/nixit";
+    treefmt-nix.url = "github:numtide/treefmt-nix";
     pre-commit-hooks.url = "github:cachix/git-hooks.nix";
-    # nixit.url = "/home/lxsameer/src/nixit";
   };
 
-  outputs = { nixit, ... }@inputs:
+  outputs = inputs:
     inputs.flake-parts.lib.mkFlake { inherit inputs; } {
       systems = import inputs.systems;
 
       imports = [
-        nixit.flakeModules.haskell
+        inputs.treefmt-nix.flakeModule
+        ./nix/haskell.nix
       ];
+
       perSystem = { config, pkgs, self', system, ... }:
         let
           version = "1.0.0";
           docs = pkgs.callPackage ./docs/default.nix { inherit version; };
           utils = pkgs.callPackage ./nix/utils.nix { inherit docs; };
-          hpkgs = final: prev: {
-            diagnose = pkgs.haskell.lib.compose.overrideCabal
-              (drv: {
-                src = pkgs.fetchFromSourcehut {
-                  owner = "~lxsameer";
-                  repo = "diag";
-                  vc = "git";
-                  rev = "160e8f043700e326db511fab4f0b03a748d95928";
-                  hash = "sha256-aOYx8lFfmx5wTwmCFGZV7ZwBTTCUbIS7KwLMI6X8joo=";
-                };
-                libraryHaskellDepends = drv.libraryHaskellDepends ++ [
-                  prev.aeson
-                  prev.megaparsec
-                ];
-                version = "2.7.2";
-                broken = false;
-              })
-              prev.diagnose;
-          };
 
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
@@ -71,33 +53,17 @@
 
               # override a package with a different version
               fourmolu.enable = true;
-              # fourmolu.package = pkgs.haskellPackages.formolu;
-              # fourmolu.settings.defaultExtensions = [ "lhs" "hs" ];
             };
           };
 
 
         in
         {
-          nixit = {
-            name = "serene";
-            src = ./.;
-            haskell.overrides = [ hpkgs ];
-          };
-
           devShells.default = self'.devShells.haskell.overrideAttrs (drv:
             {
-              AGDA_PATH = "${agda-and-lib}/bin/agda";
-              SERENE_TEST_DIR = ./test/data;
               shellHook = ''
                 ${pre-commit-check.shellHook}
               '';
-
-              nativeBuildInputs = drv.nativeBuildInputs ++ (with pkgs;[
-                ghc
-                haskell-language-server
-                hlint
-              ]);
               buildInputs = pre-commit-check.enabledPackages;
             });
 

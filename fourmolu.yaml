@@ -20,6 +20,8 @@ sort-deriving-clauses: true
 trailing-section-operators: true
 unicode: detect
 respectful: true
+extensions:
+  - ImportQualifiedPost
 fixities:
   - infixr 9  .
   - infixr 5  ++
