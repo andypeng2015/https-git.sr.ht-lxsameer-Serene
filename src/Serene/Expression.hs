@@ -107,6 +107,7 @@ data Type
   | TFn Type Type
   | TUnit
   | TQuote
+  | TQuasiQuote
   | TVector
   | TPlaceholder
   deriving stock (Eq, Show, Generic)
@@ -125,6 +126,7 @@ instance HasType Type where
   typeOf (TFn _ _) = TUniverse 0
   typeOf TUnit = TUniverse 0
   typeOf TQuote = TUniverse 0
+  typeOf TQuasiQuote = TUniverse 0
   typeOf TVector = TUniverse 0
   typeOf TPlaceholder = TUniverse 0
 
@@ -138,6 +140,7 @@ instance Print Type where
   print TString = "String"
   print TUnit = "Unit"
   print TQuote = "Quote"
+  print TQuote = "QuasiQuote"
   print TPlaceholder = "It's type placeholder. If you're seeing this report it as a bug"
 
 
@@ -154,6 +157,7 @@ instance Print Type where
 data Expr
   = EAtom Metadata Atom
   | EQuote Metadata Expr
+  | EQuasiQuote Metadata Expr
   | EList Metadata [Expr]
   | EVector Metadata [Expr]
   | EString Metadata Text
@@ -164,6 +168,7 @@ data Expr
 instance HasMetadata Expr where
   metadata (EAtom m _) = m
   metadata (EQuote m _) = m
+  metadata (EQuasiQuote m _) = m
   metadata (EList m _) = m
   metadata (EString m _) = m
   metadata (EVector m _) = m
@@ -172,6 +177,7 @@ instance HasMetadata Expr where
 instance HasType Expr where
   typeOf (EAtom _ _) = TAtom
   typeOf (EQuote _ _) = TQuote
+  typeOf (EQuasiQuote _ _) = TQuote
   typeOf (EList _ _) = TList
   typeOf (EString _ _) = TString
   typeOf (EVector _ _) = TVector
@@ -186,6 +192,7 @@ instance Print Expr where
     where
       strToText (Str s) = s
   print (EQuote _ e) = "'" <> print e
+  print (EQuasiQuote _ e) = "`" <> print e
   print (EString _ content) = "\"" <> Str content <> "\""
 
 

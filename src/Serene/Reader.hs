@@ -34,6 +34,8 @@ to Expressions.
 data Syntax
   = Atom Metadata Text
   | List Metadata [Syntax]
+  | Quote Metadata Syntax
+  | QuasiQuote Metadata Syntax
   | Vector Metadata [Syntax]
   | String Metadata Text
   deriving stock (Eq, Show, Generic)
@@ -91,12 +93,28 @@ atom = lexeme $ do
     isValid t = isPrint t && notElem t terminators && not (isSpace t)
 
 
+quote :: Parser Syntax
+quote = lexeme $ do
+  offset <- getOffset
+  env <- ask
+  let at = locator env
+  Quote (at offset 1) <$> (char '\'' *> expr)
+
+
+quasiquote :: Parser Syntax
+quasiquote = lexeme $ do
+  offset <- getOffset
+  env <- ask
+  let at = locator env
+  QuasiQuote (at offset 1) <$> (char '`' *> expr)
+
+
 parens :: Parser a -> Parser a
 parens = between (glyph "(") (glyph ")")
 
 
 brackets :: Parser a -> Parser a
-brackets = between (glyph "(") (glyph ")")
+brackets = between (glyph "[") (glyph "]")
 
 
 list :: Parser Syntax
@@ -112,7 +130,7 @@ vector = lexeme $ do
   offset <- getOffset
   env <- ask
   let at = locator env
-  List (at offset 1) <$> brackets (many expr)
+  Vector (at offset 1) <$> brackets (many expr)
 
 
 expr :: Parser Syntax
@@ -121,15 +139,21 @@ expr =
     choice
       [ stringLiteral,
         atom,
-        list,
-        vector
+        vector,
+        quote,
+        quasiquote,
+        list
       ]
 
 
 allExprs :: Parser [Syntax]
-allExprs = optional space *> many expr
+allExprs = optional space *> many expr <* eof
 
 
+{- | Terminator characters will force a parser change.
+When the parser reaches any of these chars, it will stop
+the current parser and start looking for a new match.
+-}
 terminators :: [Char]
 terminators = "()[]{}'\"\n~# "
 
