@@ -14,7 +14,7 @@ homepage:           https://serene-lang.org
 author:             Sameer Rahmani
 maintainer:         Sameer Rahmani
 copyright:          2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
-license:            GPL-3.0-only
+license:            GPL-3.0-or-later
 license-file:       LICENSE
 build-type:         Simple
 extra-source-files:

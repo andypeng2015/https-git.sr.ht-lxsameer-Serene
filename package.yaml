@@ -4,7 +4,7 @@ homepage: "https://serene-lang.org"
 git: "https://git.sr.ht/~lxsameer/Serene"
 description: "Yet another Lisp"
 synopsis: "Yet another Lisp"
-license: GPL-3.0-only
+license: GPL-3.0-or-later
 license-file: LICENSE
 author: "Sameer Rahmani"
 maintainer: "Sameer Rahmani"
