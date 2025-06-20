@@ -13,7 +13,9 @@ module Serene.Semantics where
 
 import Serene.Errors
 import Serene.Expression
-import Serene.Reader
+import Serene.Pipeline
+import Serene.Reader (Syntax)
+import Serene.Reader qualified as R
 
 
 -- rewrite :: Syntax -> Result Expr
@@ -36,5 +38,29 @@ import Serene.Reader
 analyze :: Text -> [Syntax] -> Result [Expr]
 analyze _ _ = ok []
 
+
 -- analyze _ ast = do
 --   rewriteToExprs ast
+
+syntaxToExpr :: Syntax -> Result Expr
+syntaxToExpr (R.Atom m atom) = ok $ EAtom m $ Atom atom
+syntaxToExpr (R.String m s) = ok $ EString m s
+syntaxToExpr (R.Vector m es) = do
+  elems <- toExpr es
+  ok $ EVector m elems
+syntaxToExpr (R.List m syntaxes) = do
+  elems <- toExpr syntaxes
+  ok $ EList m elems
+
+
+toExpr :: [Syntax] -> Result [Expr]
+toExpr = mapResults syntaxToExpr
+
+
+analyzePass :: Pass [Syntax] [Expr]
+analyzePass = Pass "Analysis" run
+  where
+    run :: PassFn [Syntax] [Expr]
+    run compilerState syntaxes = do
+      exprs <- toExpr syntaxes
+      ok (compilerState, exprs)

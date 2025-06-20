@@ -28,6 +28,7 @@ library
   exposed-modules:
       Serene.Builtins
       Serene.Compiler
+      Serene.Compiler.State
       Serene.Core
       Serene.Diagnostics
       Serene.Environment
@@ -124,6 +125,7 @@ test-suite reader-tests
   other-modules:
       Serene.Builtins
       Serene.Compiler
+      Serene.Compiler.State
       Serene.Core
       Serene.Diagnostics
       Serene.Environment

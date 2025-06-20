@@ -10,8 +10,11 @@ import Data.Scientific
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Void
+import Serene.Compiler.State
+import Serene.Errors
 import Serene.Metadata
-import Text.Megaparsec
+import Serene.Pipeline
+import Text.Megaparsec hiding (failure)
 import Text.Megaparsec.Char
 import Text.Megaparsec.Char.Lexer qualified as L
 import Prelude hiding (all, many, print, some)
@@ -135,3 +138,12 @@ parseText :: Text -> Text -> Either (ParseErrorBundle Text Void) [Syntax]
 parseText ns content =
   let pe = ParserEnv {locator = metadataAt ns}
    in R.runReader (runParserT allExprs (toString ns) content) pe
+
+
+readStringPass :: Pass Text [Syntax]
+readStringPass = Pass "Read String" run
+  where
+    run compilerState input =
+      case parseText (inNS compilerState) input of
+        Right syntaxes -> ok (compilerState, syntaxes)
+        Left err -> failure absurdMetadata Can'tParse $ show @Text err

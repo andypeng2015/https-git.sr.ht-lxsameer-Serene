@@ -107,6 +107,7 @@ data Type
   | TFn Type Type
   | TUnit
   | TQuote
+  | TVector
   | TPlaceholder
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -124,12 +125,14 @@ instance HasType Type where
   typeOf (TFn _ _) = TUniverse 0
   typeOf TUnit = TUniverse 0
   typeOf TQuote = TUniverse 0
+  typeOf TVector = TUniverse 0
   typeOf TPlaceholder = TUniverse 0
 
 
 instance Print Type where
   print TAtom = "Atom"
   print TList = "List"
+  print TVector = "Vector"
   print (TUniverse n) = "Universe" <> show n
   print (TFn param ret) = "(-> " <> show param <> " " <> show ret <> ")"
   print TString = "String"
@@ -152,6 +155,7 @@ data Expr
   = EAtom Metadata Atom
   | EQuote Metadata Expr
   | EList Metadata [Expr]
+  | EVector Metadata [Expr]
   | EString Metadata Text
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -162,6 +166,7 @@ instance HasMetadata Expr where
   metadata (EQuote m _) = m
   metadata (EList m _) = m
   metadata (EString m _) = m
+  metadata (EVector m _) = m
 
 
 instance HasType Expr where
@@ -169,11 +174,15 @@ instance HasType Expr where
   typeOf (EQuote _ _) = TQuote
   typeOf (EList _ _) = TList
   typeOf (EString _ _) = TString
+  typeOf (EVector _ _) = TVector
 
 
 instance Print Expr where
   print (EAtom _ sym) = print sym
   print (EList _ exprs) = Str $ "(" <> intercalate " " (map (strToText . print) exprs) <> ")"
+    where
+      strToText (Str s) = s
+  print (EVector _ exprs) = Str $ "[" <> intercalate " " (map (strToText . print) exprs) <> "]"
     where
       strToText (Str s) = s
   print (EQuote _ e) = "'" <> print e

@@ -10,18 +10,13 @@
 -- Portability :  portable
 module Serene.Compiler where
 
-import Control.Lens hiding (Context, List)
+import Control.Lens hiding (Context, List, (|>))
+import Serene.Compiler.State
 import Serene.Core
 import Serene.Expression
-
-
-data CompilerState = CompilerState
-  { rootEnv :: Env,
-    inNS :: Text
-  }
-
-
-$(makeLenses ''CompilerState)
+import Serene.Pipeline
+import Serene.Reader
+import Serene.Semantics
 
 
 rootEnvironment :: Env
@@ -45,3 +40,10 @@ makeCompilerState =
     { rootEnv = rootEnvironment,
       inNS = "serene.core"
     }
+
+
+debugPipeline :: Pass Text Text
+debugPipeline =
+  readStringPass
+    |> analyzePass
+    |> printerPass

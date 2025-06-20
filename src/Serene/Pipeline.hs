@@ -11,7 +11,7 @@ Portability :  portable
 -}
 module Serene.Pipeline where
 
-import Serene.Compiler
+import Serene.Compiler.State
 import Serene.Errors
 import Text.Show qualified as S
 
@@ -58,3 +58,16 @@ instance S.Show (Pass a b) where
     runner e input = do
       (e', result) <- f e input
       f' e' result
+
+
+printerPass :: (Show a) => Pass a Text
+printerPass = Pass "Printer" runFn
+  where
+    runFn :: (Show a) => PassFn a Text
+    runFn compilerState input = ok (compilerState, show @Text input)
+
+
+run :: CompilerState -> Pass a b -> a -> Result b
+run compilerState (Pass _ p) input = do
+  (_, result) <- p compilerState input
+  ok result
