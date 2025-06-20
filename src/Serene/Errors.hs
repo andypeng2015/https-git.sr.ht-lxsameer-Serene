@@ -95,13 +95,6 @@ instance Monad Result where
   Result {getResult = Left e} >>= _ = Result $ Left e
 
 
--- mapResults :: (a -> Result b) -> [a] -> Result [b]
--- mapResults f = foldr reducer (ok [])
---   where
---     reducer x acc = do
---       e <- f x
---       fmap (e :) acc
-
 mapResults :: (a -> Result b) -> [a] -> Result [b]
 mapResults = mapM
 

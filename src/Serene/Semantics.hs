@@ -1,4 +1,5 @@
-{-# LANGUAGE DataKinds #-}
+{-# LANGUAGE PatternSynonyms #-}
+{-# LANGUAGE ViewPatterns #-}
 
 {- |
 Module      :  Serene
@@ -9,17 +10,40 @@ Maintainer  :  lxsameer@gnu.org
 Stability   :  alpha
 Portability :  portable
 -}
-module Serene.Semantics where
+module Serene.Semantics (
+  analyzePass,
+) where
 
 import Serene.Errors
 import Serene.Expression
+import Serene.Metadata
 import Serene.Pipeline
 import Serene.Reader (Syntax)
 import Serene.Reader qualified as R
 
+import Data.Char (isDigit)
+import Data.Text qualified as T
+
+
+pattern (:>) :: Char -> Text -> Text
+pattern x :> xs <- (T.uncons -> Just (x, xs))
+
+
+pattern EmptyText :: Text
+pattern EmptyText <- (T.uncons -> Nothing)
+
+
+splitTheAtom :: Metadata -> Text -> Result Expr
+splitTheAtom m EmptyText = failure m Can'tParse "Expected an atom, got an empty string"
+splitTheAtom m atom@(x :> xs)
+  | x == '-' && x == '+' && isDigit x = failure m TODO "No numbers yet"
+  | x == ':' && T.length atom > 1 = failure m TODO "No keywords yet"
+  | x == '?' = failure m TODO "No holes yet"
+splitTheAtom m atom = ok $ EAtom m $ Atom atom
+
 
 syntaxToExpr :: Syntax -> Result Expr
-syntaxToExpr (R.Atom m atom) = ok $ EAtom m $ Atom atom
+syntaxToExpr (R.Atom m atom) = splitTheAtom m atom
 syntaxToExpr (R.String m s) = ok $ EString m s
 syntaxToExpr (R.Quote m expr) = do
   expr' <- syntaxToExpr expr
@@ -40,9 +64,9 @@ toExprs = mapResults syntaxToExpr
 
 
 analyzePass :: Pass [Syntax] [Expr]
-analyzePass = Pass "Analysis" run
+analyzePass = Pass "Analysis" runPass
   where
-    run :: PassFn [Syntax] [Expr]
-    run compilerState syntaxes = do
+    runPass :: PassFn [Syntax] [Expr]
+    runPass compilerState syntaxes = do
       exprs <- toExprs syntaxes
       ok (compilerState, exprs)
