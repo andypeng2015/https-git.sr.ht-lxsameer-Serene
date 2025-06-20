@@ -1,3 +1,4 @@
+{-# LANGUAGE StrictData #-}
 {-# LANGUAGE TemplateHaskell #-}
 
 -- Module      :  Serene
@@ -10,13 +11,13 @@
 module Serene.Compiler where
 
 import Control.Lens hiding (Context, List)
-import Serene.Core qualified
+import Serene.Core
 import Serene.Expression
 
 
 data CompilerState = CompilerState
-  { rootEnv :: !Env,
-    inNS :: !Text
+  { rootEnv :: Env,
+    inNS :: Text
   }
 
 
@@ -44,7 +45,3 @@ makeCompilerState =
     { rootEnv = rootEnvironment,
       inNS = "serene.core"
     }
-
--- instance Context CompilerState where
---   lookup CompilerState {rootEnv = env, namespaces = nsTable} (Symbol (Just ns) name) = case M.lookup ns nsTable of
---     Nothing -> Err

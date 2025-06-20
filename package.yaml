@@ -45,6 +45,7 @@ default-extensions:
   - DeriveLift
   - DeriveTraversable
   - DerivingStrategies
+  - ImportQualifiedPost
 ghc-options:
   - -threaded
   - -rtsopts
