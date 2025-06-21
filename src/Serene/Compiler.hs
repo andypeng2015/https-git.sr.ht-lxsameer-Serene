@@ -10,7 +10,6 @@
 -- Portability :  portable
 module Serene.Compiler where
 
-import Control.Lens hiding (Context, List, (|>))
 import Serene.Compiler.State
 import Serene.Core
 import Serene.Expression

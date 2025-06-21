@@ -140,7 +140,7 @@ instance Print Type where
   print TString = "String"
   print TUnit = "Unit"
   print TQuote = "Quote"
-  print TQuote = "QuasiQuote"
+  print TQuasiQuote = "QuasiQuote"
   print TPlaceholder = "It's type placeholder. If you're seeing this report it as a bug"
 
 

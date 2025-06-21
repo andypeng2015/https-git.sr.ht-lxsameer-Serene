@@ -2,11 +2,19 @@
 {-# LANGUAGE StrictData #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
+{- |
+Module      :  Serene
+Copyright   :  (c) Sameer Rahmani 2019-2025,
+License     :  GPL-3.0-or-later (see the file LICENSE)
+
+Maintainer  :  lxsameer@gnu.org
+Stability   :  alpha
+Portability :  portable
+-}
 module Serene.Reader where
 
 import Control.Monad.Reader qualified as R
 import Data.Char (isPrint, isSpace)
-import Data.Scientific
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Void
@@ -49,8 +57,9 @@ newtype ParserEnv = ParserEnv
   {locator :: Int -> Int -> Metadata}
 
 
--- A quick helper to halt the process and throw out a fancy parser
--- error. Have a look at Megaparsec's docs to learn about FancyErrors.
+{- | A quick helper to halt the process and throw out a fancy parser
+error. Have a look at Megaparsec's docs to learn about FancyErrors.
+-}
 fancyParseError :: (MonadParsec e s m) => Text -> m a
 fancyParseError = fancyFailure . Set.singleton . ErrorFail . toString
 
@@ -165,9 +174,10 @@ parseText ns content =
 
 
 readStringPass :: Pass Text [Syntax]
-readStringPass = Pass "Read String" run
+readStringPass = Pass "Read String" runPass
   where
-    run compilerState input =
+    runPass :: PassFn Text [Syntax]
+    runPass compilerState input =
       case parseText (inNS compilerState) input of
         Right syntaxes -> ok (compilerState, syntaxes)
         Left err -> failure absurdMetadata Can'tParse $ show @Text err

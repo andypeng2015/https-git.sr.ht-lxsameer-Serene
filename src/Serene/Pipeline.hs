@@ -67,7 +67,7 @@ printerPass = Pass "Printer" runFn
     runFn compilerState input = ok (compilerState, show @Text input)
 
 
-run :: CompilerState -> Pass a b -> a -> Result b
+run :: CompilerState -> Pass a b -> a -> Result (CompilerState, b)
 run compilerState (Pass _ p) input = do
-  (_, result) <- p compilerState input
-  ok result
+  (compilerState', result) <- p compilerState input
+  ok (compilerState', result)

@@ -16,10 +16,8 @@ import Serene.Evaluation qualified as Eval
 import Serene.Expression
 import Serene.Expression qualified as E
 import Serene.Metadata
-import Serene.Reader (parseText)
 
--- import Serene.Semantics (rewriteToExprs)
-import Prelude hiding (absurd, intercalate, read)
+import Prelude hiding (absurd, intercalate)
 
 
 type BFn = Metadata -> Env -> [Expr] -> Result (Env, Value)
