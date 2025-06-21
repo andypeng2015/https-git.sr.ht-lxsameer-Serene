@@ -57,7 +57,7 @@ class (Show a) => Print a where
   print :: a -> Str
 
 
-data Atom = Atom Identifier
+newtype Atom = Atom Identifier
   deriving stock (Eq, Show, Generic, Ord)
   deriving anyclass (NFData)
 
@@ -76,9 +76,7 @@ instance Print Fn where
 
 
 -- | Str is just a wrapper around Text but we need it to handle Lisp `print`
-data Str
-  = Str
-      {-# UNPACK #-} !Text
+newtype Str = Str Text
   deriving stock (Eq, Show, Ord, Generic)
   deriving anyclass (NFData)
 
