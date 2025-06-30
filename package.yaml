@@ -64,11 +64,13 @@ extra-source-files:
   - README.md
 library:
   language: GHC2021
-  source-dirs: src
+  source-dirs:
+    - src/generated_haskell
+    - src/haskell
 executables:
   serene:
     language: GHC2021
-    source-dirs: cli/
+    source-dirs: lsc/
     main: Main.hs
     dependencies:
       - serene
@@ -78,7 +80,7 @@ tests:
     main: Reader/ReaderTests.hs
     source-dirs:
       - test
-      - src
+      - src/haskell
     dependencies:
       - serene
       - tasty

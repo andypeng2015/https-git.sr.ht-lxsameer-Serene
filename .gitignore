@@ -51,3 +51,4 @@ result-*
 .direnv/.lake
 #*#
 \#*\#
+src/generated_haskell

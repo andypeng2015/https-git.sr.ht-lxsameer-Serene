@@ -22,7 +22,7 @@
         agda2hs = final.callPackage ./agda2hs.nix { };
       });
 
-      drv = hpkgs.callCabal2nix "serene" ../. { };
+      drv = hpkgs.callCabal2nix "serene" ../../. { };
 
 
       agda-deps = agdaPackages: (with agdaPackages; [
@@ -42,6 +42,16 @@
         ${hpkgs.agda2hs}/bin/agda2hs --with-compiler=${hpkgs.ghc}/bin/ghc --library-file=${library-file} "$@"
       '';
 
+      agda2hsConfig = ./agda2hs.config.yml;
+
+      # My wrapper to make calling agda2hs easier
+      agdaCompile = pkgs.writeScriptBin "a2hs" ''
+        #! ${pkgs.stdenv.shell}
+
+        ${agda2hs'}/bin/agda2hs --config=${agda2hsConfig} "$@"
+
+      '';
+
       drv' = drv.env.overrideAttrs
         (old: {
           nativeBuildInputs = old.nativeBuildInputs ++ (with hpkgs;[
@@ -55,6 +65,7 @@
             hlint
             agda-and-lib
             agda2hs'
+            agdaCompile
           ]);
           AGDA_PATH = "${agda-and-lib}/bin/agda";
           AGDA_MODE_PATH = "${agda-and-lib}/bin/agda-mode";

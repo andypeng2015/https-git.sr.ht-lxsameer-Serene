@@ -33,14 +33,14 @@
 
       imports = [
         inputs.treefmt-nix.flakeModule
-        ./nix/haskell.nix
+        ./src/nix/haskell.nix
       ];
 
       perSystem = { config, pkgs, self', system, ... }:
         let
           version = "1.0.0";
           docs = pkgs.callPackage ./docs/default.nix { inherit version; };
-          utils = pkgs.callPackage ./nix/utils.nix { inherit docs; };
+          utils = pkgs.callPackage ./src/nix/utils.nix { inherit docs; };
 
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;

@@ -45,7 +45,8 @@ library
   autogen-modules:
       Paths_serene
   hs-source-dirs:
-      src
+      src/generated_haskell
+      src/haskell
   default-extensions:
       OverloadedStrings
       LambdaCase
@@ -85,7 +86,7 @@ executable serene
   autogen-modules:
       Paths_serene
   hs-source-dirs:
-      cli/
+      lsc/
   default-extensions:
       OverloadedStrings
       LambdaCase
@@ -142,7 +143,7 @@ test-suite reader-tests
       Paths_serene
   hs-source-dirs:
       test
-      src
+      src/haskell
   default-extensions:
       OverloadedStrings
       LambdaCase

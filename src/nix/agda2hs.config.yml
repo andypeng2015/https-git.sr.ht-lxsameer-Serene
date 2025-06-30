@@ -1,0 +1,4 @@
+rewrites:
+  # Relude comes with Text re-exported
+  - from: "Agda.Builtin.String.String"
+    to: "Text"
