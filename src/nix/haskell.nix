@@ -18,39 +18,13 @@
   perSystem = { pkgs, lib, inputs', system, ... }:
     let
       hpkgs = pkgs.haskell.packages.ghc98;
-      agdaPkgs = pkgs.agdaPackages.overrideScope (final: prev: {
-        agda2hs = final.callPackage ./agda2hs.nix { };
-      });
+      # agdaPkgs = pkgs.agdaPackages.overrideScope (final: prev: {
+      #   agda2hs = final.callPackage ./agda2hs.nix { };
+      # });
+
+      agdaPkgs = pkgs.callPackage ./agda2hs.nix { inherit hpkgs; };
 
       drv = hpkgs.callCabal2nix "serene" ../../. { };
-
-
-      agda-deps = agdaPackages: (with agdaPackages; [
-        standard-library
-        agda2hs.base
-        agda2hs.containers
-
-      ]);
-
-      agda-and-lib = agdaPkgs.agda.withPackages agda-deps;
-
-      library-file = agdaPkgs.mkLibraryFile (agda-deps agdaPkgs);
-
-      agda2hs' = pkgs.writeScriptBin "agda2hs" ''
-        #! ${pkgs.stdenv.shell}
-
-        ${hpkgs.agda2hs}/bin/agda2hs --with-compiler=${hpkgs.ghc}/bin/ghc --library-file=${library-file} "$@"
-      '';
-
-      agda2hsConfig = ./agda2hs.config.yml;
-
-      # My wrapper to make calling agda2hs easier
-      agdaCompile = pkgs.writeScriptBin "a2hs" ''
-        #! ${pkgs.stdenv.shell}
-
-        ${agda2hs'}/bin/agda2hs --config=${agda2hsConfig} "$@"
-
-      '';
 
       drv' = drv.env.overrideAttrs
         (old: {
@@ -63,13 +37,13 @@
             ghc
             haskell-language-server
             hlint
-            agda-and-lib
-            agda2hs'
-            agdaCompile
+            agdaPkgs.serene-agda
+            agdaPkgs.agda2hs'
+            agdaPkgs.agdaCompile
           ]);
-          AGDA_PATH = "${agda-and-lib}/bin/agda";
-          AGDA_MODE_PATH = "${agda-and-lib}/bin/agda-mode";
-          AGDA2HS_PATH = "${agda2hs'}/bin/agda2hs";
+          AGDA_PATH = "${agdaPkgs.serene-agda}/bin/agda";
+          AGDA_MODE_PATH = "${agdaPkgs.serene-agda}/bin/agda-mode";
+          AGDA2HS_PATH = "${agdaPkgs.agda2hs'}/bin/agda2hs";
         });
 
     in

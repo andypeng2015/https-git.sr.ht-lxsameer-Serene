@@ -1,4 +1,4 @@
 name: serene
-include: ./src/Agda
+include: ./src/agda
 depend: base
 flags: --erasure

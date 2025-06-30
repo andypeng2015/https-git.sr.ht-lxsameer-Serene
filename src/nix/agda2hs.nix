@@ -14,9 +14,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 { lib
-, mkDerivation
+, stdenv
+, hpkgs
 , fetchFromGitHub
 , agda
+, agdaPackages
+, writeScriptBin
 }:
 let
   version = "1.3";
@@ -30,7 +33,7 @@ let
 
 in
 lib.fix (self: {
-  base = mkDerivation {
+  base = agdaPackages.mkDerivation {
     inherit version src;
     pname = "base";
     includePaths = [ "lib/base" ];
@@ -49,7 +52,8 @@ lib.fix (self: {
 
     meta = { };
   };
-  containers = (mkDerivation {
+
+  containers = (agdaPackages.mkDerivation {
     inherit version src;
     pname = "containers";
 
@@ -76,4 +80,33 @@ lib.fix (self: {
     {
       buildInputs = [ basedep ];
     });
+
+  agdaPkgs = agdaPackages.overrideScope (final: prev: {
+    agda2hs = self;
+  });
+
+  serene-agda-deps = agdaPackages: (with agdaPackages; [
+    standard-library
+    self.base
+    self.containers
+  ]);
+
+  serene-agda = self.agdaPkgs.agda.withPackages self.serene-agda-deps;
+
+  library-file = self.agdaPkgs.mkLibraryFile (self.serene-agda-deps self.agdaPkgs);
+  agda2hs' = writeScriptBin "agda2hs" ''
+    #! ${stdenv.shell}
+
+    ${hpkgs.agda2hs}/bin/agda2hs --with-compiler=${hpkgs.ghc}/bin/ghc --library-file=${self.library-file} "$@"
+  '';
+
+  agda2hsConfig = ./agda2hs.config.yml;
+
+  # My wrapper to make calling agda2hs easier
+  agdaCompile = writeScriptBin "a2hs" ''
+    #! ${stdenv.shell}
+
+    ${self.agda2hs'}/bin/agda2hs --config=${self.agda2hsConfig} -o src/generated_haskell "$@"
+  '';
+
 })
