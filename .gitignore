@@ -1,6 +1,7 @@
 /target
 *~
 /build
+_build
 CMakeLists.txt.user
 CMakeCache.txt
 CMakeFiles
@@ -49,3 +50,4 @@ result-*
 # direnv
 .direnv/.lake
 #*#
+\#*\#
