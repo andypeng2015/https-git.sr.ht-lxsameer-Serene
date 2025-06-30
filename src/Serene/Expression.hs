@@ -71,6 +71,10 @@ data Fn = Fn [Expr] Expr
   deriving anyclass (NFData)
 
 
+data InductiveType = InductiveType Identifier [] [Constructor]
+data Constructor = Ctor Identifier Type
+
+
 instance Print Fn where
   print (Fn params body) = "((λ " <> show params <> ") " <> show body <> ")"
 
@@ -102,11 +106,12 @@ data Type
   | TList
   | TUniverse Natural
   | TString
-  | TFn Type Type
+  | TFn [Type] Type
   | TUnit
   | TQuote
   | TQuasiQuote
   | TVector
+  | TConstructor Type
   | TPlaceholder
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -215,6 +220,7 @@ data Value
   | VQuote Metadata Expr
   | VType Metadata Type
   | VString Metadata Str
+  | VCtor Metadata Constructor
   | VNil Metadata
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)

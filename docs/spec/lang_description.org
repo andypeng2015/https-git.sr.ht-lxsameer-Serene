@@ -1,6 +1,19 @@
 * Description of the Language
 This chapter pertains to the grammar and description of the implementation-agnostic *Serene language*.
 
+** Mathematical Foundation
+Serene is designed based on intensional dependent type theory with quantitative type theory (QTT) as
+an extension.
+
+We will dive into the mathematical aspects of Serene in the next chapter, but for now, we just need
+to know the bare minimum constructs that Serene provides in terms of a dependent type theor.
+
+- A hierarchy of Universes
+- \Pi-Type
+- \Sigma-Type
+- Identity Type
+- Inductive Type
+
 ** Serene Programs
 A program, is consist on an expression and an environment.
 

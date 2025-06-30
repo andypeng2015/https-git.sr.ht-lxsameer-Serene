@@ -25,46 +25,6 @@
       drv = hpkgs.callCabal2nix "serene" ../. { };
 
 
-      # agda2hs' = hpkgs.agda2hs.overrideAttrs (drv: {
-      #   src = pkgs.fetchFromGitHub {
-      #     owner = "agda";
-      #     repo = "agda2hs";
-      #     hash = "sha256-5XaZAAHs8VcRIaWr4tbWlPmLQScgRA/JrFH1EiA2VTM=";
-      #     rev = "39e9b0c76b9e38028b628bcf5a0894c94a56549d";
-      #   };
-      # });
-
-      # agda-data = pkgs.stdenv.mkDerivation {
-      #   name = "agda-data";
-      #   version = pkgs.agda.version;
-      #   src = ./.;
-      #   buildPhase = ''
-      #     mkdir -p $out/{agda2hs-src,agda2hs-base,tmp}
-
-      #     echo "${pkgs.agdaPackages.standard-library}/standard-library.agda-lib" > $out/libraries
-      #     echo "${inputs'.agda2hs.packages.base-lib}/base.agda-lib" >> $out/libraries
-      #     ${agda2hs'}/bin/agda2hs locate >> $out/libraries
-      #     #echo "${placeholder "out"}/agda2hs-base/base.agda-lib" >> $out/libraries
-      #     echo base >> $out/defaults
-      #   '';
-      # };
-
-      # agda = pkgs.writeScriptBin "agda" ''
-      #   #!${pkgs.stdenv.shell}
-
-      #   export AGDA_DIR=${agda-data}
-      #   # echo "${pkgs.agdaPackages.standard-library}" >> $out/std
-      #   # echo "${agda2hs'}" >> $out/agda2hs.path
-      #   exec "${pkgs.agda}/bin/agda"  --with-compiler=${hpkgs.ghc}/bin/ghc --library-file=${agda-data}/libraries "$@"
-      # '';
-
-      # agda-mode = pkgs.writeScriptBin "agda-mode" ''
-      #   #!${pkgs.stdenv.shell}
-
-      #   export AGDA_DIR=${agda-data}
-      #   exec "${pkgs.agda}/bin/agda-mode" "$@"
-      # '';
-
       agda-deps = agdaPackages: (with agdaPackages; [
         standard-library
         agda2hs.base
@@ -81,6 +41,7 @@
 
         ${hpkgs.agda2hs}/bin/agda2hs --with-compiler=${hpkgs.ghc}/bin/ghc --library-file=${library-file} "$@"
       '';
+
       drv' = drv.env.overrideAttrs
         (old: {
           nativeBuildInputs = old.nativeBuildInputs ++ (with hpkgs;[
@@ -94,21 +55,10 @@
             hlint
             agda-and-lib
             agda2hs'
-            # agda
-            # agda-data
-            # agda-mode
           ]);
           AGDA_PATH = "${agda-and-lib}/bin/agda";
           AGDA_MODE_PATH = "${agda-and-lib}/bin/agda-mode";
           AGDA2HS_PATH = "${agda2hs'}/bin/agda2hs";
-
-
-
-          # AGDA_PATH = "${agda-and-libs}/bin/agda";
-          # AGDA_MODE_PATH = "${agda-and-libs}/bin/agda-mode";
-          #AGDA_DIR = "${agda-data}";
-
-
         });
 
     in
