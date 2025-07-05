@@ -2,3 +2,5 @@ rewrites:
   # Relude comes with Text re-exported
   - from: "Agda.Builtin.String.String"
     to: "Text"
+  - from: "Haskell.Prelude.String"
+    to: "Text"

@@ -30,8 +30,4 @@ data SType : Set where
   TQuasiQuote : SType
   TVector : List SType -> SType
   TPlaceholder : SType
-
-
-
---agda2hs pragmas
-{-# COMPILE AGDA2HS SType #-}
+{-# COMPILE AGDA2HS SType deriving (Show, Eq) #-}

@@ -1,4 +1,4 @@
 name: serene
 include: ./src/agda
-depend: base
+depend: standard-library
 flags: --erasure

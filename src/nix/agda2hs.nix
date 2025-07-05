@@ -109,4 +109,10 @@ lib.fix (self: {
     ${self.agda2hs'}/bin/agda2hs --config=${self.agda2hsConfig} -o src/generated_haskell "$@"
   '';
 
+  agda' = agda.withPackages (p: [ p.standard-library ]);
+  agdaGHC = writeScriptBin "a2ghc" ''
+    #! ${stdenv.shell}
+
+    ${self.agda'}/bin/agda --compile-dir=./src/generated_haskell --ghc-dont-call-ghc --ghc-strict-data --ghc-strict "$@"
+  '';
 })

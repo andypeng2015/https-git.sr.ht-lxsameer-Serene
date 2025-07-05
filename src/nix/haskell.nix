@@ -18,14 +18,9 @@
   perSystem = { pkgs, lib, inputs', system, ... }:
     let
       hpkgs = pkgs.haskell.packages.ghc98;
-      # agdaPkgs = pkgs.agdaPackages.overrideScope (final: prev: {
-      #   agda2hs = final.callPackage ./agda2hs.nix { };
-      # });
-
       agdaPkgs = pkgs.callPackage ./agda2hs.nix { inherit hpkgs; };
 
       drv = hpkgs.callCabal2nix "serene" ../../. { };
-
       drv' = drv.env.overrideAttrs
         (old: {
           nativeBuildInputs = old.nativeBuildInputs ++ (with hpkgs;[
@@ -37,9 +32,10 @@
             ghc
             haskell-language-server
             hlint
-            agdaPkgs.serene-agda
-            agdaPkgs.agda2hs'
-            agdaPkgs.agdaCompile
+            agdaPkgs.agda'
+            agdaPkgs.agdaGHC
+            # agdaPkgs.agda2hs'
+            # agdaPkgs.agdaCompile
           ]);
           AGDA_PATH = "${agdaPkgs.serene-agda}/bin/agda";
           AGDA_MODE_PATH = "${agdaPkgs.serene-agda}/bin/agda-mode";
