@@ -60,7 +60,6 @@
             };
           };
 
-
         in
         {
           devShells.default = self'.devShells.haskell.overrideAttrs (drv: {
