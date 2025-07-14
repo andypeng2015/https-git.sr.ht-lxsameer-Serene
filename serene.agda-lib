@@ -1,4 +1,0 @@
-name: serene
-include: ./src/agda
-depend: standard-library
-flags: --erasure

@@ -1,5 +1,0 @@
-Read nested lists forms
-===
-(define (define x y) (+ 1 2))
-===
-[List (Metadata {loc = At 0 1, ns = "serene.core.test"}) [Symbol (Metadata {loc = At 1 6, ns = "serene.core.test"}) Nothing "define",List (Metadata {loc = At 8 1, ns = "serene.core.test"}) [Symbol (Metadata {loc = At 9 6, ns = "serene.core.test"}) Nothing "define",Symbol (Metadata {loc = At 16 1, ns = "serene.core.test"}) Nothing "x",Symbol (Metadata {loc = At 18 1, ns = "serene.core.test"}) Nothing "y"],List (Metadata {loc = At 21 1, ns = "serene.core.test"}) [Symbol (Metadata {loc = At 22 1, ns = "serene.core.test"}) Nothing "+",Number (Metadata {loc = At 24 3, ns = "serene.core.test"}) (I' 1),Number (Metadata {loc = At 26 3, ns = "serene.core.test"}) (I' 2)]]]
