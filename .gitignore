@@ -52,3 +52,7 @@ result-*
 #*#
 \#*\#
 src/generated_haskell
+_minted
+*.tex
+*.pdf
+\.#*
