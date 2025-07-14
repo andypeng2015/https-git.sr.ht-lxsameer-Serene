@@ -24,6 +24,7 @@
       drv' = drv.env.overrideAttrs
         (old: {
           nativeBuildInputs = old.nativeBuildInputs ++ (with hpkgs;[
+            pkgs.texlive.combined.scheme-full
             cabal-install
             ghcid
             cabal-fmt

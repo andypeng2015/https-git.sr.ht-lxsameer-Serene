@@ -18,6 +18,7 @@ module Serene.Expressions.Core (
   -- Readable (..),
   Printable (..),
   Evaluable (..),
+  IsType (..),
   Expr,
 ) where
 
@@ -29,13 +30,30 @@ import Serene.Utils
 -------------------------------------------------------------------------------
 --- TypeClasses
 -------------------------------------------------------------------------------
-class HasType a where
-  typeOf :: a -> Type
+class IsType (f :: Type) where
+  -- | how you *introduce* elements of f
+  type Intro f :: Type
+
+
+  -- | how you *eliminate* elements of f
+  type Elim f :: Type
+
+
+  -- | introduction form
+  intro :: Proxy f -> Intro f -- Proxy is here to let GHC know how to infer `f`
+
+
+  -- | elimination form
+  elim :: Proxy f -> Elim f
 
 
 -- TODO: Maybe use this class to make the reader scalable
 -- class Readable r where
 --   read :: r -> Parser r
+
+class HasType a where
+  typeOf :: (IsType b) => a -> b
+
 
 -- Why not only Show? I want Show to be for internal use like displaying
 -- error messages and such and Print to be Serene specific and the Lisp
