@@ -2,7 +2,7 @@
 
 (define collection 'multi)
 (define version (getenv "SERENE_VERSION"))
-(define deps '("base"))
+(define deps '("base" "brag" "br-parser-tools-lib"))
 (define build-deps '("scribble-lib" "racket-doc" "rackunit-lib"))
 (define scribblings '(("docs/serene/serene.scrbl" ())))
 (define setup-collects '("src/racket/serene-lang"))

@@ -1,24 +1,19 @@
-#lang racket/base
+;; Serene programming language
+;; Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
+;;
+;; This program is free software: you can redistribute it and/or modify
+;; it under the terms of the GNU General Public License as published by
+;; the Free Software Foundation, either version 3 of the License, or
+;; (at your option) any later version.
+;;
+;; This program is distributed in the hope that it will be useful,
+;; but WITHOUT ANY WARRANTY; without even the implied warranty of
+;; MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+;; GNU General Public License for more details.
+;;
+;; You should have received a copy of the GNU General Public License
+;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
+#lang racket
 
-(module+ test
-  (require rackunit))
-;; See the current version of the racket style guide here:
-;; http://docs.racket-lang.org/style/index.html
-
-
-(module+ test
-  ;; Any code in this `test` submodule runs when this file is run using
-  ;; `raco test`. The code here does not run when this file is
-  ;; required by another module.
-  ;; Check example:
-  (check-equal? (+ 2 2) 4))
-
-(module+ main
-  (require racket/cmdline)
-  (define who (box "world"))
-  (command-line
-    #:program "my-program"
-    #:once-each
-    [("-n" "--name") name "Who to say hello to" (set-box! who name)]
-    #:args ()
-    (printf "hello ~a~n" (unbox who))))
+(require "serene-lang.rkt")
+(provide (all-from-out "serene-lang.rkt"))
