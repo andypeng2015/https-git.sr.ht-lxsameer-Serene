@@ -13,4 +13,12 @@
 ;;
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
-#lang typed/racket
+#lang info
+
+(define collection "bootstrap")
+(define deps '("base" "serene-bootstrap"))
+(define build-deps '("scribble-lib" "racket-doc" "rackunit-lib"))
+(define pkg-desc "A dependently typed Lispy language")
+
+(define pkg-authors '(lxsameer))
+(define license '(GPL-3-or-later))

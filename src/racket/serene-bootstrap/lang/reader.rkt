@@ -15,8 +15,8 @@
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 (module reader racket
   (require syntax/strip-context
-           "lexer.rkt"
-           "parser.rkt"
+           "../lexer.rkt"
+           "../parser.rkt"
            "expander.rkt")
   (provide (rename-out [serene-read-syntax read-syntax]))
 

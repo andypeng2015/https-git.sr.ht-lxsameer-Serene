@@ -56,3 +56,4 @@ _minted
 *.tex
 *.pdf
 \.#*
+compiled/

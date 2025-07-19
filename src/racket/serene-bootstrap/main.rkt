@@ -15,5 +15,5 @@
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #lang racket
 
-(require "serene-lang.rkt")
-(provide (all-from-out "serene-lang.rkt"))
+(require "lang/reader.rkt")
+(provide (all-from-out "lang/reader.rkt"))
