@@ -123,7 +123,6 @@
 (define serene-lexer
   ;; This lexer sets a token 'eof when it reaches (eof)
   (lexer-srcloc
-   ["\n" (token 'NEWLINE lexeme)]
    [(:+ serene-whitespace) (token 'SPACE #:skip? #t)]
    [comment (token 'COMMENT #:skip? #t)]
    ;; Characters are like #A

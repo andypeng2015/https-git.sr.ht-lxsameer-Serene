@@ -23,7 +23,7 @@
 (define (serene-read-syntax path port)
   (let ([parse-tree (parse path (make-tokenizer port path))])
     (strip-context
-     #`(module basic-mod expander
+     #`(module basic-mod serene-bootstrap/expander
          #,parse-tree))))
 
 (module+ test
