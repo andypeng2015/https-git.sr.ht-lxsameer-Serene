@@ -58,6 +58,16 @@
             };
           };
 
+          dev-setup = pkgs.writeShellApplication {
+            name = "dev-setup";
+
+            runtimeInputs = self'.devShells.racket.nativeBuildInputs;
+
+            text = ''
+              raco pkg install --link -t dir -u ./src/racket/serene-bootstrap
+              raco pkg install --link -t dir -u ./src/bootstrap
+            '';
+          };
         in
         {
           devShells.default = self'.devShells.racket.overrideAttrs (drv: {
@@ -83,6 +93,12 @@
             deployDocs = {
               type = "app";
               program = "${utils.deployDocs}/bin/deploy-docs";
+            };
+
+            # This meant be run on the root of the source tree
+            setup = {
+              type = "app";
+              program = "${dev-setup}/bin/dev-setup";
             };
           };
 

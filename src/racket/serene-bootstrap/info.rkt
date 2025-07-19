@@ -19,6 +19,6 @@
 (define deps '("base" "brag" "br-parser-tools-lib"))
 (define build-deps '("scribble-lib" "racket-doc" "rackunit-lib"))
 (define pkg-desc "A dependently typed Lispy language")
-
+;;(define scribblings '(("docs/serene/serene.scrbl" ())))
 (define pkg-authors '(lxsameer))
 (define license '(GPL-3-or-later))

@@ -15,5 +15,6 @@
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #lang racket
 
-(require "lang/reader.rkt")
-(provide (all-from-out "lang/reader.rkt"))
+(module+ reader
+  (require "reader.rkt")
+  (provide (all-from-out "reader.rkt")))
