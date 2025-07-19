@@ -14,20 +14,19 @@
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
 #lang racket
-(provide serene-lexer)
+(provide serene-lexer
+         make-tokenizer)
 (require brag/support
          (prefix-in : br-parser-tools/lex-sre)
          br-parser-tools/lex)
-
-(define-tokens data (DATUM))
 
 (define-lex-abbrevs
   [digit (:/ #\0 #\9)]
   [serene-whitespace (:or #\newline #\return #\tab #\space #\vtab)]
   [terminals (char-set "[]()#'\"`,@%^; ")]
-  [initial (char-complement (char-set "!#$%\"[](){}'`; "))]
-  [subsequent (char-complement terminals)]
-  [comment (:: #\; (:* (:~ #\newline))  #\newline)]
+  [initial (char-complement (char-set "!#$%\"[](){}'`; "))] ;; Firt char in asymbol
+  [subsequent (char-complement terminals)] ;; Rest of the chars in a symbol
+  [comment (:: #\; (:* (:~ #\newline)) #\newline)]
   [num2 (:: prefix2 complex2)]
   [complex2 (:or real2
                  (:: real2 "@" real2)
@@ -122,11 +121,14 @@
    [#\" null]))
 
 (define serene-lexer
+  ;; This lexer sets a token 'eof when it reaches (eof)
   (lexer-srcloc
    ["\n" (token 'NEWLINE lexeme)]
    [(:+ serene-whitespace) (token 'SPACE #:skip? #t)]
    [comment (token 'COMMENT #:skip? #t)]
-   [(:: #\# any-char) (token 'CHAR lexeme)]
+   ;; Characters are like #A
+   [(:: #\% any-char) (token 'CHAR (substring lexeme 1 2))]
+
    [#\' (token 'QUOTE lexeme)]
    [#\` (token 'QUASIQUOTE lexeme)]
    [#\[ (token 'OPEN-BRACKET lexeme)]
@@ -137,14 +139,23 @@
    [#\) (token 'CLOSE-PAREN lexeme)]
    ["," (token'UNQUOTE)]
    [",@" (token'UNQUOTE-SPLICING)]
+
    [num2 (token 'BINARY (string->number lexeme 2))]
    [num8 (token 'OCTAL (string->number lexeme 8))]
    [num10 (token 'DECIMAL (string->number lexeme 10))]
    [num16 (token 'HEX (string->number lexeme 16))]
-   [#\" (token-DATUM (list->string (get-string-token input-port)))]
+   ;; We read strings via racket strings
+   [#\" (token 'STRING (list->string (get-string-token input-port)))]
+
+   ;; Normal symbols
    [(:: initial (:* subsequent)) (token 'SYMBOL lexeme)]))
 
 
+(define (make-tokenizer ip [path #f])
+  (port-count-lines! ip)
+  (lexer-file-path path)
+  (define (next-token) (serene-lexer ip))
+  next-token)
 
 (module+ test
   (require rackunit)
@@ -152,7 +163,7 @@
     (apply-port-proc serene-lexer str))
 
   ;; Just work Repl testing
-  ;; (lex "james foo[barr] ('hnthtv\"hnt\nh")
+  ;; (lex "\"sameer \" ")
 
   (check-equal?
    (lex "") empty)

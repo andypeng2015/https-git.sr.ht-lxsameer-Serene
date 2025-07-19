@@ -13,5 +13,27 @@
 ;;
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
-
 #lang brag
+@program : expr*
+
+@expr : atom | list | seq | quote | quasiquote | hashmap | unquote | unquote-splicing | string
+
+binary : BINARY
+octal : OCTAL
+decimal : DECIMAL
+hex : HEX
+symbol : SYMBOL
+number : binary
+       | octal
+       | decimal
+       | hex
+@atom : number | symbol | char
+string : STRING
+list : /OPEN-PAREN expr* /CLOSE-PAREN
+seq :  /OPEN-BRACKET expr* /CLOSE-BRACKET
+hashmap : /OPEN-CURLY expr* /CLOSE-CURLY
+quote : /QUOTE expr
+quasiquote : /QUASIQUOTE expr
+unquote : /UNQUOTE expr
+unquote-splicing : /UNQUOTE-SPLICING expr
+char : CHAR
