@@ -22,10 +22,10 @@
 
 (define-lex-abbrevs
   [digit (:/ #\0 #\9)]
-  [serene-whitespace (:or #\newline #\return #\tab #\space #\vtab)]
+  [serene-whitespace (:or #\newline #\return #\tab #\space #\vtab "\n")]
   [terminals (char-set "[]()#'\"`,@%^; ")]
-  [initial (char-complement (char-set "!#$%\"[](){}'`; "))] ;; Firt char in asymbol
-  [subsequent (char-complement terminals)] ;; Rest of the chars in a symbol
+  [initial (char-complement (char-set "\n\t\r!#$%\"[](){}'`; "))] ;; Firt char in asymbol
+  [subsequent (char-complement (char-set "[]()#'\"`,@%^; \n\t"))] ;; Rest of the chars in a symbol
   [comment (:: #\; (:* (:~ #\newline)) #\newline)]
   [num2 (:: prefix2 complex2)]
   [complex2 (:or real2

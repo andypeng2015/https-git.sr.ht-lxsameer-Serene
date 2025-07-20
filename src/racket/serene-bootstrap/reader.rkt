@@ -16,22 +16,19 @@
 (module reader racket
   (require syntax/strip-context
            "lexer.rkt"
-           "parser.rkt"
-           "expander.rkt")
+           "parser.rkt")
   (provide (rename-out [serene-read-syntax read-syntax]))
 
-(define (serene-read-syntax path port)
-  (let ([parse-tree (parse path (make-tokenizer port path))])
-    (strip-context
-     #`(module basic-mod serene-bootstrap/expander
-         #,parse-tree))))
+  (define (serene-read-syntax path port)
+    (let ([parse-tree (parse path (make-tokenizer port path))])
+      (strip-context
+       #`(module serene-bootstrap-mod serene-bootstrap/expander
+           #,parse-tree))))
 
-(module+ test
+  (module+ test
 
-  ;; This is just for manual testing
-  (serene-read-syntax
-   #f
-   (open-input-string
-    "33 (lambda [x] {:name \"ssam#\neer\"} ((print %c) a) (+ 'hh 2))"))
-
-))
+    ;; This is just for manual testing
+    (serene-read-syntax
+     #f
+     (open-input-string
+      "33 (lambda [x] {:name \"ssam#\neer\"} ((print %c) a) (+ 'hh 2))"))))
