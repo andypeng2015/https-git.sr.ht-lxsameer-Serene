@@ -33,7 +33,7 @@
 
       imports = [
         inputs.treefmt-nix.flakeModule
-        ./src/nix/racket.nix
+        ./src/nix/scheme.nix
       ];
 
       perSystem = { config, pkgs, self', system, ... }:
@@ -70,7 +70,7 @@
           };
         in
         {
-          devShells.default = self'.devShells.racket.overrideAttrs (drv: {
+          devShells.default = self'.devShells.scheme.overrideAttrs (drv: {
             shellHook = ''
               ${pre-commit-check.shellHook}
             '';
