@@ -1,3 +1,5 @@
+#!/usr/bin/env scheme-script
+;; -*- mode: scheme; coding: utf-8 -*- !#
 ;; Serene programming language
 ;; Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
 ;;
@@ -13,12 +15,9 @@
 ;;
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
-#lang info
+#!r6rs
 
-(define collection "bootstrap")
-(define deps '("base" "serene-bootstrap"))
-(define build-deps '("scribble-lib" "racket-doc" "rackunit-lib"))
-(define pkg-desc "A dependently typed Lispy language")
+(import (rnrs (6)) (bootstrap))
 
-(define pkg-authors '(lxsameer))
-(define license '(GPL-3-or-later))
+(display (hello "World"))
+(newline)

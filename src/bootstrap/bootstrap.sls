@@ -1,3 +1,4 @@
+;; -*- mode: scheme; coding: utf-8 -*-
 ;; Serene programming language
 ;; Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
 ;;
@@ -13,6 +14,11 @@
 ;;
 ;; You should have received a copy of the GNU General Public License
 ;; along with this program.  If not, see <https://www.gnu.org/licenses/>.
-#lang serene-bootstrap
+#!r6rs
 
-33
+(library (bootstrap)
+  (export hello)
+  (import (rnrs))
+
+(define (hello whom)
+  (string-append "Hello " whom "!")))
