@@ -33,7 +33,7 @@
 
       imports = [
         inputs.treefmt-nix.flakeModule
-        ./src/nix/haskell.nix
+        ./src/nix/clang.nix
       ];
 
       perSystem = { config, pkgs, self', system, ... }:
@@ -54,15 +54,12 @@
                 enable = true;
                 settings.flags = "--exclude-link-local --verbose --exclude gnu.org";
               };
-
-              # override a package with a different version
-              fourmolu.enable = true;
             };
           };
 
         in
         {
-          devShells.default = self'.devShells.haskell.overrideAttrs (drv: {
+          devShells.default = self'.devShells.clang.overrideAttrs (drv: {
             shellHook = ''
               ${pre-commit-check.shellHook}
             '';
