@@ -1,0 +1,18 @@
+#!r6rs ; -*- mode: scheme; coding: utf-8 -*-
+(import (akku format manifest))
+
+;; This is just a manifest to install the dependencies for
+;; the bootstrap stage during development, we never publish the bootstrap
+;; language to akku's registery. akku is just a package installer in our
+;; case.
+(akku-package
+ ("serene" "0.0.0")
+ (synopsis "Bootstrap interpreter for the Serene language")
+ (description
+  "This is the first stage interpreter of Serene to bootstrap the compiler.")
+ (authors "Sameer Rahmani")
+ (license "GPL-3.0-or-later")
+ (depends ("wak-fmt" "^0.8.0-akku.10.d5b2a5a")
+          ("chez-docs" "^0.3.2")
+          ("chez-srfi" "^0.0.0-akku.244.b424440"))
+ )

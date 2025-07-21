@@ -1,5 +1,5 @@
 #!/usr/bin/env scheme-script
-;; -*- mode: scheme; coding: utf-8 -*- !#
+;; -*- mode: scheme; coding: utf-8 -*-; geiser-scheme-implementation: chez !#
 ;; Serene programming language
 ;; Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
 ;;
@@ -19,5 +19,24 @@
 
 (import (rnrs (6)) (bootstrap))
 
-(display (hello "World"))
-(newline)
+(import (chezscheme))
+
+
+;; (define (iterate-chars file-path in-port)
+;;   (let loop ((ch (read-char in-port)))
+;;     (unless (eof-object? ch)
+;;       ;; Chez Scheme provides port-line and port-column for source positions.
+;;       (let ((line   (port-line in-port))
+;;             (column (port-column in-port)))
+;;         (printf "~a: '~c' at line ~a, column ~a\n"
+;;                 file-path ch line column))
+;;       (loop (read-char in-port)))))
+
+;; ;; process-file: string -> void
+;; ;; Opens the file at file-path and iterates through all chars.
+;; (define (process-file file-path)
+;;   (call-with-input-file file-path
+;;     (lambda (in-port)
+;;       (iterate-chars file-path in-port))))
+
+;;(process-file "/home/lxsameer/parser")

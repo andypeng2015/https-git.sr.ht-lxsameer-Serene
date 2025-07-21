@@ -16,26 +16,6 @@
 { ... }:
 {
   perSystem = { pkgs, lib, inputs', system, ... }:
-    # let
-    #   # chez-docs = pkgs.akkuPackages.chez-docs; # pkgs.stdenv.mkDerivation {
-    #   # nanopass = pkgs.akkuPackages.nanopass;
-    #   fmt = pkgs.akkuPackages.wak-fmt;
-    #   akkuPkgs = with pkgs.akkuPackages
-    #   #   pname = "chez-docs";
-    #   #   version = "10.2";
-    #   #   src = pkgs.fetchFromGitHub {
-    #   #     owner = "hinkelman";
-    #   #     repo = "chez-docs";
-    #   #     rev = "main";
-    #   #     hash = "sha256-pdWVo/aSqdOQT2ccJLU4zLqSYqUbgBV8Jdj8loJQLE0=";
-    #   #   };
-
-    #   #   buildPhase = ''
-    #   #     mkdir -p $out/lib/chez-docs
-    #   #     cp -v chez-docs.sls summary-data.scm chez-docs-data.scm $out/lib/chez-docs/;
-    #   #   '';
-    #   # };
-    # in
     {
       devShells.scheme = pkgs.mkShell {
         SCHEME_BIN = "${pkgs.chez}/bin/scheme";
@@ -45,7 +25,6 @@
         nativeBuildInputs = (with pkgs; [
           chez
           akku
-          chez-srfi
         ]);
       };
     };
