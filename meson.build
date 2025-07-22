@@ -113,6 +113,7 @@ summary({
 # Dependencies
 summary({
   'pthread'           : thread_dep,
-  'mps (pkg‑config)'  : mps_dep,
+  'mps'               : mps_dep,
+  'libeditline'       : editline_dep,
   'uthash include dir': uthash_dep,
 }, section: 'Dependencies')

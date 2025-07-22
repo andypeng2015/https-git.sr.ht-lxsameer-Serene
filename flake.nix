@@ -54,6 +54,10 @@
                 enable = true;
                 settings.flags = "--exclude-link-local --verbose --exclude gnu.org";
               };
+              clang-format = {
+                enable = true;
+                types_or = pkgs.lib.mkForce [ "c" ];
+              };
             };
           };
 

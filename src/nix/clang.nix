@@ -113,6 +113,7 @@
           ccache
           pkg-config
           lsc0
+          framac
         ];
     in
     {
