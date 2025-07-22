@@ -15,3 +15,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+
+#define HISTORY_FILE ".my_history"
+#define MAX_HISTORY_SIZE 1000

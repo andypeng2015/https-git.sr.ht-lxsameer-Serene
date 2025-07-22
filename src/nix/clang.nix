@@ -51,12 +51,22 @@
         '';
       };
 
+      nativeFile = pkgs.writeTextFile {
+        name = "native.ini";
+        text = ''
+          [binaries]
+          c = ['ccache', 'clang']
+          c_ld = 'lld'
+          llvm-config = '${pkgs.llvmPackages_latest.libllvm.dev}/bin/llvm-config'
+        '';
+      };
+
       setup = pkgs.writeScriptBin "setup" ''
         #! ${pkgs.stdenv.shell}
 
         set -ex
 
-        ${pkgs.meson}/bin/meson setup --wipe -Duthash-prefix=${pkgs.uthash} "$@"
+        ${pkgs.meson}/bin/meson setup --wipe -Duthash-prefix=${pkgs.uthash} --native-file ${nativeFile} "$@"
       '';
 
       setup-debug = pkgs.writeScriptBin "setup-debug" ''
@@ -97,13 +107,14 @@
         [
           llvmPackages_latest.bintools
           llvmPackages_latest.clang-tools
+          pkgs.llvmPackages_latest.libllvm
           meson
           ninja
           valgrind
           mps'
           cmake
           libffi
-          (editline.overrideAttrs (drv: { configureFlags = drv.configureFlags ++ [ "--disable-shared" ]; }))
+          libedit
           uthash
           upx
           setup
@@ -114,6 +125,8 @@
           pkg-config
           lsc0
           framac
+          readline
+
         ];
     in
     {

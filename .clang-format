@@ -20,6 +20,10 @@ IncludeCategories:
     Priority:        1
     SortPriority:    1
     CaseSensitive:   true
+  - Regex:           '^<(readline)/'
+    Priority:        2
+    SortPriority:    2
+    CaseSensitive:   true
   - Regex:           '^<(llvm|llvm-c|clang|clang-c|mlir)/'
     Priority:        3
     SortPriority:    3
@@ -29,5 +33,5 @@ IncludeCategories:
   - Regex:           '.*'
     Priority:        2
     SortPriority:    0
-SortIncludes: true
+SortIncludes: false
 SortUsingDeclarations: true

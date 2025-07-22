@@ -13,8 +13,19 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-executable('lsc0',
+executable(
+  'lsc0',
   'main.c',
+  dependencies : deps,
+  #link_args : static_link_args,
+  install : true
+)
+
+executable(
+  'lsc0-repl',
+  'cwalk/cwalk.c',
+
+  'lsc0-repl.c',
   dependencies : deps,
   #link_args : static_link_args,
   install : true

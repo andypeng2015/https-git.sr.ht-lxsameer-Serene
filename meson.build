@@ -17,12 +17,13 @@ project('serene', 'c',
   version : '0.1',
   meson_version : '>=1.1',
   default_options: [
-    'c_std=c11',
+    'c_std=c23',
     # do a release (optimised) build by default
     'buildtype=debugoptimized',
     # turn off asserts etc. in release mode
     'b_ndebug=if-release',
-    'warning_level=everything',
+    'warning_level=3',
+    'werror=true',
 
     # We want static linking only
     #'default_library=static',
@@ -52,7 +53,7 @@ c_args = [
   '-Wno-unused-parameter',
   '-Wshadow',
   '-Wwrite-strings',
-  '-W-fues-ld=lld',
+  '-Wno-used-but-marked-unused',
 ]
 
 # Add compile arguments
@@ -66,14 +67,18 @@ thread_dep = dependency('threads', static : true)
 mps_dep = dependency('mps',
   static : true,
   required : true,
+  include_type: 'system',
   method : 'pkg-config'
 )
 
 uthash_inc = include_directories(get_option('uthash-prefix') + '/include')
 uthash_dep = declare_dependency(include_directories : uthash_inc)
 
-editline_dep = dependency('libeditline',
-  static : true,
+readline_dep = dependency(
+  'readline',
+  # TODO: build a static readline
+  # static : true,
+  include_type: 'system',
   required : true,
 )
 
@@ -84,7 +89,7 @@ deps = [
   thread_dep,
   mps_dep,
   uthash_dep,
-  editline_dep
+  readline_dep,
 ]
 
 
@@ -114,6 +119,6 @@ summary({
 summary({
   'pthread'           : thread_dep,
   'mps'               : mps_dep,
-  'libeditline'       : editline_dep,
-  'uthash include dir': uthash_dep,
+  'readline'          : readline_dep,
+  'uthash'            : uthash_dep,
 }, section: 'Dependencies')
