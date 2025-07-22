@@ -60,11 +60,12 @@
         in
         {
           devShells.default = self'.devShells.clang.overrideAttrs (drv: {
-            shellHook = ''
+            shellHook = drv.shellHook + ''
               ${pre-commit-check.shellHook}
             '';
 
-            buildInputs = pre-commit-check.enabledPackages;
+            nativeBuildInputs = builtins.trace ".> ${builtins.toJSON drv.nativeBuildInputs}" drv.nativeBuildInputs;
+            buildInputs = drv.buildInputs ++ pre-commit-check.enabledPackages;
           });
 
           packages.docs = docs;
