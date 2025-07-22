@@ -57,6 +57,7 @@
               clang-format = {
                 enable = true;
                 types_or = pkgs.lib.mkForce [ "c" ];
+                package = pkgs.llvmPackages_latest.clang-tools;
               };
             };
           };

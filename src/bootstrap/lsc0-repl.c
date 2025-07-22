@@ -27,11 +27,17 @@
 #include "utils.h"
 #include "logger.h"
 #include "cwalk/cwalk.h"
+#include "compiler/state.h"
 
 int main(int argc, char **argv) {
 
   UNUSED(argc);
   UNUSED(argv);
+
+  State state = {
+      .log_level = DEBUG,
+      .ns        = (char *)"serene.core",
+  };
 
   char *input;
   char history_path[2048];
@@ -60,12 +66,13 @@ int main(int argc, char **argv) {
 
   // Load history from file
   if (read_history(history_path) != 0) {
-    printf("No existing history file found (this is normal for first run)\n");
+    lsc_debug(
+        &state,
+        "No existing history file found (this is normal for first run)\n");
   }
 
-  printf("Simple readline example with history and UTF-8 support\n");
-  printf("Type 'quit' or 'exit' to quit, 'history' to show history\n");
-  printf("History file: %s\n\n", history_path);
+  lsc_info(&state, "Serene bootstrap REPL.\n");
+  lsc_info(&state, "Use ':help' for more info.\n");
 
   while (1) {
     // Read input with readline (supports UTF-8 and command history)
@@ -73,7 +80,7 @@ int main(int argc, char **argv) {
 
     // Check for EOF (Ctrl+D)
     if (!input) {
-      printf("\nGoodbye!\n");
+      printf("\nByeee!\n");
       break;
     }
 
@@ -83,23 +90,13 @@ int main(int argc, char **argv) {
       continue;
     }
 
-    // Add to history
     add_history(input);
 
     // Handle special commands
-    if (strcmp(input, "quit") == 0 || strcmp(input, "exit") == 0) {
+    if (strcmp(input, ":quit") == 0) {
       free(input);
       break;
-    } else if (strcmp(input, "history") == 0) {
-      // Print history
-      HIST_ENTRY **hist_list = history_list();
-      if (hist_list) {
-        for (int i = 0; hist_list[i]; i++) {
-          printf("%d: %s\n", i + 1, hist_list[i]->line);
-        }
-      }
     } else {
-      // Echo the input (replace this with your actual command processing)
       printf("You entered: %s\n", input);
     }
 
@@ -108,7 +105,7 @@ int main(int argc, char **argv) {
 
   // Save history to file
   if (write_history(history_path) != 0) {
-    fprintf(stderr, "Warning: Could not save history to %s\n", history_path);
+    lsc_warn(&state, "Warning: Could not save history file");
   }
 
   // Clean up

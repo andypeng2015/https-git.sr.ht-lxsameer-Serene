@@ -18,7 +18,9 @@
 #pragma once
 #include <stdint.h>
 
-typedef enum { TRACE = 0, DEBUG, INFO, ERROR, PANIC } LogLevel;
+typedef enum { TRACE = 0, DEBUG, INFO, WARN, ERROR, PANIC } LogLevel;
+
 typedef struct {
   const LogLevel log_level;
+  char *ns;
 } State;
