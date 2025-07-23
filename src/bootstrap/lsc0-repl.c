@@ -68,15 +68,15 @@ int main(int argc, char **argv) {
   if (read_history(history_path) != 0) {
     lsc_debug(
         &state,
-        "No existing history file found (this is normal for first run)\n");
+        u8"No existing history file found (this is normal for first run)\n");
   }
 
-  lsc_info(&state, "Serene bootstrap REPL.\n");
-  lsc_info(&state, "Use ':help' for more info.\n");
+  lsc_info(&state, u8"Sereneλ bootstrap REPL.\n");
+  lsc_info(&state, u8"Use ':help' for more info.\n");
 
   while (1) {
     // Read input with readline (supports UTF-8 and command history)
-    input = readline("> ");
+    input = readline("λ> ");
 
     // Check for EOF (Ctrl+D)
     if (!input) {
@@ -105,7 +105,7 @@ int main(int argc, char **argv) {
 
   // Save history to file
   if (write_history(history_path) != 0) {
-    lsc_warn(&state, "Warning: Could not save history file");
+    lsc_warn(&state, u8"Warning: Could not save history file");
   }
 
   // Clean up

@@ -10,13 +10,13 @@
 
 stdenv.mkDerivation (finalAttrs: rec {
   pname = "boehmgc";
-  version = "8.2.4";
+  version = "8.2.8";
 
   src = fetchurl {
     urls = [
       "https://github.com/ivmai/bdwgc/releases/download/v${finalAttrs.version}/gc-${finalAttrs.version}.tar.gz"
     ];
-    sha256 = "sha256-PQ082+B3QD0xBrtA8Mu1Y0E9bv27Kn4c1ohlld7Ej8I=";
+    sha256 = "sha256-dkkCBiHLJjJeH7XIdCWQ2S+0jOXCWbUC+vfZ+12rsWA=";
   };
 
 

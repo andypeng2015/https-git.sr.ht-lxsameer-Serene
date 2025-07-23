@@ -18,20 +18,21 @@
 #pragma once
 
 #include <stdio.h>
+#include <uchar.h>
 
 #include "compiler/state.h"
 
 // TODO: Implement a proper logger
 
-void lsc_log(const State *state, const LogLevel level, const char *msg) {
+void lsc_log(const State *state, const LogLevel level, const char8_t *msg) {
   if (state->log_level <= level) {
     printf("%s\n", msg);
   }
 }
 
-void lsc_debug(const State *state, const char *msg) { lsc_log(state, DEBUG, msg); }
-void lsc_info(const State *state, const char *msg) { lsc_log(state, INFO, msg); }
-void lsc_warn(const State *state, const char *msg) {
+void lsc_debug(const State *state, const char8_t *msg) { lsc_log(state, DEBUG, msg); }
+void lsc_info(const State *state, const char8_t *msg) { lsc_log(state, INFO, msg); }
+void lsc_warn(const State *state, const char8_t *msg) {
   if (state->log_level <= WARN) {
     fprintf(stderr, "%s\n", msg);
   }

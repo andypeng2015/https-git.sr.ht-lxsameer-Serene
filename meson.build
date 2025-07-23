@@ -64,32 +64,45 @@ pkg = import('pkgconfig')
 # Dependencies
 thread_dep = dependency('threads', static : true)
 
-mps_dep = dependency('mps',
+gc_dep = dependency(
+  'BDWgc',
+  modules: ['BDWgc::gc'],
   static : true,
   required : true,
   include_type: 'system',
-  method : 'pkg-config'
 )
 
 uthash_inc = include_directories(get_option('uthash-prefix') + '/include')
 uthash_dep = declare_dependency(include_directories : uthash_inc)
 
-readline_dep = dependency(
-  'readline',
-  # TODO: build a static readline
-  # static : true,
+# readline_dep = dependency(
+#   'readline',
+#   # TODO: build a static readline
+#   # static : true,
+#   include_type: 'system',
+#   required : true,
+# )
+
+isocline_dep = dependency(
+  'isocline',
+  static : true,
   include_type: 'system',
   required : true,
 )
 
-
+allocator_dep = dependency(
+  'mimalloc',
+  static : true,
+  include_type: 'system',
+  required : true,
+)
 
 # Collect all dependencies
 deps = [
   thread_dep,
-  mps_dep,
   uthash_dep,
-  readline_dep,
+  isocline_dep,
+  gc_dep,
 ]
 
 
@@ -118,7 +131,10 @@ summary({
 # Dependencies
 summary({
   'pthread'           : thread_dep,
-  'mps'               : mps_dep,
-  'readline'          : readline_dep,
+  'GC'                : gc_dep.name(),
+  'GC version'        : gc_dep.version(),
+  'Allocator'         : allocator_dep.name(),
+  'Allocator Version' : allocator_dep.version(),
+  'isocline'          : isocline_dep,
   'uthash'            : uthash_dep,
 }, section: 'Dependencies')
