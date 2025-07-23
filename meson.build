@@ -75,17 +75,10 @@ gc_dep = dependency(
 uthash_inc = include_directories(get_option('uthash-prefix') + '/include')
 uthash_dep = declare_dependency(include_directories : uthash_inc)
 
-# readline_dep = dependency(
-#   'readline',
-#   # TODO: build a static readline
-#   # static : true,
-#   include_type: 'system',
-#   required : true,
-# )
-
-isocline_dep = dependency(
-  'isocline',
-  static : true,
+readline_dep = dependency(
+  'readline',
+  # TODO: build a static readline
+  # static : true,
   include_type: 'system',
   required : true,
 )
@@ -101,7 +94,8 @@ allocator_dep = dependency(
 deps = [
   thread_dep,
   uthash_dep,
-  isocline_dep,
+  readline_dep,
+  allocator_dep,
   gc_dep,
 ]
 
@@ -135,6 +129,6 @@ summary({
   'GC version'        : gc_dep.version(),
   'Allocator'         : allocator_dep.name(),
   'Allocator Version' : allocator_dep.version(),
-  'isocline'          : isocline_dep,
+  'readline'          : readline_dep,
   'uthash'            : uthash_dep,
 }, section: 'Dependencies')

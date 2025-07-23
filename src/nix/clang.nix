@@ -84,7 +84,6 @@
           meson
           ninja
           valgrind
-          (pkgs.callPackage ./derivations/isocline.nix { })
           gc
           cmake
           libffi
