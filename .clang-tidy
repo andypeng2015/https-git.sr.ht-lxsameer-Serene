@@ -1,0 +1,47 @@
+---
+Checks: >
+  llvm-*,
+  cppcoreguidelines-*,
+  modernize-*,
+  performance-*,
+  concurrency-*,
+  readability-*,
+  bugprone-*,
+  misc-*,
+  -llvm-header-guard,
+  -modernize-use-trailing-return-type,
+  -modernize-pass-by-value,
+  -readability-magic-numbers
+
+UseColor: true
+WarningsAsErrors: >
+  llvm-*, cppcoreguidelines-*, -llvm-header-guard
+HeaderFilterRegex: '.*'
+
+FormatStyle: llvm
+ExtraArgs:
+  - -std=c++23
+
+CheckOptions:
+  # # Enforce <variable_name> style: lower_case
+  # - key:             readability-identifier-naming.VariableCase
+  #   value:           lower_case
+  # - key:             readability-identifier-naming.VariablePattern
+  #   value:           '^[a-z][a-z0-9_]*$'
+
+  # # Enforce <FunctionName> style: CamelCase
+  # - key:             readability-identifier-naming.FunctionCase
+  #   value:           CamelCase
+  # - key:             readability-identifier-naming.FunctionPattern
+  #   value:           '^[A-Z][a-zA-Z0-9]*$'
+
+  # Function bodies shouldn’t exceed 200 lines
+  - key:             readability-function-size.LineThreshold
+    value:           '200'
+
+  # NULL → nullptr
+  - key:             modernize-use-nullptr.NullMacros
+    value:           'NULL'
+  - key:             modernize-use-nullptr.NullptrMacros
+    value:           '0'
+...

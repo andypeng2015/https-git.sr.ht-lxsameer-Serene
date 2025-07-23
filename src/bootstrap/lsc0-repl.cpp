@@ -85,13 +85,13 @@ int main(int argc, char *argv[]) {
 
     // Handle special commands
     if (strcmp(input, ":quit") == 0) {
-      free(input);
+      free(input); // NOLINT
       break;
     } else {
       llvm::outs() << "echooo ooooo ooo oo o\n";
     }
     // readline malloc's a new buffer every time.
-    free(input);
+    free(input); // NOLINT
   }
 
   // TODO: Respect XDG_CONFIG_HOME
