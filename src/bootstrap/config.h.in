@@ -16,5 +16,5 @@
  */
 #pragma once
 
-#define HISTORY_FILE ".my_history"
+#define SERENE_VERSION "@SERENE_VERSION@"
 #define MAX_HISTORY_SIZE 1000

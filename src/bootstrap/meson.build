@@ -17,24 +17,18 @@ executable(
   'lsc0',
   'main.c',
   dependencies : deps,
-  #link_args : static_link_args,
   install : true
 )
 
 executable(
   'lsc0-repl',
-  'cwalk/cwalk.c',
-
-  'lsc0-repl.c',
+  'lsc0-repl.cpp',
   dependencies : deps,
-  #link_args : static_link_args,
   install : true
 )
 
 conf_data = configuration_data()
-conf_data.set('HAVE_JEMALLOC', 1)
-conf_data.set('HAVE_BOEHM_GC', 1)
-conf_data.set('VERSION', '"@0@"'.format(meson.project_version()))
+conf_data.set('SERENE_VERSION', '@0@'.format(meson.project_version()))
 
 configure_file(
   input : 'config.h.in',

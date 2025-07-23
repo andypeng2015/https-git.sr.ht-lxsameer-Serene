@@ -13,11 +13,12 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-project('serene', 'c',
+project('serene', 'c', 'cpp',
   version : '0.1',
   meson_version : '>=1.1',
   default_options: [
     'c_std=c23',
+    'cpp_std=c++23',
     # do a release (optimised) build by default
     'buildtype=debugoptimized',
     # turn off asserts etc. in release mode
@@ -56,8 +57,17 @@ c_args = [
   '-Wno-used-but-marked-unused',
 ]
 
+cpp_args = [
+  '-fno-rtti',
+  '-fno-builtin-strlen',
+  # Dedicate a section to each function, so the linker can do a better
+  # job on dead code elimination
+  '-ffunction-sections',
+  '-fdata-sections',
+]
 # Add compile arguments
 add_project_arguments(c_args, language : 'c')
+add_project_arguments(cpp_args, language : 'cpp')
 
 pkg = import('pkgconfig')
 
@@ -66,14 +76,25 @@ thread_dep = dependency('threads', static : true)
 
 gc_dep = dependency(
   'BDWgc',
-  modules: ['BDWgc::gc'],
+  modules : ['BDWgc::gc'],
   static : true,
   required : true,
   include_type: 'system',
 )
+llvm_dep = dependency(
+  'llvm',
+  static :  true,
+  method : 'config-tool',
+  version : '>=20.0',
+  modules : ['support', 'core']
+)
 
-uthash_inc = include_directories(get_option('uthash-prefix') + '/include')
-uthash_dep = declare_dependency(include_directories : uthash_inc)
+xml_dep = dependency(
+  'libxml-2.0',
+  method: 'pkg-config',
+  static : true,
+  required : true
+)
 
 readline_dep = dependency(
   'readline',
@@ -93,10 +114,10 @@ allocator_dep = dependency(
 # Collect all dependencies
 deps = [
   thread_dep,
-  uthash_dep,
   readline_dep,
   allocator_dep,
   gc_dep,
+  llvm_dep,
 ]
 
 
@@ -127,8 +148,9 @@ summary({
   'pthread'           : thread_dep,
   'GC'                : gc_dep.name(),
   'GC version'        : gc_dep.version(),
+  'LLVM'              : llvm_dep.name(),
+  'LLVM version'      : llvm_dep.version(),
   'Allocator'         : allocator_dep.name(),
   'Allocator Version' : allocator_dep.version(),
   'readline'          : readline_dep,
-  'uthash'            : uthash_dep,
 }, section: 'Dependencies')

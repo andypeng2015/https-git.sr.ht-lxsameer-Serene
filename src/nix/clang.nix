@@ -76,14 +76,18 @@
           "-DMI_BUILD_SHARED=OFF"
         ];
       });
+
+
       deps = with pkgs;
         [
           llvmPackages_latest.bintools
           llvmPackages_latest.clang-tools
-          pkgs.llvmPackages_latest.libllvm
+          llvmPackages_latest.libllvm
+          llvmPackages_latest.llvm
           meson
           ninja
           valgrind
+          pkgsStatic.libxml2
           gc
           cmake
           libffi
