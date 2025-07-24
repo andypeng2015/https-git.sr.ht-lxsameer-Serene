@@ -26,24 +26,26 @@
 #include "config.h"
 #include "logger.h"
 #include "utils.h"
+#include "metadata.h"
 
 namespace cl = llvm::cl;
 
-static std::string banner = llvm::formatv("\nSereneλ Bootstrap Compiler Version {0}"
-                                          "\nCopyright (C) 2019-2025 "
-                                          "Sameer Rahmani <lxsameer@gnu.org>\n"
-                                          "Serene comes with ABSOLUTELY NO WARRANTY;\n"
-                                          "This is free software, and you are welcome\n"
-                                          "to redistribute it under certain conditions; \n"
-                                          "for details take a look at the LICENSE file.\n",
-                                          SERENE_VERSION);
+static std::string banner =
+    llvm::formatv("\nSereneλ Bootstrap Compiler Version {0}"
+                  "\nCopyright (C) 2019-2025 "
+                  "Sameer Rahmani <lxsameer@gnu.org>\n"
+                  "Serene comes with ABSOLUTELY NO WARRANTY;\n"
+                  "This is free software, and you are welcome\n"
+                  "to redistribute it under certain conditions; \n"
+                  "for details take a look at the LICENSE file.\n",
+                  SERENE_VERSION);
 
 static std::string art = "\n";
 
 // TODO: Change the default value to be OS agnostic
-static cl::opt<std::string> historyFile("h",
-                                        cl::desc("The absolute path to the history file to use."),
-                                        cl::value_desc("filename"), cl::init("~/.serene_history"));
+static cl::opt<std::string>
+    historyFile("h", cl::desc("The absolute path to the history file to use."),
+                cl::value_desc("filename"), cl::init("~/.serene_history"));
 
 int main(int argc, char *argv[]) {
   char *input;
