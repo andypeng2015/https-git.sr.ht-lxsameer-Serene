@@ -25,6 +25,7 @@
 namespace serene {
 
 class Metadata {
+public:
   int line   = 0;
   int column = 0;
   llvm::StringRef filename;

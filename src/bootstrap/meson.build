@@ -24,6 +24,7 @@
 executable(
   'lsc0-repl',
   'lsc0-repl.cpp',
+  'syntax/syntax.cpp',
   dependencies : deps,
   install : true
 )

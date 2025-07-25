@@ -52,7 +52,6 @@ cc = meson.get_compiler('c')
 # C11 and general compile flags
 c_args = [
   '-Wno-unused-parameter',
-  '-Wshadow',
   '-Wwrite-strings',
   '-Wno-used-but-marked-unused',
 ]

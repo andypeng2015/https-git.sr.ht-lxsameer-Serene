@@ -26,7 +26,7 @@
 #include "config.h"
 #include "logger.h"
 #include "utils.h"
-#include "metadata.h"
+#include "syntax/syntax.h"
 
 namespace cl = llvm::cl;
 
@@ -90,6 +90,9 @@ int main(int argc, char *argv[]) {
       free(input); // NOLINT
       break;
     } else {
+      serene::Metadata m(0, 0, "fff");
+      serene::AtomSyntax a(m, "foo");
+      llvm::outs() << print(a);
       llvm::outs() << "echooo ooooo ooo oo o\n";
     }
     // readline malloc's a new buffer every time.
