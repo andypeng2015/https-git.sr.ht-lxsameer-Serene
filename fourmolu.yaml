@@ -1,4 +1,3 @@
-# Generated from web app, for more information, see: https://fourmolu.github.io/config/
 indentation: 2
 column-limit: none
 function-arrows: trailing

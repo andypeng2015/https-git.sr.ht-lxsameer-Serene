@@ -39,14 +39,14 @@ library
       Serene.Pipeline
       Serene.Reader
       Serene.Repl
+      Serene.Result
       Serene.Semantics
   other-modules:
       Paths_serene
   autogen-modules:
       Paths_serene
   hs-source-dirs:
-      src/generated_haskell
-      src/haskell
+      src/bootstrap/lib/
   default-extensions:
       OverloadedStrings
       LambdaCase
@@ -79,14 +79,14 @@ library
     , relude (Relude as Prelude, Relude.Container.One, Data.Text)
   default-language: GHC2021
 
-executable serene
+executable lsc0
   main-is: Main.hs
   other-modules:
       Paths_serene
   autogen-modules:
       Paths_serene
   hs-source-dirs:
-      lsc/
+      src/bootstrap/bin/lsc0/
   default-extensions:
       OverloadedStrings
       LambdaCase
@@ -137,13 +137,14 @@ test-suite reader-tests
       Serene.Pipeline
       Serene.Reader
       Serene.Repl
+      Serene.Result
       Serene.Semantics
       Paths_serene
   autogen-modules:
       Paths_serene
   hs-source-dirs:
       test
-      src/haskell
+      src/bootstrap/lib
   default-extensions:
       OverloadedStrings
       LambdaCase

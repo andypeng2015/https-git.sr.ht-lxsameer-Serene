@@ -65,12 +65,11 @@ extra-source-files:
 library:
   language: GHC2021
   source-dirs:
-    - src/generated_haskell
-    - src/haskell
+    - src/bootstrap/lib/
 executables:
-  serene:
+  lsc0:
     language: GHC2021
-    source-dirs: lsc/
+    source-dirs: src/bootstrap/bin/lsc0/
     main: Main.hs
     dependencies:
       - serene
@@ -80,7 +79,7 @@ tests:
     main: Reader/ReaderTests.hs
     source-dirs:
       - test
-      - src/haskell
+      - src/bootstrap/lib
     dependencies:
       - serene
       - tasty

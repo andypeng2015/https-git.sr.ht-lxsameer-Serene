@@ -20,6 +20,7 @@ import Serene.Metadata
 import Serene.Pipeline
 import Serene.Reader (Syntax)
 import Serene.Reader qualified as R
+import Serene.Result
 
 import Data.Char (isDigit)
 import Data.Text qualified as T

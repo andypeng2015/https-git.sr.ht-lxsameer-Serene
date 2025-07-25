@@ -22,6 +22,7 @@ import Serene.Compiler.State
 import Serene.Errors
 import Serene.Metadata
 import Serene.Pipeline
+import Serene.Result
 import Text.Megaparsec hiding (failure)
 import Text.Megaparsec.Char
 import Text.Megaparsec.Char.Lexer qualified as L

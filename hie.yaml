@@ -1,6 +1,8 @@
 cradle:
   cabal:
-    - path: "./src"
-      component: "exe:serene"
+    - path: "./src/bootstrap/bin/"
+      component: "exe:lsc0"
+    - path: "./src/bootstrap/lib/"
+      component: "lib:serene"
     - path: "./test/Reader/ReaderTest.hs"
       component: "test:reader-tests"

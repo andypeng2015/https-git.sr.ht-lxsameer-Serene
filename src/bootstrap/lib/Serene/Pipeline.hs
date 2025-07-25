@@ -13,6 +13,7 @@ module Serene.Pipeline where
 
 import Serene.Compiler.State
 import Serene.Errors
+import Serene.Result
 import Text.Show qualified as S
 
 

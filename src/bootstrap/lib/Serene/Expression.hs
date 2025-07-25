@@ -1,5 +1,6 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE DeriveAnyClass #-}
+{-# LANGUAGE ImportQualifiedPost #-}
 {-# LANGUAGE StrictData #-}
 
 {- |
@@ -19,45 +20,55 @@ module Serene.Expression (
   Fn (..),
   BuiltinFn (..),
   Env,
-  Print (..),
+  Printable (..),
   Str (..),
   HasType (..),
-  mkEmptyEnv,
-  mkEnv,
-  module Serene.Environment,
+  Env (..),
 ) where
 
+import Data.List qualified as L
 import Data.Text (intercalate)
-import Serene.Environment
 import Serene.Metadata
-import Serene.Utils
+import Serene.Result
 import Text.Show qualified as S
 import Prelude hiding (Type, absurd, intercalate, print, universe)
 
 
 -------------------------------------------------------------------------------
+--- Lisp Environment
+-------------------------------------------------------------------------------
+type Identifier = Text
+
+
+newtype Env = Env
+  { -- there definitely will be more fields
+    bindings :: [(Identifier, Value)]
+  }
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+
+-- | Look up the identifier in the environment
+lookup :: Env -> Identifier -> Maybe Value
+lookup (Env {bindings = bs}) sym = L.lookup sym bs
+
+
+-- | Define a new binding for the given value and return a new Environment
+define :: Env -> Identifier -> Value -> Env
+define e@(Env {bindings = bs}) identifier value = e {bindings = (identifier, value) : bs}
+
+
+instance Semigroup Env where
+  (Env {bindings = bs}) <> (Env {bindings = bs'}) = Env {bindings = bs <> bs'}
+
+
+instance Monoid Env where
+  mempty = Env {bindings = []}
+
+
+-------------------------------------------------------------------------------
 --- Helpers
 -------------------------------------------------------------------------------
-type Env = Environment Value
-
-
-mkEmptyEnv :: Maybe Env -> Env
-mkEmptyEnv parent_ = Environment parent_ []
-
-
-mkEnv :: Maybe Env -> [(Identifier, Value)] -> Env
-mkEnv = Environment
-
-
-failWithTypeMismatch :: (Print a) => Metadata -> a -> a -> Result b
-failWithTypeMismatch m expected got =
-  failure m TypeMismatch $
-    "Expected: " <> (toText . print) expected <> ", got: " <> (toText . print) got
-
-
-doubleQuote :: Text -> Text
-doubleQuote x = "\"" <> x <> "\""
-
 
 -- TODO: Remove this function in favor of `Patterns`
 -- This Function is in charge of expanding the environment
@@ -79,39 +90,6 @@ expandEnv env ((param, v) : rest) =
 -------------------------------------------------------------------------------
 --- Expressions and Values
 -------------------------------------------------------------------------------
-
--- Why not only Show? I want Show to be for internal use like displaying
--- error messages and such and Print to be Serene specific and the Lisp
--- print
-class (Show a) => Print a where
-  print :: a -> Str
-
-
-newtype Atom = Atom Identifier
-  deriving stock (Eq, Show, Generic, Ord)
-  deriving anyclass (NFData)
-
-
-instance Print Atom where
-  print (Atom t) = Str t
-
-
--------------------------------------------------------------------------------
---- Functions
--------------------------------------------------------------------------------
-type Evaluation = Result (Env, Value)
-
-
-data Fn = Fn Env [Expr] Expr
-  deriving stock (Eq, Show, Generic)
-  deriving anyclass (NFData)
-
-
-instance Print Fn where
-  print (Fn _ params body) = "((λ " <> show params <> ") " <> show body <> ")"
-
-
--------------------------------------------------------------------------------
 --- Strings
 -------------------------------------------------------------------------------
 
@@ -129,10 +107,24 @@ instance Semigroup Str where
   Str x <> Str y = Str $ x <> y
 
 
+instance Monoid Str where
+  mempty = Str ""
+
+
 instance ToText Str where
   toText (Str t) = t
 
 
+-- Why not only Show? I want Show to be for internal use like displaying
+-- error messages and such and Print to be Serene specific and the Lisp
+-- print
+class (Show a) => Printable a where
+  print :: a -> Str
+
+
+-------------------------------------------------------------------------------
+--- Patterns
+-------------------------------------------------------------------------------
 data Pattern
   = PName Identifier
   | PList [Pattern]
@@ -140,8 +132,36 @@ data Pattern
   deriving anyclass (NFData)
 
 
--- data Induction = Induction Identifier [Pattern] [Constructor]
--- data Constructor = Ctor Identifier Induction [Pattern]
+-------------------------------------------------------------------------------
+--- Atoms
+-------------------------------------------------------------------------------
+
+newtype Atom = Atom Identifier
+  deriving stock (Eq, Show, Generic, Ord)
+  deriving anyclass (NFData)
+
+
+instance Printable Atom where
+  print (Atom t) = Str t
+
+
+-------------------------------------------------------------------------------
+--- Functions
+-------------------------------------------------------------------------------
+newtype Evaluation' a = Evaluation' {evaluate :: ReaderT Env IO a}
+
+
+type Evaluation = Result (Env, Value)
+
+
+data Fn = Fn Env [Expr] Expr
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+
+instance Printable Fn where
+  print (Fn _ params body) = "((λ " <> show params <> ") " <> show body <> ")"
+
 
 -------------------------------------------------------------------------------
 --- Type stuff
@@ -180,7 +200,7 @@ instance HasType Type where
   typeOf TPlaceholder = TUniverse 0
 
 
-instance Print Type where
+instance Printable Type where
   print TAtom = "Atom"
   print TList = "List"
   print TVector = "Vector"
@@ -232,7 +252,7 @@ instance HasType Expr where
   typeOf (EVector _ _) = TVector
 
 
-instance Print Expr where
+instance Printable Expr where
   print (EAtom _ sym) = print sym
   print (EList _ exprs) = Str $ "(" <> intercalate " " (map (strToText . print) exprs) <> ")"
     where
@@ -282,7 +302,7 @@ instance HasMetadata Value where
   metadata (VString m _) = m
 
 
-instance Print Value where
+instance Printable Value where
   print (VAtom _ sym) = print sym
   print (VFn _ fn) = print fn
   print (VQuote _ e) = "'" <> print e

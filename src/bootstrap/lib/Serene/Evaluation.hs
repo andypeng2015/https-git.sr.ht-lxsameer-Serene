@@ -12,6 +12,7 @@ module Serene.Evaluation where
 import Serene.Errors
 import Serene.Expression
 import Serene.Metadata
+import Serene.Result
 import Prelude hiding (Type, print)
 
 
@@ -19,7 +20,7 @@ import Prelude hiding (Type, print)
 --- Helpers
 -------------------------------------------------------------------------------
 
-failWithTypeMismatch :: (Print a) => Metadata -> a -> a -> Result b
+failWithTypeMismatch :: (Printable a) => Metadata -> a -> a -> Result b
 failWithTypeMismatch m expected got =
   failure m TypeMismatch $
     "Expected: " <> (toText . print) expected <> ", got: " <> (toText . print) got
