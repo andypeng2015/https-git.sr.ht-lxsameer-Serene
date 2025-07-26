@@ -120,9 +120,9 @@ executable lsc0
     , relude (Relude as Prelude, Relude.Container.One, Data.Text)
   default-language: GHC2021
 
-test-suite reader-tests
+test-suite bootstrap-tests
   type: exitcode-stdio-1.0
-  main-is: Reader/ReaderTests.hs
+  main-is: Main.hs
   other-modules:
       Serene.Builtins
       Serene.Compiler
@@ -139,12 +139,13 @@ test-suite reader-tests
       Serene.Repl
       Serene.Result
       Serene.Semantics
+      Serene.ResultTests
       Paths_serene
   autogen-modules:
       Paths_serene
   hs-source-dirs:
-      test
       src/bootstrap/lib
+      test/bootstrap/lib
   default-extensions:
       OverloadedStrings
       LambdaCase

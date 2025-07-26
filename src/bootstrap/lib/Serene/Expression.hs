@@ -19,11 +19,13 @@ module Serene.Expression (
   Atom (..),
   Fn (..),
   BuiltinFn (..),
-  Env,
   Printable (..),
   Str (..),
   HasType (..),
   Env (..),
+  define,
+  lookup,
+  Identifier,
 ) where
 
 import Data.List qualified as L

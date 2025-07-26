@@ -63,7 +63,7 @@ eval env (EList m elements) =
       (env', val) <- eval env first_
       let rest_ = rest elements
       case val of
-        VFn _ env'' (Fn params body) -> do
+        VFn _ (Fn env'' params body) -> do
           case compare (length params) (length rest_) of
             LT ->
               -- Must check the body for a function as a return value

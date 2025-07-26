@@ -74,14 +74,25 @@ executables:
     dependencies:
       - serene
 tests:
-  reader-tests:
+  bootstrap-tests:
     language: GHC2021
-    main: Reader/ReaderTests.hs
+    main: Main.hs
     source-dirs:
-      - test
       - src/bootstrap/lib
+      - test/bootstrap/lib
     dependencies:
       - serene
       - tasty
       - tasty-hunit
       - split
+  # reader-tests:
+  #   language: GHC2021
+  #   main: Reader/ReaderTests.hs
+  #   source-dirs:
+  #     - test
+  #     - src/bootstrap/lib
+  #   dependencies:
+  #     - serene
+  #     - tasty
+  #     - tasty-hunit
+  #     - split

@@ -19,19 +19,21 @@ import Serene.Semantics
 
 
 rootEnvironment :: Env
-rootEnvironment =
-  mkEnv
-    Nothing
-    [ Serene.Core.stringType,
-      Serene.Core.atomType,
-      Serene.Core.string,
-      Serene.Core.fn,
-      Serene.Core.quote,
-      Serene.Core.apply,
-      Serene.Core.eval
-      -- Serene.Core.read
-    ]
+rootEnvironment = mempty
 
+
+-- mkEnv
+--   Nothing
+--   []
+
+-- Serene.Core.stringType,
+-- Serene.Core.atomType,
+-- Serene.Core.string,
+-- Serene.Core.fn,
+-- Serene.Core.quote,
+-- Serene.Core.apply,
+-- Serene.Core.eval
+-- Serene.Core.read
 
 makeCompilerState :: CompilerState
 makeCompilerState =

@@ -17,6 +17,7 @@ import Serene.Evaluation
 import Serene.Expression
 import Serene.Metadata
 import Serene.Pipeline qualified as P
+import Serene.Result
 import System.Console.Haskeline
 import System.Environment
 import System.FilePath
@@ -45,7 +46,7 @@ evalAndPrint env =
 
 handleResult :: Env -> Result (Env, Text) -> (Env, Text)
 handleResult env result =
-  case getResult result of
+  case runResult result of
     Right (env', txt) -> (env', txt)
     Left err -> (env, show err)
 
@@ -71,7 +72,7 @@ main compiler = do
         Nothing -> return ()
         Just ":quit" -> return ()
         Just input -> do
-          case getResult $ pipeline (toText input) of
+          case runResult $ pipeline (toText input) of
             Left err -> do
               lift $ printError (toText input) err
               loop s
