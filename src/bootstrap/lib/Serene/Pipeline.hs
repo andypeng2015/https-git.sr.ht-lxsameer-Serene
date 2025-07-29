@@ -12,7 +12,6 @@ Portability :  portable
 module Serene.Pipeline where
 
 import Serene.Compiler.State
-import Serene.Errors
 import Serene.Result
 import Text.Show qualified as S
 
@@ -49,7 +48,7 @@ data Pass a b = Pass Text (PassFn a b)
 
 
 instance S.Show (Pass a b) where
-  show :: (Pass a b) -> String
+  show :: Pass a b -> String
   show (Pass name _) = toString name
 
 

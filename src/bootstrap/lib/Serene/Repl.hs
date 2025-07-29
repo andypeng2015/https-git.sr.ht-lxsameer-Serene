@@ -1,3 +1,5 @@
+{-# LANGUAGE LambdaCase #-}
+
 {- |
 Module      :  Serene
 Copyright   :  (c) Sameer Rahmani 2019-2025,
@@ -9,13 +11,10 @@ Portability :  portable
 -}
 module Serene.Repl where
 
-import Data.List
 import Serene.Compiler
 import Serene.Compiler.State
-import Serene.Errors
-import Serene.Evaluation
 import Serene.Expression
-import Serene.Metadata
+
 import Serene.Pipeline qualified as P
 import Serene.Result
 import System.Console.Haskeline
@@ -33,17 +32,16 @@ mkSettings home = do
     }
 
 
-evalAndPrint :: Env -> [Expr] -> ResultIO (Env, Value)
-evalAndPrint env =
-  foldl' evaluate init_
-  where
-    init_ = ok (env, VNil $ metadataAt "placeholder" 0 0)
-    evaluate :: Result (Env, Value) -> Expr -> Result (Env, Value)
-    evaluate acc x = do
-      (env', _) <- acc
-      r <- eval env' x
-      r
-
+-- evalAndPrint :: Env -> [Expr] -> Evaluation
+-- evalAndPrint env =
+--   foldl' evaluate init_
+--   where
+--     init_ = ok (env, VNil $ metadataAt "placeholder" 0 0)
+--     evaluate :: Evaluation -> Expr -> Evaluation
+--     evaluate acc x = do
+--       (env', _) <- acc
+--       r <- eval env' x
+--       r
 
 -- handleResult :: Env -> ResultIO (Env, Text) -> (Env, Text)
 -- handleResult env result = runResultT result >>= do \r

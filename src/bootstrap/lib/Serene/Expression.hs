@@ -14,6 +14,7 @@ Portability :  portable
 -}
 module Serene.Expression (
   Type (..),
+  Evaluation,
   Value (..),
   Expr (..),
   Atom (..),
@@ -31,7 +32,6 @@ module Serene.Expression (
 
 import Data.List qualified as L
 import Data.Text (intercalate)
-import Serene.Evaluation
 import Serene.Metadata
 import Serene.Result
 import Text.Show qualified as S
@@ -42,7 +42,7 @@ import Prelude hiding (Type, absurd, intercalate, print, universe)
 --- Lisp Environment
 -------------------------------------------------------------------------------
 type Identifier = Text
-type Evaluation' = Evaluation Env Value
+type Evaluation = ResultT (ReaderT Env IO) Value
 
 
 newtype Env = Env
@@ -325,16 +325,17 @@ instance HasType Value where
 -------------------------------------------------------------------------------
 --- Expr & Value Helpers
 -------------------------------------------------------------------------------
-defn :: Env -> Metadata -> Identifier -> [Expr] -> Expr -> Evaluation'
-defn env m name params body = do
+defn :: Metadata -> Identifier -> [Expr] -> Expr -> Evaluation
+defn m name params body = do
+  env <- ask
   let f = VFn m (Fn env params body)
-  ok (define env name f, f)
+  local (const $ define env name f) $ ok f
 
 
-lambda :: Env -> Metadata -> [Expr] -> Expr -> Evaluation'
+lambda :: Env -> Metadata -> [Expr] -> Expr -> Evaluation
 lambda env m params body = do
   let f = VFn m (Fn env params body)
-  ok (env, f)
+  ok f
 
 
 -------------------------------------------------------------------------------

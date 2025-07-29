@@ -13,23 +13,30 @@ import Serene.Result
 import Prelude hiding (Type, print)
 
 
-newtype Evaluation e v = Evaluation {evaluate :: ReaderT e (ResultT IO) v}
+-- newtype Evaluation e v = Evaluation {evaluate :: ResultT (ReaderT e IO) v}
+-- newtype EvaluationT m v e = EvaluationT {evaluate :: ResultT (ReaderT e m) v}
 
+-- instance (Functor m) => Functor (EvaluationT m v) where
+--   fmap f (EvaluationT r) = EvaluationT $ fmap f r
 
-instance Functor (Evaluation e) where
-  fmap f (Evaluation r) = Evaluation $ fmap f r
+-- instance (Monad m) => Applicative (EvaluationT m v) where
+--   pure = EvaluationT . ok
+--   ev1 <*> ev2 = EvaluationT $ evaluate ev1 <*> evaluate ev2
 
+-- instance (Monad m) => Monad (EvaluationT m v) where
+--   return = pure
+--   (EvaluationT r) >>= f =
+--     EvaluationT $
+--       r >>= (evaluate . f)
 
-instance Applicative (Evaluation e) where
-  pure = Evaluation . pure
-  ev1 <*> ev2 = Evaluation $ evaluate ev1 <*> evaluate ev2
+-- instance MonadTrans (EvaluationT m) where
+--   lift ma = do
+--     a <- ma
+--     (EvaluationT . return) a
 
-
-instance Monad (Evaluation e) where
-  return = pure
-  (Evaluation r) >>= f =
-    Evaluation $
-      r >>= (evaluate . f)
+-- instance (Monad m) => MonadResult ResultT (EvaluationT e m) where
+--   ok = return
+--   failure m err msg = EvaluationT $ failure m err msg
 
 -------------------------------------------------------------------------------
 --- Helpers
