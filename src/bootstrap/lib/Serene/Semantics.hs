@@ -61,7 +61,7 @@ syntaxToExpr (R.List m syntaxes) = do
 
 
 toExprs :: [Syntax] -> Result [Expr]
-toExprs = mapResults syntaxToExpr
+toExprs = mapM syntaxToExpr
 
 
 analyzePass :: Pass [Syntax] [Expr]

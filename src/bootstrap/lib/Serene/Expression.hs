@@ -26,10 +26,12 @@ module Serene.Expression (
   define,
   lookup,
   Identifier,
+  eval,
 ) where
 
 import Data.List qualified as L
 import Data.Text (intercalate)
+import Serene.Evaluation
 import Serene.Metadata
 import Serene.Result
 import Text.Show qualified as S
@@ -40,6 +42,7 @@ import Prelude hiding (Type, absurd, intercalate, print, universe)
 --- Lisp Environment
 -------------------------------------------------------------------------------
 type Identifier = Text
+type Evaluation' = Evaluation Env Value
 
 
 newtype Env = Env
@@ -77,7 +80,7 @@ instance Monoid Env where
 -- with the given bindings. Based on the pattern of each
 -- binding it will decide whether to evaluate the argument
 -- or not.
-expandEnv :: Env -> [(Expr, Expr)] -> Result Env
+expandEnv :: Env -> [(Expr, Expr)] -> ResultIO Env
 expandEnv env [] = ok env
 expandEnv env ((param, v) : rest) =
   case param of
@@ -150,11 +153,6 @@ instance Printable Atom where
 -------------------------------------------------------------------------------
 --- Functions
 -------------------------------------------------------------------------------
-newtype Evaluation' a = Evaluation' {evaluate :: ReaderT Env IO a}
-
-
-type Evaluation = Result (Env, Value)
-
 
 data Fn = Fn Env [Expr] Expr
   deriving stock (Eq, Show, Generic)
@@ -267,7 +265,7 @@ instance Printable Expr where
   print (EString _ content) = "\"" <> Str content <> "\""
 
 
-data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Result (Env, Value))
+data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> ResultIO (Env, Value))
   deriving stock (Generic)
   deriving anyclass (NFData)
 
@@ -327,13 +325,13 @@ instance HasType Value where
 -------------------------------------------------------------------------------
 --- Expr & Value Helpers
 -------------------------------------------------------------------------------
-defn :: Env -> Metadata -> Identifier -> [Expr] -> Expr -> Evaluation
+defn :: Env -> Metadata -> Identifier -> [Expr] -> Expr -> Evaluation'
 defn env m name params body = do
   let f = VFn m (Fn env params body)
   ok (define env name f, f)
 
 
-lambda :: Env -> Metadata -> [Expr] -> Expr -> Evaluation
+lambda :: Env -> Metadata -> [Expr] -> Expr -> Evaluation'
 lambda env m params body = do
   let f = VFn m (Fn env params body)
   ok (env, f)
@@ -343,7 +341,16 @@ lambda env m params body = do
 --- Main evaluation logic
 -------------------------------------------------------------------------------
 
-eval :: Env -> Expr -> Result (Env, Value)
+-- eval' :: Expr -> Evaluation Value
+-- eval' (EAtom m (Atom sym)) = do
+--   env <- ask
+--   case lookup env sym of
+--     Nothing -> Evaluation $ failureT m Can'tResolveSymbol sym
+--     Just v -> return $ okT v
+-- eval' (EString m str) = (return . okT . VString m) Str str
+-- eval' _ = absurd absurdMetadata
+
+eval :: Env -> Expr -> ResultIO (Env, Value)
 eval env (EAtom m (Atom sym)) = case lookup env sym of
   Nothing -> failure m Can'tResolveSymbol sym
   Just v -> ok (env, v)
@@ -385,7 +392,7 @@ eval env (EList m elements) =
     first (x : _) = Just x
 
 
-evalValue :: Env -> Value -> Result (Env, Value)
+evalValue :: Env -> Value -> ResultIO (Env, Value)
 evalValue env (VQuote _ expr) = eval env expr
 evalValue env v = ok (env, v)
 
@@ -393,19 +400,19 @@ evalValue env v = ok (env, v)
 {- | Evaluates all the expressions using the given environment
 and flatten the result.
 -}
-mapEval :: Env -> [Expr] -> Result (Env, [Value])
+mapEval :: Env -> [Expr] -> ResultIO (Env, [Value])
 mapEval env = foldlM evalMany (env, [])
   where
-    evalMany :: (Env, [Value]) -> Expr -> Result (Env, [Value])
+    evalMany :: (Env, [Value]) -> Expr -> ResultIO (Env, [Value])
     evalMany (env', values) expr = do
       (env'', v) <- eval env' expr
       ok (env'', values ++ [v])
 
 
-mapEvalV :: Env -> [Value] -> Result (Env, [Value])
+mapEvalV :: Env -> [Value] -> ResultIO (Env, [Value])
 mapEvalV env = foldlM evalMany (env, [])
   where
-    evalMany :: (Env, [Value]) -> Value -> Result (Env, [Value])
+    evalMany :: (Env, [Value]) -> Value -> ResultIO (Env, [Value])
     evalMany (env', values) x = do
       (env'', v) <- evalValue env' x
       ok (env'', values ++ [v])

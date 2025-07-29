@@ -33,7 +33,7 @@ mkSettings home = do
     }
 
 
-evalAndPrint :: Env -> [Expr] -> Result (Env, Value)
+evalAndPrint :: Env -> [Expr] -> ResultIO (Env, Value)
 evalAndPrint env =
   foldl' evaluate init_
   where
@@ -41,19 +41,19 @@ evalAndPrint env =
     evaluate :: Result (Env, Value) -> Expr -> Result (Env, Value)
     evaluate acc x = do
       (env', _) <- acc
-      eval env' x
+      r <- eval env' x
+      r
 
 
-handleResult :: Env -> Result (Env, Text) -> (Env, Text)
-handleResult env result =
-  case runResult result of
-    Right (env', txt) -> (env', txt)
-    Left err -> (env, show err)
-
+-- handleResult :: Env -> ResultIO (Env, Text) -> (Env, Text)
+-- handleResult env result = runResultT result >>= do \r
+--   case r of
+--     Right (env', txt) -> (env', txt)
+--     Left err -> (env, show err)
 
 -- TODO: Print diagnostics.
 printError :: (Show a) => Text -> a -> IO ()
-printError _ err = (putTextLn . show @Text) err
+printError _ = putTextLn . show @Text
 
 
 main :: CompilerState -> IO ()

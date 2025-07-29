@@ -47,7 +47,7 @@ resultTests =
       testCase "failure short-circuits transformer stack" $
         let comp :: ResultT (Reader Env) Int
             comp = do
-              _ <- failureT absurdMetadata Absurd "fail early"
+              _ <- failure absurdMetadata Absurd "fail early"
               lift $ asks getVal
             result = runIdentity $ runReaderT (runResultT comp) (Env 42)
          in case result of

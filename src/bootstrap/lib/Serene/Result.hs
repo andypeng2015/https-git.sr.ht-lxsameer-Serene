@@ -1,4 +1,5 @@
 {-# LANGUAGE DataKinds #-}
+{-# LANGUAGE FunctionalDependencies #-}
 {-# LANGUAGE ImportQualifiedPost #-}
 -- Since monad transformers classes have functional dependency
 -- this is safe
@@ -85,28 +86,51 @@ module Serene.Result (
   module Serene.Errors,
 
   -- * Core Types
+  MonadResult (..),
   ResultT (..),
   Result,
   ResultIO,
-
-  -- * Creating Results
-  failureT,
-  failure,
-  okT,
-  ok,
 
   -- * Special Error Constructors
   absurd,
   todo,
 
   -- * Utility Functions
-  mapResults,
   runResult,
 ) where
 
 import Serene.Errors
 import Serene.Metadata
 import Prelude hiding (absurd)
+
+
+class (Monad m) => MonadResult r m | m -> r where
+  -- | Creates a failure value in a 'MonadResult' context with the specified metadata,
+  -- error type, and message.
+  --
+  -- ==== __Examples__
+  --
+  -- @
+  -- validateEmail :: (Monad m, MonadResult r m) => Text -> r m Text
+  -- validateEmail email
+  --   | T.null email = failure metadata ValidationError "Email cannot be empty"
+  --   | not (T.isInfixOf "@" email) = failure metadata ValidationError "Invalid email format"
+  --   | otherwise = ok email
+  -- @
+  failure :: (Monad m, HasMetadata md) => md -> ErrorType -> Text -> r m a
+
+
+  -- | Creates a success value in a 'MonadResult' context.
+  --
+  -- ==== __Examples__
+  --
+  -- @
+  -- parseNumber :: (Monad m, MonadResult r m) => Text -> r m Int
+  -- parseNumber txt = case readMaybe (T.unpack txt) of
+  --   Just n -> ok n
+  --   Nothing -> failure metadata ParseError "Invalid number format"
+  -- @
+  ok :: (Monad m) => a -> r m a
 
 
 {- | A monad transformer that encapsulates computations which may fail with
@@ -132,6 +156,13 @@ newtype ResultT m a = ResultT
     -- This gives you direct access to the @m (Either ErrorList a)@ computation.
     runResultT :: m (Either ErrorList a)
   }
+
+
+instance (Monad m) => MonadResult ResultT m where
+  failure m t msg = ResultT . return $ Left $ err :| []
+    where
+      err = Error m t msg
+  ok = return
 
 
 instance (Functor m) => Functor (ResultT m) where
@@ -225,90 +256,6 @@ runResult :: Result a -> Either ErrorList a
 runResult = runIdentity . runResultT
 
 
-{- | Creates a failure value in a 'ResultT' context with the specified metadata,
-error type, and message.
-
-==== __Parameters__
-
-* @m@: Metadata providing context about where the error occurred
-* @t@: The type/category of the error (see 'ErrorType')
-* @msg@: A descriptive error message
-
-==== __Examples__
-
-@
-validateAge :: Int -> ResultIO Int
-validateAge age
-  | age < 0 = failureT metadata ValidationError "Age cannot be negative"
-  | age > 150 = failureT metadata ValidationError "Age seems unrealistic"
-  | otherwise = okT age
-@
--}
-failureT :: (Monad t, HasMetadata m) => m -> ErrorType -> Text -> ResultT t a
-failureT m t msg = ResultT . return $ Left $ err :| []
-  where
-    err = Error m t msg
-
-
-{- | Creates a failure value in a pure 'Result' context with the specified metadata,
-error type, and message.
-
-This is the pure version of 'failureT', suitable for computations that don't
-need to perform effects in an underlying monad.
-
-==== __Examples__
-
-@
-validateEmail :: Text -> Result Text
-validateEmail email
-  | T.null email = failure metadata ValidationError "Email cannot be empty"
-  | not (T.isInfixOf "@" email) = failure metadata ValidationError "Invalid email format"
-  | otherwise = ok email
-@
--}
-failure :: (HasMetadata m) => m -> ErrorType -> Text -> Result a
-failure m t msg = ResultT . pure $ Left $ err :| []
-  where
-    err = Error m t msg
-
-
-{- | Creates a success value in a 'ResultT' context.
-This is an alias for 'return' with an inlined implementation for efficiency.
-
-Use this when you want to explicitly indicate that you're creating a
-successful result in a transformer context.
-
-==== __Examples__
-
-@
-processValidInput :: ValidInput -> ResultIO ProcessedData
-processValidInput input = do
-  processed <- liftIO $ heavyComputation input
-  okT processed
-@
--}
-okT :: (Monad m) => a -> ResultT m a
-okT = return
-{-# INLINE okT #-}
-
-
-{- | Creates a success value in a pure 'Result' context.
-This is an alias for 'pure' with an inlined implementation for efficiency.
-
-==== __Examples__
-
-@
-parseNumber :: Text -> Result Int
-parseNumber txt = case readMaybe (T.unpack txt) of
-  Just n -> ok n
-  Nothing -> failure metadata ParseError "Invalid number format"
-@
--}
-ok :: a -> Result a
-ok = pure
-{-# INLINE ok #-}
-
-
 {- | Creates an "absurd" error indicating that something that should never happen
 has occurred. This is useful for marking impossible code paths or handling
 cases that represent programmer errors.
@@ -327,7 +274,7 @@ handleEnum Value3 = ok "third"
 handleEnum _ = absurd metadata
 @
 -}
-absurd :: (HasMetadata m) => m -> Result a
+absurd :: (Monad m, HasMetadata md) => md -> ResultT m a
 absurd m = failure m Absurd "This should never happens."
 
 
@@ -346,36 +293,5 @@ handleSpecialCase :: SpecialInput -> Result SpecialOutput
 handleSpecialCase _special = todo metadata "Handle edge case for special inputs"
 @
 -}
-todo :: (HasMetadata m) => m -> Text -> Result a
+todo :: (Monad m, HasMetadata md) => md -> Text -> ResultT m a
 todo m = failure m TODO
-
-
-{- | Maps a function that returns a 'Result' over a list of values, collecting
-all results. This is equivalent to 'mapM' but with a more descriptive name
-for the 'Result' context.
-
-If any of the function applications fail, the entire computation fails.
-In 'Applicative' contexts, this would accumulate errors, but since this
-uses the 'Monad' instance via 'mapM', it short-circuits on the first error.
-
-==== __Examples__
-
-@
-validateUsers :: [UserData] -> Result [User]
-validateUsers = mapResults validateUser
-
-parseNumbers :: [Text] -> Result [Int]
-parseNumbers = mapResults parseNumber
-@
-
-If you need error accumulation instead of short-circuiting, consider using
-'traverse' with the 'Applicative' interface:
-
-@
-validateUsersAccumulating :: [UserData] -> Result [User]
-validateUsersAccumulating = traverse validateUser
-@
--}
-mapResults :: (a -> Result b) -> [a] -> Result [b]
-mapResults = mapM
-{-# INLINE mapResults #-}
