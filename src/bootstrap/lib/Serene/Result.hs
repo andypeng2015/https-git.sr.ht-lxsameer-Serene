@@ -16,7 +16,8 @@ Portability :  portable
 
 This module provides the machinery for pure Error handling via a wrapper
 around Serene`s 'ErrorList' and 'Either' monad. It defines a monad transformer
-'ResultT' and convenience functions for constructing and working with error results.
+'ResultT', 'MonadResult' typeclass for monadic operations with pure failure model,
+and convenience functions for constructing and working with error results.
 
 == Usage Examples
 
