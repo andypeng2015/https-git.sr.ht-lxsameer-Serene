@@ -9,7 +9,9 @@ Portability :  portable
 -}
 module Main where
 
+import Serene.ExpressionTests
 import Serene.ResultTests
+
 import Test.Tasty
 
 
@@ -20,4 +22,6 @@ tests :: TestTree
 tests =
   testGroup
     "Tests"
-    [resultTests]
+    [ resultTests,
+      expressionTests
+    ]

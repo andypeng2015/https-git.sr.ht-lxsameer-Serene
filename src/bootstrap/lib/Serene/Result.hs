@@ -1,6 +1,7 @@
 {-# LANGUAGE DataKinds #-}
 {-# LANGUAGE FunctionalDependencies #-}
 {-# LANGUAGE ImportQualifiedPost #-}
+{-# LANGUAGE StrictData #-}
 -- Since monad transformers classes have functional dependency
 -- this is safe
 {-# LANGUAGE UndecidableInstances #-}
@@ -212,7 +213,7 @@ instance MonadTrans ResultT where
 
 instance (MonadReader r m) => MonadReader r (ResultT m) where
   ask = lift ask
-  local f = ResultT . (local f) . runResultT
+  local f = ResultT . local f . runResultT
 
 
 instance (MonadIO m) => MonadIO (ResultT m) where

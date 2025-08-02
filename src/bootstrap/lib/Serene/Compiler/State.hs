@@ -1,3 +1,4 @@
+{-# LANGUAGE StrictData #-}
 {-# LANGUAGE TemplateHaskell #-}
 
 {- |
@@ -12,13 +13,15 @@ Portability :  portable
 module Serene.Compiler.State where
 
 import Control.Lens hiding (Context, List)
+import Serene.Compiler.Core
 import Serene.Expression
 
 
 data CompilerState = CompilerState
-  { rootEnv :: Env,
+  { root :: Env,
     inNS :: Text
   }
+  deriving stock (Eq, Show)
 
 
 $(makeLenses ''CompilerState)

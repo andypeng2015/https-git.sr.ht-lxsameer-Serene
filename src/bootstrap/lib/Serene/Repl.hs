@@ -32,23 +32,6 @@ mkSettings home = do
     }
 
 
--- evalAndPrint :: Env -> [Expr] -> Evaluation
--- evalAndPrint env =
---   foldl' evaluate init_
---   where
---     init_ = ok (env, VNil $ metadataAt "placeholder" 0 0)
---     evaluate :: Evaluation -> Expr -> Evaluation
---     evaluate acc x = do
---       (env', _) <- acc
---       r <- eval env' x
---       r
-
--- handleResult :: Env -> ResultIO (Env, Text) -> (Env, Text)
--- handleResult env result = runResultT result >>= do \r
---   case r of
---     Right (env', txt) -> (env', txt)
---     Left err -> (env, show err)
-
 -- TODO: Print diagnostics.
 printError :: (Show a) => Text -> a -> IO ()
 printError _ = putTextLn . show @Text
@@ -61,7 +44,7 @@ main compiler = do
   runInputT settings $ loop compiler
   where
     -- TODO: Choose the correct pipeline based on the command line arguments.
-    pipeline = P.run compiler debugPipeline
+    pipeline = P.run compiler analysisPipeline
 
     loop :: CompilerState -> InputT IO ()
     loop s = do

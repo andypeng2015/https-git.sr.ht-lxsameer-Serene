@@ -10,6 +10,7 @@
 -- Portability :  portable
 module Serene.Compiler where
 
+import Serene.Compiler.Core
 import Serene.Compiler.State
 import Serene.Core
 import Serene.Expression
@@ -38,13 +39,20 @@ rootEnvironment = mempty
 makeCompilerState :: CompilerState
 makeCompilerState =
   CompilerState
-    { rootEnv = rootEnvironment,
+    { root = rootEnvironment,
       inNS = "serene.core"
     }
 
 
-debugPipeline :: Pass Text Text
-debugPipeline =
+evalPass :: Pass [Expr] (Env, [Value])
+evalPass = Pass "Evaluation Pass" runPass
+  where
+    runPass :: PassFn [Expr] (Env, [Value])
+    runPass compilerState exprs = join $ mapEval (root compilerState)
+
+
+analysisPipeline :: Pass Text Text
+analysisPipeline =
   readStringPass
     |> analyzePass
     |> printerPass

@@ -1,4 +1,5 @@
 {-# LANGUAGE ImportQualifiedPost #-}
+{-# LANGUAGE StrictData #-}
 
 {- |
 Module      :  Serene
@@ -11,6 +12,7 @@ Portability :  portable
 -}
 module Serene.Pipeline where
 
+import Control.Monad.Free
 import Serene.Compiler.State
 import Serene.Result
 import Text.Show qualified as S
@@ -41,7 +43,7 @@ Here is a simple example on how to define new passes:
 -}
 
 
-type PassFn a b = CompilerState -> a -> Result (CompilerState, b)
+type PassFn a b = CompilerState -> a -> ResultIO (CompilerState, b)
 
 
 data Pass a b = Pass Text (PassFn a b)
@@ -60,6 +62,9 @@ instance S.Show (Pass a b) where
       f' e' result
 
 
+infixl 9 |>
+
+
 printerPass :: (Show a) => Pass a Text
 printerPass = Pass "Printer" runFn
   where
@@ -67,7 +72,7 @@ printerPass = Pass "Printer" runFn
     runFn compilerState input = ok (compilerState, show @Text input)
 
 
-run :: CompilerState -> Pass a b -> a -> Result (CompilerState, b)
+run :: CompilerState -> Pass a b -> a -> ResultIO (CompilerState, b)
 run compilerState (Pass _ p) input = do
   (compilerState', result) <- p compilerState input
   ok (compilerState', result)

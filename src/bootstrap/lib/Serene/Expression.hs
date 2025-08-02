@@ -28,6 +28,8 @@ module Serene.Expression (
   lookup,
   Identifier,
   eval,
+  mapEval,
+  (.>),
 ) where
 
 import Data.List qualified as L
@@ -35,14 +37,14 @@ import Data.Text (intercalate)
 import Serene.Metadata
 import Serene.Result
 import Text.Show qualified as S
-import Prelude hiding (Type, absurd, intercalate, print, universe)
+import Prelude hiding (Type, absurd, first, intercalate, print, universe)
 
 
 -------------------------------------------------------------------------------
 --- Lisp Environment
 -------------------------------------------------------------------------------
 type Identifier = Text
-type Evaluation = ResultT (ReaderT Env IO) Value
+type Evaluation = ResultIO (Env, Value)
 
 
 newtype Env = Env
@@ -80,15 +82,14 @@ instance Monoid Env where
 -- with the given bindings. Based on the pattern of each
 -- binding it will decide whether to evaluate the argument
 -- or not.
-expandEnv :: Env -> [(Expr, Expr)] -> ResultIO Env
-expandEnv env [] = ok env
-expandEnv env ((param, v) : rest) =
+expand :: Env -> [(Expr, Expr)] -> ResultIO Env
+expand env [] = ok env
+expand env ((param, v) : rest) =
   case param of
-    EAtom m (Atom name) -> do
+    EAtom _ (Atom name) -> do
       -- Evaluate the arguments
       (env', arg) <- eval env v
-      expandEnv (define env' name arg) rest
-    EQuote m (EAtom _ (Atom name)) -> expandEnv (define env name $ VQuote m v) rest
+      expand (define env' name arg) rest
     _otherwise -> todo (metadata param) $ "Make pattern matching possible for " <> show param
 
 
@@ -265,7 +266,7 @@ instance Printable Expr where
   print (EString _ content) = "\"" <> Str content <> "\""
 
 
-data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> ResultIO (Env, Value))
+data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation)
   deriving stock (Generic)
   deriving anyclass (NFData)
 
@@ -325,45 +326,44 @@ instance HasType Value where
 -------------------------------------------------------------------------------
 --- Expr & Value Helpers
 -------------------------------------------------------------------------------
-defn :: Metadata -> Identifier -> [Expr] -> Expr -> Evaluation
-defn m name params body = do
-  env <- ask
+defn :: Env -> Metadata -> Identifier -> [Expr] -> Expr -> Evaluation
+defn env m name params body = do
   let f = VFn m (Fn env params body)
-  local (const $ define env name f) $ ok f
+  ok (define env name f, f)
 
 
 lambda :: Env -> Metadata -> [Expr] -> Expr -> Evaluation
 lambda env m params body = do
   let f = VFn m (Fn env params body)
-  ok f
+  ok (env, f)
 
 
 -------------------------------------------------------------------------------
 --- Main evaluation logic
 -------------------------------------------------------------------------------
+(.>) :: Evaluation -> Expr -> Evaluation
+(.>) ev expr = do
+  (env, _) <- ev
+  eval env expr
 
--- eval' :: Expr -> Evaluation Value
--- eval' (EAtom m (Atom sym)) = do
---   env <- ask
---   case lookup env sym of
---     Nothing -> Evaluation $ failureT m Can'tResolveSymbol sym
---     Just v -> return $ okT v
--- eval' (EString m str) = (return . okT . VString m) Str str
--- eval' _ = absurd absurdMetadata
 
-eval :: Env -> Expr -> ResultIO (Env, Value)
-eval env (EAtom m (Atom sym)) = case lookup env sym of
-  Nothing -> failure m Can'tResolveSymbol sym
-  Just v -> ok (env, v)
+infixl 9 .>
+
+
+eval :: Env -> Expr -> Evaluation
+eval env (EAtom m (Atom sym)) = do
+  case lookup env sym of
+    Nothing -> failure m Can'tResolveSymbol sym
+    Just v -> ok (env, v)
 eval env (EQuote m expr) = ok (env, VQuote m expr)
 eval env (EString m str) = ok (env, VString m $ Str str)
 eval env (EList m elements) =
   case first elements of
-    Nothing -> ok (env, VNil m)
+    Nothing -> ok $ (env, VNil m)
     Just first_ -> do
-      (env', val) <- eval env first_
       let rest_ = rest elements
-      case val of
+      (env', func) <- eval env first_
+      case func of
         VFn _ (Fn env'' params body) -> do
           case compare (length params) (length rest_) of
             LT ->
@@ -374,7 +374,7 @@ eval env (EList m elements) =
             EQ -> do
               let bindings = zip params rest_
               -- Populate the env for body
-              defSiteEnv <- expandEnv env'' bindings
+              defSiteEnv <- expand env'' bindings
               -- execute the body
               eval defSiteEnv body
             GT ->
@@ -382,7 +382,7 @@ eval env (EList m elements) =
               -- with the remaining parameters
               todo m "Curry the function"
         VBuiltinFn m' (BuiltinFn _ f) -> f m' env' rest_
-        _anyOtherValue -> failure m Can'tCall $ toText $ print val
+        _anyOtherValue -> failure m Can'tCall $ toText $ print func
   where
     rest :: [a] -> [a]
     rest [] = []
@@ -391,6 +391,7 @@ eval env (EList m elements) =
     first :: [a] -> Maybe a
     first [] = Nothing
     first (x : _) = Just x
+eval _ x = todo (metadata x) "Fix the evaluation"
 
 
 evalValue :: Env -> Value -> ResultIO (Env, Value)
