@@ -86,19 +86,7 @@ processData input = do
 -}
 module Serene.Result (
   module Serene.Errors,
-
-  -- * Core Types
-  MonadResult (..),
-  ResultT (..),
-  Result,
-  ResultIO,
-
-  -- * Special Error Constructors
-  absurd,
-  todo,
-
-  -- * Utility Functions
-  runResult,
+  module Serene.Result,
 ) where
 
 import Serene.Errors
@@ -258,6 +246,24 @@ runResult :: Result a -> Either ErrorList a
 runResult = runIdentity . runResultT
 
 
+{- | Extracts the result from a pure 'Result' computation.
+This unwraps both the 'Identity' monad and the 'ResultT' transformer,
+giving you the underlying @Either ErrorList a@.
+
+==== __Examples__
+
+@
+>>> runResult (ok 42)
+Right 42
+
+>>> runResult (failure meta TypeError "error")
+Left (Error meta TypeError "error" :| [])
+@
+-}
+runResultIO :: ResultIO a -> IO (Either ErrorList a)
+runResultIO = liftIO . runResultT
+
+
 {- | Creates an "absurd" error indicating that something that should never happen
 has occurred. This is useful for marking impossible code paths or handling
 cases that represent programmer errors.
@@ -297,3 +303,26 @@ handleSpecialCase _special = todo metadata "Handle edge case for special inputs"
 -}
 todo :: (Monad m, HasMetadata md) => md -> Text -> ResultT m a
 todo m = failure m TODO
+
+
+{- | This class exists to let user transform the inner monad of a ResulT
+to another monad type.
+
+All that is needed is to instantiate this class for the monad types
+involved in the transformation.
+
+==== __Examples__
+
+@
+instance TransformResult Identity IO where
+  transform (ResultT idm) = ResultT $ return (runIdentity idm)
+@
+
+The above instantiation let us transform `Result` to `ResultIO`.
+-}
+class (Monad m, Monad n) => TransformResult m n where
+  transform :: ResultT m a -> ResultT n a
+
+
+instance TransformResult Identity IO where
+  transform (ResultT idm) = ResultT $ return (runIdentity idm)

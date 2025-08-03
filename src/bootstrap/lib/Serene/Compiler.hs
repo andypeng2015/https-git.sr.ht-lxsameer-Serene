@@ -10,12 +10,14 @@
 -- Portability :  portable
 module Serene.Compiler where
 
+import Control.Monad.State.Strict (mapStateT)
 import Serene.Compiler.Core
 import Serene.Compiler.State
 import Serene.Core
 import Serene.Expression
 import Serene.Pipeline
 import Serene.Reader
+import Serene.Result
 import Serene.Semantics
 
 
@@ -44,15 +46,32 @@ makeCompilerState =
     }
 
 
-evalPass :: Pass [Expr] (Env, [Value])
-evalPass = Pass "Evaluation Pass" runPass
+evalPass :: [Expr] -> PassT IO (Env, [Value])
+evalPass exprs = StateT $ \st -> evaluate st
   where
-    runPass :: PassFn [Expr] (Env, [Value])
-    runPass compilerState exprs = join $ mapEval (root compilerState)
+    evaluate :: CompilerState -> ResultIO ((Env, [Value]), CompilerState)
+    evaluate compilerState = do
+      res <- mapEval (root compilerState) exprs
+      ok (res, compilerState)
 
 
-analysisPipeline :: Pass Text Text
-analysisPipeline =
-  readStringPass
-    |> analyzePass
-    |> printerPass
+analysisPipeline :: CompilerState -> Text -> Result ([Expr], CompilerState)
+analysisPipeline compilerState input =
+  runStateT
+    ( do
+        stxs <- readStringPass input
+        analyzePass stxs
+    )
+    compilerState
+
+
+evalPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
+evalPipeline compilerState input =
+  runStateT
+    ( do
+        stxs <- mapStateT transform $ readStringPass input
+        exprs <- mapStateT transform $ analyzePass stxs
+        (_, values) <- evalPass exprs
+        printerPass values
+    )
+    compilerState

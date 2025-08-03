@@ -174,11 +174,19 @@ parseText ns content =
    in R.runReader (runParserT allExprs (toString ns) content) pe
 
 
-readStringPass :: Pass Text [Syntax]
-readStringPass = Pass "Read String" runPass
+readStringPass :: Text -> Pass [Syntax]
+readStringPass input = StateT $ \st -> readString st
   where
-    runPass :: PassFn Text [Syntax]
-    runPass compilerState input =
-      case parseText (inNS compilerState) input of
-        Right syntaxes -> ok (compilerState, syntaxes)
-        Left err -> failure absurdMetadata Can'tParse $ show @Text err
+    readString :: CompilerState -> Result ([Syntax], CompilerState)
+    readString compilerState = case parseText (inNS compilerState) input of
+      Right syntaxes -> ok (syntaxes, compilerState)
+      Left err -> failure absurdMetadata Can'tParse $ show @Text err
+
+-- readStringPass :: Pass Text [Syntax]
+-- readStringPass = Pass "Read String" runPass
+--   where
+--     runPass :: PassFn Text [Syntax]
+--     runPass compilerState input =
+--       case parseText (inNS compilerState) input of
+--         Right syntaxes -> ok (compilerState, syntaxes)
+--         Left err -> failure absurdMetadata Can'tParse $ show @Text err

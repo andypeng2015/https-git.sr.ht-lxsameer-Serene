@@ -14,6 +14,7 @@ module Serene.Semantics (
   analyzePass,
 ) where
 
+import Serene.Compiler.State
 import Serene.Errors
 import Serene.Expression
 import Serene.Metadata
@@ -61,13 +62,21 @@ syntaxToExpr (R.List m syntaxes) = do
 
 
 toExprs :: [Syntax] -> Result [Expr]
-toExprs = lift $ mapM syntaxToExpr
+toExprs = mapM syntaxToExpr
 
 
-analyzePass :: Pass [Syntax] [Expr]
-analyzePass = Pass "Analysis" runPass
+analyzePass :: [Syntax] -> Pass [Expr]
+analyzePass syntaxes = StateT $ \st -> analyze st
   where
-    runPass :: PassFn [Syntax] [Expr]
-    runPass compilerState syntaxes = do
+    analyze :: CompilerState -> Result ([Expr], CompilerState)
+    analyze compilerState = do
       exprs <- toExprs syntaxes
-      ok (compilerState, exprs)
+      ok (exprs, compilerState)
+
+-- analyzePass :: Pass [Syntax] [Expr]
+-- analyzePass = Pass "Analysis" runPass
+--   where
+--     runPass :: PassFn [Syntax] [Expr]
+--     runPass compilerState syntaxes = do
+--       exprs <- toExprs syntaxes
+--       ok (compilerState, exprs)
