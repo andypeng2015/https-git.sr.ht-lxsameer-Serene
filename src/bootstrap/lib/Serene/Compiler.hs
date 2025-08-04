@@ -22,7 +22,9 @@ import Serene.Semantics
 
 
 rootEnvironment :: Env
-rootEnvironment = mempty
+rootEnvironment =
+  Env
+    []
 
 
 -- mkEnv
@@ -71,7 +73,7 @@ evalPipeline compilerState input =
     ( do
         stxs <- mapStateT transform $ readStringPass input
         exprs <- mapStateT transform $ analyzePass stxs
-        (_, values) <- evalPass exprs
+        (env, values) <- evalPass exprs
         printerPass values
     )
     compilerState

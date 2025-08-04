@@ -44,6 +44,13 @@ splitTheAtom m atom@(x :> _)
 splitTheAtom m atom = ok $ EAtom m $ Atom atom
 
 
+defExpr :: Metadata -> [Syntax] -> Result Expr
+defExpr m [R.Atom m' name, stx] = do
+  expr <- syntaxToExpr stx
+  ok $ EDef m (EAtom m' (Atom name)) expr
+defExpr m _ = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
+
+
 syntaxToExpr :: Syntax -> Result Expr
 syntaxToExpr (R.Atom m atom) = splitTheAtom m atom
 syntaxToExpr (R.String m s) = ok $ EString m s
@@ -56,6 +63,7 @@ syntaxToExpr (R.QuasiQuote m expr) = do
 syntaxToExpr (R.Vector m es) = do
   elems <- toExprs es
   ok $ EVector m elems
+syntaxToExpr (R.List m (R.Atom _ "def" : xs)) = defExpr m xs
 syntaxToExpr (R.List m syntaxes) = do
   elems <- toExprs syntaxes
   ok $ EList m elems

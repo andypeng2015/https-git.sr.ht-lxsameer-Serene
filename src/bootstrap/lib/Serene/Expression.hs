@@ -12,25 +12,7 @@ Maintainer  :  lxsameer@gnu.org
 Stability   :  alpha
 Portability :  portable
 -}
-module Serene.Expression (
-  Type (..),
-  Evaluation,
-  Value (..),
-  Expr (..),
-  Atom (..),
-  Fn (..),
-  BuiltinFn (..),
-  Printable (..),
-  Str (..),
-  HasType (..),
-  Env (..),
-  define,
-  lookup,
-  Identifier,
-  eval,
-  mapEval,
-  (.>),
-) where
+module Serene.Expression where
 
 import Data.List qualified as L
 import Data.Text (intercalate)
@@ -38,6 +20,16 @@ import Serene.Metadata
 import Serene.Result
 import Text.Show qualified as S
 import Prelude hiding (Type, absurd, first, intercalate, print, universe)
+
+
+{- $header
+Since the only user of the bootstrap version of Serene is only us, we make
+some assumptions and limitations. For example:
+
+* Certain functions have fixed aritiy, thus no currying for them
+* We make some of the functions that should be builtin, into expression nodes.
+This way we can make some shortcuts while keeping the semantics intact.
+-}
 
 
 -------------------------------------------------------------------------------
@@ -231,6 +223,8 @@ data Expr
   | EList Metadata [Expr]
   | EVector Metadata [Expr]
   | EString Metadata Text
+  | -- Internal nodes
+    EDef Metadata Expr Expr
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -242,6 +236,7 @@ instance HasMetadata Expr where
   metadata (EList m _) = m
   metadata (EString m _) = m
   metadata (EVector m _) = m
+  metadata (EDef m _ _) = m
 
 
 instance HasType Expr where
@@ -251,6 +246,7 @@ instance HasType Expr where
   typeOf (EList _ _) = TList
   typeOf (EString _ _) = TString
   typeOf (EVector _ _) = TVector
+  typeOf (EDef _ _ e) = typeOf e
 
 
 instance Printable Expr where
@@ -264,6 +260,7 @@ instance Printable Expr where
   print (EQuote _ e) = "'" <> print e
   print (EQuasiQuote _ e) = "`" <> print e
   print (EString _ content) = "\"" <> Str content <> "\""
+  print (EDef _ name expr) = "(def " <> print name <> " " <> print expr <> ")"
 
 
 data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation)
@@ -326,21 +323,6 @@ instance HasType Value where
 -------------------------------------------------------------------------------
 --- Expr & Value Helpers
 -------------------------------------------------------------------------------
-defn :: Env -> Metadata -> Identifier -> [Expr] -> Expr -> Evaluation
-defn env m name params body = do
-  let f = VFn m (Fn env params body)
-  ok (define env name f, f)
-
-
-lambda :: Env -> Metadata -> [Expr] -> Expr -> Evaluation
-lambda env m params body = do
-  let f = VFn m (Fn env params body)
-  ok (env, f)
-
-
--------------------------------------------------------------------------------
---- Main evaluation logic
--------------------------------------------------------------------------------
 (.>) :: Evaluation -> Expr -> Evaluation
 (.>) ev expr = do
   (env, _) <- ev
@@ -350,16 +332,29 @@ lambda env m params body = do
 infixl 9 .>
 
 
+-------------------------------------------------------------------------------
+--- Main evaluation logic
+-------------------------------------------------------------------------------
+
 eval :: Env -> Expr -> Evaluation
 eval env (EAtom m (Atom sym)) = do
   case lookup env sym of
     Nothing -> failure m Can'tResolveSymbol sym
     Just v -> ok (env, v)
+
+-- Definitions
+eval env (EDef m (EAtom m' at@(Atom name)) expr) = do
+  (env', value) <- eval env expr
+  _ <- putTextLn $ ">> " <> show env'
+  ok (define env' name value, VAtom m' at)
+eval _ (EDef m _ _) = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
+-- /Definitions
+
 eval env (EQuote m expr) = ok (env, VQuote m expr)
 eval env (EString m str) = ok (env, VString m $ Str str)
 eval env (EList m elements) =
   case first elements of
-    Nothing -> ok $ (env, VNil m)
+    Nothing -> ok (env, VNil m)
     Just first_ -> do
       let rest_ = rest elements
       (env', func) <- eval env first_

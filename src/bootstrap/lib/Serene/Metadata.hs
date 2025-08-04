@@ -33,6 +33,8 @@ data Location
   deriving anyclass (NFData)
 
 
+-- TODO: Add a unique id to each metadata. Unique id should be node/leaf
+-- in a binary tree of unique ids
 data Metadata = Metadata !Text !Location
   deriving stock (Eq, Show, Ord, Generic)
   deriving anyclass (NFData)

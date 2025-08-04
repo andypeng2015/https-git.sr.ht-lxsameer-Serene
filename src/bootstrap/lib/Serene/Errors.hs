@@ -31,6 +31,7 @@ data ErrorType
   | TypeMismatch
   | NotImplemented
   | WrongNumberOfArguments
+  | MalformedSpecialForm
   deriving stock (Eq, Show)
 
 

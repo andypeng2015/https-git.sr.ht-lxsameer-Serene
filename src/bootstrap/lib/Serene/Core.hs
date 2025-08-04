@@ -20,10 +20,55 @@ import Serene.Result
 import Prelude hiding (absurd, intercalate)
 
 
--- type BFn = Metadata -> Env -> [Expr] -> Result (Env, Value)
+coreMetadata :: Metadata
+coreMetadata = metadataAt "serene.core" 1 0
 
--- coreMetadata :: Metadata
--- coreMetadata = metadataAt "serene.core" 0 0
+
+type BuiltinFunction = Metadata -> Env -> [Expr] -> Evaluation
+
+
+-- BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation
+builtin :: Text -> (Metadata -> Env -> [Expr] -> Evaluation) -> Value
+builtin name f = VBuiltinFn coreMetadata (BuiltinFn name f)
+
+
+-- withArity :: Natural -> BuiltinFunction -> BuiltinFunction
+-- withArity arity f = wrapper
+--   where
+--     wrapper :: BuiltinFunction
+--     wrapper m env args =
+--       case compare arity (length args) of
+--         LT ->
+--           -- Must check the body for a function as a return value
+--           -- and check the combined arity of both function with the
+--           -- number of arguments
+--           todo m "Check the function arity for LE case"
+--         EQ -> do
+--           f
+--         GT ->
+--           -- Must curry the function and return a new function
+--           -- with the remaining parameters
+--           todo m "Curry the function"
+
+-- defInternal :: Metadata -> Env -> [Expr] -> Evaluation
+-- defInternal m _ [] = failure m ArityMismatch "'def' expects two arguments"
+-- defInternal m env [(EAtom m' (Atom name)), expr] = do
+--   (env', value) <- eval env expr
+--   ok (define env' name value, value)
+-- defInternal m _ _ _ = todo m "For now, we only support symbols"
+
+-- defn :: Env -> Metadata -> Expr -> [Expr] -> Expr -> Evaluation
+-- defn env m (EAtom m' (Atom name)) params body = do
+--   let f = VFn m (Fn env params body)
+--   ok (define env name f, f)
+-- defn _ m _ _ _ = todo m "For now, we only support symbols"
+
+lambda :: Env -> Metadata -> [Expr] -> Expr -> Evaluation
+lambda env m params body = do
+  let f = VFn m (Fn env params body)
+  ok (env, f)
+
+-- type BFn = Metadata -> Env -> [Expr] -> Result (Env, Value)
 
 -- mkBuiltinFn :: Identifier -> BFn -> Value
 -- mkBuiltinFn name impl = VBuiltinFn coreMetadata $ BuiltinFn name impl
@@ -71,14 +116,6 @@ import Prelude hiding (absurd, intercalate)
 --     quote_ :: BFn
 --     quote_ m env [expr] = ok (env, VQuote m expr)
 --     quote_ m _ _ = failure m ArityMismatch "'quote' requires exactly 1 arguments."
-
--- apply :: (Identifier, Value)
--- apply = ("apply", mkBuiltinFn "apply" apply_)
---   where
---     apply_ :: BFn
---     apply_ m _ [] = failure m ArityMismatch "'apply' requires at least 1 arguments."
---     apply_ m env exprs = do
---       Eval.eval env (EList m exprs)
 
 -- TODO: We need to decide on the spec of the `read` function
 -- read :: Value
