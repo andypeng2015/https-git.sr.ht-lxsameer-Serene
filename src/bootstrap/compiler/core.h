@@ -14,10 +14,32 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#pragma once
 
-#include "memory/protocol.h"
+#ifndef SRN_COMPILER_CORE_H
+#define SRN_COMPILER_CORE_H
+
+#include "compiler/config.h"
+
+#include <stdlib.h>
+#include <uv.h>
 
 typedef struct compiler {
-  gc_protocol_t *gc;
+  // Main evenloop that we use for concurrency. It runs inside
+  // the interpreter to let the compiler take care of concurrency.
+  uv_loop_t *loop;
+
+  compiler_config_t *config;
 } compiler_t;
+
+void compiler_init(compiler_t *compiler [[gnu::nonnull]]);
+
+void compiler_shutdown(compiler_t *compiler [[gnu::nonnull]]);
+
+static inline void panic(compiler_t *compiler, const char *msg, const char *file, int line) {
+  fprintf(stderr, "[PANIC][%s:%d] %s\n", file, line, msg);
+  compiler_shutdown(compiler);
+  abort();
+}
+#define PANIC(c, msg) panic(c, msg, __FILE__, __LINE__)
+
+#endif

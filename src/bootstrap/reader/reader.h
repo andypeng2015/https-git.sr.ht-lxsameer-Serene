@@ -1,4 +1,4 @@
-/* -*- C++ -*-
+/*
  * Serene programming language
  * Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
  *
@@ -16,97 +16,270 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#ifndef SRN_READER_READER_H
+#define SRN_READER_READER_H
+
 /**
- * Commentary:
- * `Reader` is the base parser class and accepts a buffer like object (usually
- * `llvm::StringRef`) as the input and parses it to create a Syntax tree (look
- * at the `serene::exprs::Expression` class).
+ * This library provides a complete Serene parser implementation that supports:
+ * - Atoms: numbers, symbols, strings
+ * - Collections: lists (), vectors []
+ * - Quotation: ', `, ,, ,@
+ * - String interpolation: #{expression}
+ * - UTF-8 encoding throughout
  *
- * The parsing algorithm is quite simple and it is a LL(2). It means that, we
- * start parsing the input from the very first character and parse the input
- * one char at a time till we reach the end of the input. Please note that
- * when we call the `advance` function to move forward in the buffer, we
- * can't go back. In order to look ahead in the buffer without moving in the
- * buffer we use the `nextChar` method.
+ * The parser follows a standard recursive descent approach and produces
+ * an AST representation of the parsed Serene code.
  *
- * We have dedicated methods to read different forms like `list`, `symbol`
- * `number` and etc. Each of them return a `MaybeNode` that in the success
- * case contains the node and an `Error` on the failure case.
+ * UTF-8 Support:
+ * - All strings (symbols, string literals) are stored as UTF-8
+ * - The tokenizer correctly handles multi-byte UTF-8 sequences
+ * - Symbols can contain UTF-8 characters (e.g., λ, Π)
+ * - String interpolation works with UTF-8 content
+ *
+ * String Interpolation:
+ * - Syntax: "Hello #{expression} world"
+ * - The #{...} sequences are preserved in the parsed string
+ * - Actual evaluation would need to be implemented separately
+ *
+ * Error Handling:
+ * - Lexical errors: invalid characters, unterminated strings
+ * - Syntax errors: mismatched brackets, unexpected tokens
+ * - Memory errors: allocation failures (rare with GC)
+ *
+ * Performance Notes:
+ * - Single-pass tokenizer and parser
+ * - Recursive descent parsing (stack usage proportional to nesting depth)
+ * - No optimization passes - produces naive AST
+ *
+ * Thread Safety:
+ * - Parser and tokenizer instances are NOT thread-safe
+ * - Multiple parsers can be used concurrently from different threads
  */
 
-#pragma once
+#include <assert.h>
+#include <ctype.h>
+#include <gc/gc.h>
+#include <locale.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <wchar.h>
 
-#include "ast/ast.h"
-#include "syntax/location.h"
+#include "compiler/logger.h"
 
-#include <llvm/ADT/StringRef.h>
-#include <llvm/Support/MemoryBufferRef.h>
+/**
+ * @brief Types of Serene values in the Abstract Syntax Tree
+ *
+ * Each node in the AST has one of these types, determining how
+ * the data union should be interpreted. Basically a tagged union
+ */
+typedef enum {
+  SERENE_NIL,             ///< Represents nil/null value
+  SERENE_NUMBER,          ///< Numeric value (double precision)
+  SERENE_SYMBOL,          ///< Symbol/identifier (string)
+  SERENE_STRING,          ///< String literal with possible interpolation
+  SERENE_LIST,            ///< List enclosed in parentheses ()
+  SERENE_VECTOR,          ///< Vector enclosed in brackets []
+  SERENE_QUOTE,           ///< Quoted expression '
+  SERENE_QUASIQUOTE,      ///< Quasiquoted expression `
+  SERENE_UNQUOTE,         ///< Unquoted expression ,
+  SERENE_UNQUOTE_SPLICING ///< Unquote-splicing expression ,@
+} SyntaxType;
 
-#define READER_LOG(...)                  \
-  DEBUG_WITH_TYPE("READER", llvm::dbgs() \
-                                << "[READER]: " << __VA_ARGS__ << "\n");
+// Forward declarations for recursive data structures
+typedef struct Syntax Syntax;
+typedef struct IList IList;
 
-namespace serene {
-namespace jit {
-
-class JIT;
-} // namespace jit
-
-/// Base reader class which reads from a string directly.
-class Reader {
-private:
-  const char *currentChar = nullptr;
-
-  llvm::StringRef buf;
-
-  /// The position tracker that we will use to determine the end of the
-  /// buffer since the buffer might not be null terminated
-  size_t currentPos = static_cast<size_t>(-1);
-
-  Location currentLocation;
-
-  bool readEOL = false;
-
-  /// Returns a clone of the current location
-  Location getCurrentLocation();
-  /// Returns the next character from the stream.
-  /// @param skip_whitespace An indicator to whether skip white space like chars
-  /// or not
-  void advance(bool skipWhitespace = false);
-  void advanceByOne();
-
-  const char *nextChar(bool skipWhitespace = false, unsigned count = 1);
-
-  /// Returns a boolean indicating whether the given input character is valid
-  /// for an identifier or not.
-  static bool isValidForIdentifier(char c);
-
-  // The property to store the ast tree
-  ast::Ast ast;
-
-  ast::MaybeNode readSymbol();
-  ast::MaybeNode readNumber(bool);
-  ast::MaybeNode readList();
-  ast::MaybeNode readExpr();
-
-  bool isEndOfBuffer(const char *);
-
-public:
-  Reader(llvm::StringRef buf);
-  Reader(llvm::MemoryBufferRef buf);
-
-  /// Parses the the input and creates a possible AST out of it or errors
-  /// otherwise.
-  ast::MaybeAst read();
-
-  ~Reader();
+struct IList {
+  Syntax *head; ///< The value at this position in the list
+  IList *tail;  ///< The rest of the list (NULL if this is the last element)
 };
 
-/// Parses the given `input` string and returns a `Result<ast>`
-/// which may contains an AST or an `llvm::Error`
-ast::MaybeAst read(llvm::StringRef input, llvm::StringRef ns,
-                   std::optional<llvm::StringRef> filename);
-ast::MaybeAst read(llvm::MemoryBufferRef input, llvm::StringRef ns,
-                   std::optional<llvm::StringRef> filename);
+/**
+ * @brief Main AST node representing any Serene expression
+ *
+ * This is the core data structure. Every parsed Serene expression
+ * becomes a tree of these nodes. The 'type' field determines
+ * which member of the 'data' union is valid.
+ */
+struct Syntax {
+  SyntaxType type; ///< Determines which union member is valid
 
-} // namespace serene
+  union {
+    double number;
+    char *string;
+    char *symbol;
+    IList *list;
+    Syntax *quoted;
+  } data;
+};
+
+/**
+ * @brief Token types produced by the lexical analyzer
+ *
+ * The tokenizer breaks the input stream into these token types.
+ * Each token represents a meaningful unit in Serene syntax.
+ */
+typedef enum {
+  TOKEN_EOF,
+  TOKEN_LPAREN,
+  TOKEN_RPAREN,
+  TOKEN_LBRACKET,
+  TOKEN_RBRACKET,
+  TOKEN_QUOTE,
+  TOKEN_QUASIQUOTE,
+  TOKEN_UNQUOTE,
+  TOKEN_UNQUOTE_SPLICING,
+  TOKEN_NUMBER,
+  TOKEN_SYMBOL,
+  TOKEN_STRING,
+  TOKEN_ERROR
+} TokenType;
+
+/**
+ * @brief A single token from the lexical analyzer
+ *
+ * Contains the token type, its textual value, and position information
+ * for error reporting.
+ */
+typedef struct {
+  TokenType type;
+  char *value; ///< The actual text (GC-allocated, may be NULL)
+  size_t len;
+  int line;   ///< Line number in source (1-based)
+  int column; ///< Column number in source (1-based)
+} Token;
+
+/**
+ * @brief Tokenizer state for lexical analysis
+ *
+ * Maintains the current position in the input stream and tracks
+ * line/column numbers for error reporting. The tokenizer operates
+ * as a finite state machine, consuming characters and producing tokens.
+ *
+ * UTF-8 Handling:
+ * The tokenizer properly handles multi-byte UTF-8 sequences when
+ * advancing through the input stream.
+ */
+typedef struct {
+  const char *input;   ///< Input string being tokenized
+  size_t pos;          ///< Current byte position in input
+  size_t len;          ///< Total length of input in bytes
+  int line;            ///< Current line number (1-based)
+  int column;          ///< Current column number (1-based)
+  Token current_token; ///< The most recently produced token
+} Tokenizer;
+
+/**
+ * @brief Parser state for syntactic analysis
+ *
+ * Contains a tokenizer and error state. The parser uses recursive
+ * descent to build an AST from the token stream.
+ */
+typedef struct {
+  Tokenizer *tokenizer; ///< The tokenizer providing tokens
+  bool has_error;
+  char *error_message; ///< Description of the error (GC-allocated)
+} Parser;
+
+/*
+ * PUBLIC API FUNCTIONS
+ **/
+
+/**
+ * @brief Create a new tokenizer for the given input
+ *
+ * Initializes a tokenizer that will break the input string into tokens.
+ * The first token is immediately generated and stored in current_token.
+ *
+ * @param input UTF-8 encoded input string to tokenize
+ * @return New tokenizer instance, or NULL on allocation failure
+ *
+ * @note The input string must remain valid for the lifetime of the tokenizer
+ */
+[[nodiscard]] Tokenizer *create_tokenizer(const char *input);
+
+/**
+ * @brief Create a new parser for the given input
+ *
+ * Creates both a parser and its internal tokenizer. The parser is ready
+ * to begin parsing immediately after creation.
+ *
+ * @param input UTF-8 encoded Serene source code to parse
+ * @return New parser instance, or NULL on allocation failure
+ *
+ */
+[[nodiscard]] Parser *create_parser(const char *input);
+
+/**
+ * @brief Parse one complete Serene expression
+ *
+ * Parses a single Serene expression from the parser's token stream and
+ * returns an AST representation. This handles all Serene forms:
+ * - Atoms: numbers, symbols, strings
+ * - Lists: (expr1 expr2 ...)
+ * - Vectors: [expr1 expr2 ...]
+ * - Quotes: 'expr, `expr, ,expr, ,@expr
+ *
+ * @param p Parser instance to read from
+ * @return AST node representing the parsed expression, or NULL on error/EOF
+ *
+ * Error Handling:
+ * If parsing fails, returns NULL and sets the parser's error state.
+ * Use parser_has_error() and parser_error_message() to check for errors.
+ *
+ * @example
+ * ```c
+ * Parser *p = create_parser("(+ 1 2)");
+ * Syntax *ast = parse(p);
+ * if (parser_has_error(p)) {
+ *     printf("Parse error: %s\n", parser_error_message(p));
+ * }
+ * ```
+ */
+[[nodiscard]] Syntax *parse(Parser *p);
+
+/**
+ * @brief Check if the parser encountered an error
+ *
+ * @param p Parser instance to check
+ * @return true if an error occurred, false otherwise
+ */
+bool parser_has_error(Parser *p);
+
+/**
+ * @brief Get the parser's error message
+ *
+ * @param p Parser instance to check
+ * @return Human-readable error description, or "Invalid parser" if p is NULL
+ *
+ * @note The returned string is GC-managed and remains valid until GC collection
+ */
+const char *parser_error_message(Parser *p);
+
+/**
+ * @brief Print a Serene value to stdout
+ *
+ * Recursively prints the AST in standard Serene notation. Handles all
+ * Serene types including nested structures. UTF-8 characters are printed
+ * correctly if the locale is properly set.
+ *
+ * @param val The Serene value to print (may be NULL)
+ * @param indent Indentation level (used internally for nested structures)
+ *
+ * Output Examples:
+ * - Numbers: 42, 3.14159
+ * - Symbols: hello, +, λ
+ * - Strings: "hello world", "UTF-8: αβγ"
+ * - Lists: (+ 1 2), (defun f (x) (* x x))
+ * - Vectors: [1 2 3], [a b c]
+ * - Quotes: 'expr, `(list ,x ,@rest)
+ *
+ * @note For production use, consider implementing a custom printer
+ *       that writes to a string buffer instead of stdout
+ */
+void print_syntax(Syntax *val, int indent);
+
+#endif

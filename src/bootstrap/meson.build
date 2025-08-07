@@ -23,8 +23,16 @@
 
 executable(
   'lsc0-repl',
-  'lsc0-repl.cpp',
-  'syntax/syntax.cpp',
+
+  'compiler/core.c',
+  'compiler/logger.c',
+  'compiler/config.c',
+
+  'lsc0-repl.c',
+  'reader/reader.c',
+
+  'cwalk/cwalk.c',
+
   dependencies : deps,
   install : true
 )

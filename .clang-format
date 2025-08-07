@@ -2,7 +2,7 @@
 IndentWidth: 2
 ColumnLimit: 100
 ---
-Language: Cpp
+Language: C
 BasedOnStyle: LLVM
 AllowShortIfStatementsOnASingleLine: false
 AllowShortLoopsOnASingleLine: false
@@ -16,8 +16,8 @@ AlwaysBreakTemplateDeclarations: Yes
 IncludeBlocks: Regroup
 IncludeCategories:
   - Regex: '^"'
-    Priority: 1
-    SortPriority: 1
+    Priority: 6
+    SortPriority: 6
     CaseSensitive: true
   - Regex: '^<(readline)/'
     Priority: 2
@@ -30,7 +30,7 @@ IncludeCategories:
   - Regex: '<[[:alnum:].]+>'
     Priority: 5
   - Regex: '.*'
-    Priority: 2
-    SortPriority: 0
-SortIncludes: false
+    Priority: 1
+    SortPriority: 1
+SortIncludes: true
 SortUsingDeclarations: true

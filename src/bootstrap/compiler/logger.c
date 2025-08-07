@@ -15,12 +15,25 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#pragma once
-#include <stdint.h>
+#include "compiler/logger.h"
 
-typedef enum { TRACE = 0, DEBUG, INFO, WARN, ERROR, PANIC } LogLevel;
+#include "compiler/core.h"
+#include "utils.h"
 
-typedef struct {
-  const LogLevel log_level;
-  char *ns;
-} State;
+compiler_config_t *compiler_get_config(compiler_t *compiler) {
+  CHECK_PTR(compiler);
+  CHECK_PTR(compiler->config);
+  return compiler->config;
+}
+
+int srn_logger_init(compiler_t *compiler) {
+  UNUSED(compiler);
+  // TODO: initialize libuv log handler here
+  // Nothing for now.
+  return 0;
+}
+
+void srn_logger_shutdown(compiler_t *compiler) {
+  // TODO: destroy libuv log handler here
+  // Nothing for now.
+}

@@ -18,7 +18,6 @@ project('serene', 'c', 'cpp',
   meson_version : '>=1.1',
   default_options: [
     'c_std=c23',
-    'cpp_std=c++23',
     # do a release (optimised) build by default
     'buildtype=debugoptimized',
     # turn off asserts etc. in release mode
@@ -54,6 +53,10 @@ c_args = [
   '-Wno-unused-parameter',
   '-Wwrite-strings',
   '-Wno-used-but-marked-unused',
+  '-Wtype-safety',
+  # The use of ad hoc "inheritance" in the libuv API may not be safe in the
+  # presence of compiler optimizations that depend on strict aliasing.
+  '-fno-strict-aliasing',
 ]
 
 cpp_args = [
@@ -103,19 +106,27 @@ readline_dep = dependency(
   required : true,
 )
 
-allocator_dep = dependency(
-  'mimalloc',
-  static : true,
+uv_dep = dependency(
+  'libuv',
+  static: true,
   include_type: 'system',
   required : true,
 )
+
+# allocator_dep = dependency(
+#   'mimalloc',
+#   static : true,
+#   include_type: 'system',
+#   required : true,
+# )
 
 # Collect all dependencies
 deps = [
   thread_dep,
   readline_dep,
-  allocator_dep,
+#  allocator_dep,
   gc_dep,
+  uv_dep,
   llvm_dep,
 ]
 
@@ -149,7 +160,8 @@ summary({
   'GC version'        : gc_dep.version(),
   'LLVM'              : llvm_dep.name(),
   'LLVM version'      : llvm_dep.version(),
-  'Allocator'         : allocator_dep.name(),
-  'Allocator Version' : allocator_dep.version(),
+  'libuv'             : uv_dep.version(),
+  # 'Allocator'         : allocator_dep.name(),
+  # 'Allocator Version' : allocator_dep.version(),
   'readline'          : readline_dep,
 }, section: 'Dependencies')

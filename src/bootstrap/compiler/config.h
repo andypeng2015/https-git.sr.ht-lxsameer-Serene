@@ -1,5 +1,4 @@
-/* -*- C++ -*-
- * Serene programming language
+/* Serene programming language
  * Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
  *
  * This program is free software: you can redistribute it and/or modify
@@ -16,33 +15,32 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#pragma once
+#ifndef SRN_COMPILER_CONFIG_H
+#define SRN_COMPILER_CONFIG_H
 
-#include <llvm/ADT/StringExtras.h>
-#include <llvm/ADT/StringRef.h>
-#include <llvm/Support/raw_ostream.h>
+#include <gc/gc.h>
+#include <stdatomic.h>
+#include <stdio.h> // For stdout
 
-namespace serene {
+#define DEFAULT_HISTORY_FILE ".serene_history"
 
-class Metadata {
-public:
-  int line   = 0;
-  int column = 0;
-  llvm::StringRef filename;
+typedef enum {
+  SRN_LEVEL_TRACE = 0,
+  SRN_LEVEL_DEBUG = 1,
+  SRN_LEVEL_INFO = 2,
+  SRN_LEVEL_ERROR = 4,
+  SRN_LEVEL_FATAL = 5,
+} srn_level_t;
 
-  Metadata() = default;
-  Metadata(int line, int col, llvm::StringRef filename = "")
-      : line(line), column(col), filename(filename) {}
+typedef struct compiler_config {
+  srn_level_t log_level;
+  FILE *log_file;
+  atomic_bool colorize;
 
-  void print(llvm::raw_ostream &OS) const {
-    OS << filename << ":" << line << ":" << column;
-  }
+  char history_file[FILENAME_MAX];
+} compiler_config_t;
 
-  [[nodiscard]] std::string toString() const {
-    return (llvm::Twine(filename) + ":" + llvm::Twine(line) + ":" +
-            llvm::Twine(column))
-        .str();
-  }
-};
+// THIS FUNCTION IS NOT THREAD SAFE
+compiler_config_t *make_default_config();
 
-} // namespace serene
+#endif

@@ -100,6 +100,8 @@
           compile
           ccache
           pkg-config
+          criterion
+          pkgsStatic.libuv
           lsc0
           framac
           readline

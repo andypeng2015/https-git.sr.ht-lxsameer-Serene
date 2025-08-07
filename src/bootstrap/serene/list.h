@@ -1,4 +1,4 @@
-/* -*- C++ -*-
+/*
  * Serene programming language
  * Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
  *
@@ -15,37 +15,8 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-#pragma once
 
-#include <llvm/ADT/StringRef.h>
-#include <concepts>
-#include "utils.h"
+#ifndef SRN_LIST_H
+#define SRN_LIST_H
 
-namespace serene {
-
-template <typename T>
-concept Printable = requires(T const &t) {
-  { printIml(t) } -> std::same_as<llvm::StringRef>;
-};
-
-inline constexpr struct print_fn {
-  // Fallback to an error
-  template <typename T>
-  auto operator()(T const &t) const {
-    UNUSED(t);
-    static_assert(Printable<T>, "Type does not satisfy Printable<T>");
-  }
-
-  // constrained overload: actually calls the ADL-found eval()
-  template <Printable T>
-  auto operator()(T const &t) const {
-    return printImpl(t);
-  }
-} printCPO{};
-
-template <Printable T>
-llvm::StringRef print(T const &t) {
-  return printImpl(t);
-}
-
-} // namespace serene
+#endif
