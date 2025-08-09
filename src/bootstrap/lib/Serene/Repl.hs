@@ -44,8 +44,6 @@ main compiler = do
   runInputT settings $ loop compiler
   where
     -- TODO: Choose the correct pipeline based on the command line arguments.
-    pipeline = P.run compiler evalPipeline
-
     loop :: CompilerState -> InputT IO ()
     loop s = do
       minput <- getInputLine . toString $ inNS s <> "> "
@@ -53,7 +51,7 @@ main compiler = do
         Nothing -> return ()
         Just ":quit" -> return ()
         Just input -> do
-          res <- lift $ runResultIO $ pipeline (toText input)
+          res <- lift $ runResultIO $ P.run s evalPipeline (toText input)
           case res of
             Left err -> do
               lift $ printError (toText input) err

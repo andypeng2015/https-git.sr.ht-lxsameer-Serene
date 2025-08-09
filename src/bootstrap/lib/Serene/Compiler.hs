@@ -10,7 +10,7 @@
 -- Portability :  portable
 module Serene.Compiler where
 
-import Control.Monad.State.Strict (mapStateT)
+import Control.Monad.State.Strict (mapStateT, withStateT)
 import Serene.Compiler.Core
 import Serene.Compiler.State
 import Serene.Core
@@ -74,6 +74,6 @@ evalPipeline compilerState input =
         stxs <- mapStateT transform $ readStringPass input
         exprs <- mapStateT transform $ analyzePass stxs
         (env, values) <- evalPass exprs
-        printerPass values
+        withStateT (\cstate -> cstate {root = env}) $ printerPass values
     )
     compilerState
