@@ -69,7 +69,10 @@
               ${pre-commit-check.shellHook}
             '';
 
-            nativeBuildInputs = builtins.trace ".> ${builtins.toJSON drv.nativeBuildInputs}" drv.nativeBuildInputs;
+            nativeBuildInputs = drv.nativeBuildInputs ++ [
+              pkgs.tree-sitter
+              pkgs.nodejs_latest
+            ];
             buildInputs = drv.buildInputs ++ pre-commit-check.enabledPackages;
           });
 

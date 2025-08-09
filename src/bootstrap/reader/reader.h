@@ -69,6 +69,8 @@
 
 #include "compiler/logger.h"
 
+#define R_INFO(c, ...) LOG_INFO(c, "READER: %s", __VA_ARGS__);
+
 /**
  * @brief Types of Serene values in the Abstract Syntax Tree
  *
@@ -86,15 +88,15 @@ typedef enum {
   SERENE_QUASIQUOTE,      ///< Quasiquoted expression `
   SERENE_UNQUOTE,         ///< Unquoted expression ,
   SERENE_UNQUOTE_SPLICING ///< Unquote-splicing expression ,@
-} SyntaxType;
+} syntax_type_t;
 
 // Forward declarations for recursive data structures
-typedef struct Syntax Syntax;
-typedef struct IList IList;
+typedef struct syntax syntax_t;
+typedef struct ilist ilist_t;
 
-struct IList {
-  Syntax *head; ///< The value at this position in the list
-  IList *tail;  ///< The rest of the list (NULL if this is the last element)
+struct ilist {
+  syntax_t *head; ///< The value at this position in the list
+  ilist_t *tail;  ///< The rest of the list (NULL if this is the last element)
 };
 
 /**
@@ -104,15 +106,15 @@ struct IList {
  * becomes a tree of these nodes. The 'type' field determines
  * which member of the 'data' union is valid.
  */
-struct Syntax {
-  SyntaxType type; ///< Determines which union member is valid
+struct syntax {
+  syntax_type_t type; ///< Determines which union member is valid
 
   union {
     double number;
     char *string;
     char *symbol;
-    IList *list;
-    Syntax *quoted;
+    ilist_t *list;
+    syntax_t *quoted;
   } data;
 };
 
@@ -136,7 +138,7 @@ typedef enum {
   TOKEN_SYMBOL,
   TOKEN_STRING,
   TOKEN_ERROR
-} TokenType;
+} token_type_t;
 
 /**
  * @brief A single token from the lexical analyzer
@@ -145,12 +147,12 @@ typedef enum {
  * for error reporting.
  */
 typedef struct {
-  TokenType type;
+  token_type_t type;
   char *value; ///< The actual text (GC-allocated, may be NULL)
   size_t len;
   int line;   ///< Line number in source (1-based)
   int column; ///< Column number in source (1-based)
-} Token;
+} token;
 
 /**
  * @brief Tokenizer state for lexical analysis
@@ -169,8 +171,8 @@ typedef struct {
   size_t len;          ///< Total length of input in bytes
   int line;            ///< Current line number (1-based)
   int column;          ///< Current column number (1-based)
-  Token current_token; ///< The most recently produced token
-} Tokenizer;
+  token current_token; ///< The most recently produced token
+} tokenizer;
 
 /**
  * @brief Parser state for syntactic analysis
@@ -179,10 +181,10 @@ typedef struct {
  * descent to build an AST from the token stream.
  */
 typedef struct {
-  Tokenizer *tokenizer; ///< The tokenizer providing tokens
+  tokenizer *tokenizer; ///< The tokenizer providing tokens
   bool has_error;
   char *error_message; ///< Description of the error (GC-allocated)
-} Parser;
+} parser;
 
 /*
  * PUBLIC API FUNCTIONS
@@ -199,7 +201,7 @@ typedef struct {
  *
  * @note The input string must remain valid for the lifetime of the tokenizer
  */
-[[nodiscard]] Tokenizer *create_tokenizer(const char *input);
+[[nodiscard]] tokenizer *create_tokenizer(const char *input);
 
 /**
  * @brief Create a new parser for the given input
@@ -211,7 +213,7 @@ typedef struct {
  * @return New parser instance, or NULL on allocation failure
  *
  */
-[[nodiscard]] Parser *create_parser(const char *input);
+[[nodiscard]] parser *create_parser(const char *input);
 
 /**
  * @brief Parse one complete Serene expression
@@ -239,7 +241,7 @@ typedef struct {
  * }
  * ```
  */
-[[nodiscard]] Syntax *parse(Parser *p);
+[[nodiscard]] syntax_t *parse(parser *p);
 
 /**
  * @brief Check if the parser encountered an error
@@ -247,7 +249,7 @@ typedef struct {
  * @param p Parser instance to check
  * @return true if an error occurred, false otherwise
  */
-bool parser_has_error(Parser *p);
+bool parser_has_error(parser *p);
 
 /**
  * @brief Get the parser's error message
@@ -257,7 +259,7 @@ bool parser_has_error(Parser *p);
  *
  * @note The returned string is GC-managed and remains valid until GC collection
  */
-const char *parser_error_message(Parser *p);
+const char *parser_error_message(parser *p);
 
 /**
  * @brief Print a Serene value to stdout
@@ -280,6 +282,6 @@ const char *parser_error_message(Parser *p);
  * @note For production use, consider implementing a custom printer
  *       that writes to a string buffer instead of stdout
  */
-void print_syntax(Syntax *val, int indent);
+void print_syntax(syntax_t *val, int indent);
 
 #endif

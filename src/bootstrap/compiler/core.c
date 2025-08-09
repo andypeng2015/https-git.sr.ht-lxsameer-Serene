@@ -17,6 +17,8 @@
 
 #include "compiler/core.h"
 
+#include <stdlib.h>
+
 #include "compiler/logger.h"
 #include "utils.h"
 
@@ -30,6 +32,8 @@ void compiler_init(compiler_t *compiler) {
   if (compiler->loop == NULL) {
     PANIC(compiler, "Failed to initialize the event loop");
   }
+
+  atomic_store(&compiler->id_counter, 0);
 
   errcode = uv_run(compiler->loop, UV_RUN_DEFAULT);
   if (errcode < 0) {
@@ -46,4 +50,15 @@ void compiler_shutdown(compiler_t *compiler) {
   CHECK_PTR(compiler);
   uv_loop_close(compiler->loop);
   srn_logger_shutdown(compiler);
+}
+
+static inline void panic(compiler_t *compiler, const char *msg,
+                         const char *file, int line) {
+  fprintf(stderr, "[PANIC][%s:%d] %s\n", file, line, msg);
+  compiler_shutdown(compiler);
+  abort();
+}
+
+srn_id_t compiler_get_fresh_id(compiler_t *compiler) {
+  return atomic_fetch_add(&compiler->id_counter, 1) + 1;
 }

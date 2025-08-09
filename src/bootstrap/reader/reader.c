@@ -78,12 +78,12 @@ static int utf8_char_len(unsigned char c) {
  * The data union is zeroed out for safety.
  *
  * @param type The type of Serene value to create
- * @return New Syntax instance, or NULL on allocation failure
+ * @return New Syntax instance, or nullptr on allocation failure
  */
-[[nodiscard]] static Syntax *alloc_syntax(SyntaxType type) {
-  Syntax *val = GC_malloc(sizeof(Syntax));
+[[nodiscard]] static syntax_t *alloc_syntax(syntax_type_t type) {
+  syntax_t *val = GC_malloc(sizeof(syntax_t));
   if (!val) {
-    return NULL;
+    return nullptr;
   }
 
   val->type = type;
@@ -98,13 +98,13 @@ static int utf8_char_len(unsigned char c) {
  * and vectors. Each node contains a head (the value) and tail (rest of list).
  *
  * @param head The Syntax at this position
- * @param tail The rest of the list (or NULL for end)
- * @return New list node, or NULL on allocation failure
+ * @param tail The rest of the list (or nullptr for end)
+ * @return New list node, or nullptr on allocation failure
  */
-[[nodiscard]] static IList *alloc_ilist(Syntax *head, IList *tail) {
-  IList *list = GC_malloc(sizeof(IList));
+[[nodiscard]] static ilist_t *alloc_ilist(syntax_t *head, ilist_t *tail) {
+  ilist_t *list = GC_malloc(sizeof(ilist_t));
   if (!list) {
-    return NULL;
+    return nullptr;
   }
 
   list->head = head;
@@ -119,18 +119,18 @@ static int utf8_char_len(unsigned char c) {
  * the returned string will be automatically freed by the garbage collector.
  *
  * @param src Source string to duplicate
- * @return GC-allocated copy of the string, or NULL if src is NULL or allocation
- * fails
+ * @return GC-allocated copy of the string, or nullptr if src is nullptr or
+ * allocation fails
  */
 [[nodiscard]] static char *strdup_gc(const char *src) {
   if (!src) {
-    return NULL;
+    return nullptr;
   }
 
   size_t len = strlen(src);
   char *dst  = GC_malloc(len + 1);
   if (!dst) {
-    return NULL;
+    return nullptr;
   }
 
   memcpy(dst, src, len + 1); // Copy including null terminator
@@ -144,14 +144,14 @@ static int utf8_char_len(unsigned char c) {
  *
  * @param src Source string
  * @param n Number of characters to copy
- * @return GC-allocated substring, or NULL on allocation failure
+ * @return GC-allocated substring, or nullptr on allocation failure
  */
 [[nodiscard]] static char *strndup_safe(const char *src, size_t n) {
-  assert(src != NULL);
+  assert(src != nullptr);
 
   char *dst = GC_malloc(n + 1);
   if (!dst) {
-    return NULL;
+    return nullptr;
   }
 
   memcpy(dst, src, n);
@@ -181,7 +181,7 @@ static int utf8_char_len(unsigned char c) {
 static bool is_symbol_char(char c) {
   if (c > 0) {
     // ASCII character - check specific rules
-    return isalnum(c) || strchr("!@#$%^&*-_+=<>?/", c) != NULL;
+    return isalnum(c) || strchr("!@#$%^&*-_+=<>?/", c) != nullptr;
   }
   // UTF-8 sequences (negative when cast to char) are allowed in symbols
   return true;
@@ -222,7 +222,7 @@ static bool is_whitespace(char c) {
  * @param t Tokenizer state to update
  * @note Columns are incremented for each character (not byte)
  */
-static void advance_char(Tokenizer *t) {
+static void advance_char(tokenizer *t) {
   if (t->pos < t->len) {
     // Handle newlines for line tracking
     if (t->input[t->pos] == '\n') {
@@ -248,7 +248,7 @@ static void advance_char(Tokenizer *t) {
  * @param t Tokenizer state
  * @return Current character, or '\0' if at end of input
  */
-static char peek_char(Tokenizer *t) {
+static char peek_char(tokenizer *t) {
   return (t->pos < t->len) ? t->input[t->pos] : '\0';
 }
 
@@ -260,7 +260,7 @@ static char peek_char(Tokenizer *t) {
  *
  * @param t Tokenizer state to update
  */
-static void skip_whitespace(Tokenizer *t) {
+static void skip_whitespace(tokenizer *t) {
   while (t->pos < t->len && is_whitespace(peek_char(t))) {
     advance_char(t);
   }
@@ -274,7 +274,7 @@ static void skip_whitespace(Tokenizer *t) {
  *
  * @param t Tokenizer state to update
  */
-static void skip_comment(Tokenizer *t) {
+static void skip_comment(tokenizer *t) {
   if (peek_char(t) == ';') {
     // Skip everything until newline (but don't consume the newline)
     while (t->pos < t->len && peek_char(t) != '\n') {
@@ -287,7 +287,7 @@ static void skip_comment(Tokenizer *t) {
  * @brief Create a token with the given properties
  *
  * Helper function to construct a Token struct with all fields filled in.
- * If len > 0, the value is copied from the input; otherwise value is NULL.
+ * If len > 0, the value is copied from the input; otherwise value is nullptr.
  *
  * @param type Token type
  * @param start Pointer to start of token text in input
@@ -296,15 +296,15 @@ static void skip_comment(Tokenizer *t) {
  * @param col Column number where token starts
  * @return Constructed token
  */
-[[nodiscard]] static Token make_token(TokenType type, const char *start,
+[[nodiscard]] static token make_token(token_type_t type, const char *start,
                                       size_t len, int line, int col) {
-  Token token = {0}; // Initialize all fields to zero
+  token token = {0};
 
   token.type   = type;
   token.len    = len;
   token.line   = line;
   token.column = col;
-  token.value  = len > 0 ? strndup_safe(start, len) : NULL;
+  token.value  = len > 0 ? strndup_safe(start, len) : nullptr;
 
   return token;
 }
@@ -322,7 +322,7 @@ static void skip_comment(Tokenizer *t) {
  * @param t Tokenizer state
  * @return Number token
  */
-[[nodiscard]] static Token tokenize_number(Tokenizer *t) {
+[[nodiscard]] static token tokenize_number(tokenizer *t) {
   const char *start = t->input + t->pos;
   int line          = t->line;
   int col           = t->column;
@@ -366,7 +366,7 @@ static void skip_comment(Tokenizer *t) {
  * @param t Tokenizer state
  * @return Symbol token
  */
-[[nodiscard]] static Token tokenize_symbol(Tokenizer *t) {
+[[nodiscard]] static token tokenize_symbol(tokenizer *t) {
   const char *start = t->input + t->pos;
   int line          = t->line;
   int col           = t->column;
@@ -403,7 +403,7 @@ static void skip_comment(Tokenizer *t) {
  *
  * @param str Input string to process
  * @param len Length of input string
- * @return Processed string with interpolation markers, or NULL on allocation
+ * @return Processed string with interpolation markers, or nullptr on allocation
  * failure
  */
 [[nodiscard]] static char *process_string_interpolation(const char *str,
@@ -411,7 +411,7 @@ static void skip_comment(Tokenizer *t) {
   size_t result_cap = len * 2; // Start with 2x capacity for expansion
   char *result      = GC_malloc(result_cap);
   if (!result)
-    return NULL;
+    return nullptr;
 
   size_t result_len = 0;
   size_t i          = 0;
@@ -439,7 +439,7 @@ static void skip_comment(Tokenizer *t) {
           result_cap       = (result_len + expr_len + 20) * 2;
           char *new_result = GC_realloc(result, result_cap);
           if (!new_result) {
-            return NULL;
+            return nullptr;
           }
           result = new_result;
         }
@@ -458,7 +458,7 @@ static void skip_comment(Tokenizer *t) {
           result_cap *= 2;
           char *new_result = GC_realloc(result, result_cap);
           if (!new_result) {
-            return NULL;
+            return nullptr;
           }
           result = new_result;
         }
@@ -470,7 +470,7 @@ static void skip_comment(Tokenizer *t) {
         result_cap *= 2;
         char *new_result = GC_realloc(result, result_cap);
         if (!new_result) {
-          return NULL;
+          return nullptr;
         }
         result = new_result;
       }
@@ -503,14 +503,14 @@ static void skip_comment(Tokenizer *t) {
  * @param t Tokenizer state
  * @return String token, or error token on failure
  */
-[[nodiscard]] static Token tokenize_string(Tokenizer *t) {
+[[nodiscard]] static token tokenize_string(tokenizer *t) {
   int line = t->line, col = t->column;
   advance_char(t); // Skip opening quote
 
   size_t cap = 256; // Initial capacity
   char *str  = GC_malloc(cap);
   if (!str)
-    return make_token(TOKEN_ERROR, NULL, 0, line, col);
+    return make_token(TOKEN_ERROR, nullptr, 0, line, col);
 
   size_t len = 0;
 
@@ -550,7 +550,7 @@ static void skip_comment(Tokenizer *t) {
           cap *= 2;
           char *new_str = GC_realloc(str, cap);
           if (!new_str) {
-            return make_token(TOKEN_ERROR, NULL, 0, line, col);
+            return make_token(TOKEN_ERROR, nullptr, 0, line, col);
           }
           str = new_str;
         }
@@ -579,7 +579,7 @@ static void skip_comment(Tokenizer *t) {
         cap           = (len + char_len + 1) * 2;
         char *new_str = GC_realloc(str, cap);
         if (!new_str) {
-          return make_token(TOKEN_ERROR, NULL, 0, line, col);
+          return make_token(TOKEN_ERROR, nullptr, 0, line, col);
         }
         str = new_str;
       }
@@ -597,7 +597,7 @@ static void skip_comment(Tokenizer *t) {
       cap *= 2;
       char *new_str = GC_realloc(str, cap);
       if (!new_str) {
-        return make_token(TOKEN_ERROR, NULL, 0, line, col);
+        return make_token(TOKEN_ERROR, nullptr, 0, line, col);
       }
       str = new_str;
     }
@@ -616,10 +616,10 @@ static void skip_comment(Tokenizer *t) {
   // Process interpolation
   char *processed = process_string_interpolation(str, len);
   if (!processed) {
-    return make_token(TOKEN_ERROR, NULL, 0, line, col);
+    return make_token(TOKEN_ERROR, nullptr, 0, line, col);
   }
 
-  Token token = make_token(TOKEN_STRING, NULL, 0, line, col);
+  token token = make_token(TOKEN_STRING, nullptr, 0, line, col);
   token.value = processed;
   return token;
 }
@@ -642,7 +642,7 @@ static void skip_comment(Tokenizer *t) {
  * @param t Tokenizer state
  * @return Next token from the input stream
  */
-[[nodiscard]] static Token next_token(Tokenizer *t) {
+[[nodiscard]] static token next_token(tokenizer *t) {
   // Skip whitespace and comments
   skip_whitespace(t);
 
@@ -653,7 +653,7 @@ static void skip_comment(Tokenizer *t) {
 
   // Check for end of input
   if (t->pos >= t->len) {
-    return make_token(TOKEN_EOF, NULL, 0, t->line, t->column);
+    return make_token(TOKEN_EOF, nullptr, 0, t->line, t->column);
   }
 
   char c   = peek_char(t);
@@ -729,9 +729,9 @@ static void skip_comment(Tokenizer *t) {
  * @param p Parser state to update
  * @param message Human-readable error description
  */
-static void parser_error(Parser *p, const char *message) {
-  assert(p != NULL);
-  assert(message != NULL);
+static void parser_error(parser *p, const char *message) {
+  assert(p != nullptr);
+  assert(message != nullptr);
 
   p->has_error = true;
   // GC handles memory, so no need to free old error message
@@ -746,15 +746,15 @@ static void parser_error(Parser *p, const char *message) {
  *
  * @param p Parser state to update
  */
-static void consume_token(Parser *p) {
-  assert(p != NULL);
+static void consume_token(parser *p) {
+  assert(p != nullptr);
 
   // GC handles memory, so no need to free current token value
   p->tokenizer->current_token = next_token(p->tokenizer);
 }
 
 // Forward declaration for mutual recursion
-static Syntax *parse_expression(Parser *p);
+static syntax_t *parse_expression(parser *p);
 
 /**
  * @brief Parse an atomic value (number, symbol, or string)
@@ -763,20 +763,20 @@ static Syntax *parse_expression(Parser *p);
  * of the AST - values that don't contain other expressions.
  *
  * @param p Parser state
- * @return New Syntax representing the atom, or NULL on error
+ * @return New Syntax representing the atom, or nullptr on error
  */
-[[nodiscard]] static Syntax *parse_atom(Parser *p) {
-  assert(p != NULL);
+[[nodiscard]] static syntax_t *parse_atom(parser *p) {
+  assert(p != nullptr);
 
-  Token *token = &p->tokenizer->current_token;
-  Syntax *val  = NULL;
+  token *token  = &p->tokenizer->current_token;
+  syntax_t *val = nullptr;
 
   switch (token->type) {
   case TOKEN_NUMBER: {
     val = alloc_syntax(SERENE_NUMBER);
     if (val) {
       // Convert string to double using standard library
-      val->data.number = strtod(token->value, NULL);
+      val->data.number = strtod(token->value, nullptr);
     }
     break;
   }
@@ -796,7 +796,7 @@ static Syntax *parse_expression(Parser *p);
   }
   default:
     parser_error(p, "Expected atom");
-    return NULL;
+    return nullptr;
   }
 
   consume_token(p); // Move past the atom
@@ -820,28 +820,29 @@ static Syntax *parse_expression(Parser *p);
  * @param end_token Token type that closes this list (TOKEN_RPAREN or
  * TOKEN_RBRACKET)
  * @param list_type Type of Syntax to create (Serene_LIST or Serene_VECTOR)
- * @return New Syntax containing the list/vector, or NULL on error
+ * @return New Syntax containing the list/vector, or nullptr on error
  */
-[[nodiscard]] static Syntax *parse_list(Parser *p, TokenType end_token,
-                                        SyntaxType list_type) {
-  assert(p != NULL);
+[[nodiscard]] static syntax_t *parse_list(parser *p, token_type_t end_token,
+                                          syntax_type_t list_type) {
+  assert(p != nullptr);
 
   consume_token(p); // consume opening bracket
 
-  IList *list     = NULL;
-  IList **current = &list; // Pointer to where next node should be added
+  ilist_t *list     = nullptr;
+  ilist_t **current = &list; // Pointer to where next node should be added
 
   // Parse expressions until we hit the closing bracket
   while (p->tokenizer->current_token.type != end_token &&
          p->tokenizer->current_token.type != TOKEN_EOF && !p->has_error) {
 
     // Parse one expression
-    Syntax *expr = parse_expression(p);
-    if (!expr)
+    syntax_t *expr = parse_expression(p);
+    if (!expr) {
       break; // Error occurred
+    }
 
     // Add expression to the list
-    *current = alloc_ilist(expr, NULL);
+    *current = alloc_ilist(expr, nullptr);
     if (!*current) {
       parser_error(p, "Memory allocation failed");
       break;
@@ -857,7 +858,7 @@ static Syntax *parse_expression(Parser *p);
   }
 
   // Create the final Syntax
-  Syntax *val = alloc_syntax(list_type);
+  syntax_t *val = alloc_syntax(list_type);
   if (val) {
     val->data.list = list;
   }
@@ -875,20 +876,21 @@ static Syntax *parse_expression(Parser *p);
  *
  * @param p Parser state
  * @param quote_type Type of quote (Serene_QUOTE, Serene_QUASIQUOTE, etc.)
- * @return New Syntax representing the quoted expression, or NULL on error
+ * @return New Syntax representing the quoted expression, or nullptr on error
  */
-[[nodiscard]] static Syntax *parse_quoted(Parser *p, SyntaxType quote_type) {
-  assert(p != NULL);
+[[nodiscard]] static syntax_t *parse_quoted(parser *p,
+                                            syntax_type_t quote_type) {
+  assert(p != nullptr);
 
   consume_token(p); // consume quote character
 
   // Parse the expression being quoted
-  Syntax *expr = parse_expression(p);
+  syntax_t *expr = parse_expression(p);
   if (!expr)
-    return NULL;
+    return nullptr;
 
   // Wrap in quote node
-  Syntax *quoted = alloc_syntax(quote_type);
+  syntax_t *quoted = alloc_syntax(quote_type);
   if (quoted) {
     quoted->data.quoted = expr;
   }
@@ -909,17 +911,17 @@ static Syntax *parse_expression(Parser *p);
  * - , -> parse_quoted (Serene_UNQUOTE)
  * - ,@ -> parse_quoted (Serene_UNQUOTE_SPLICING)
  * - atoms -> parse_atom
- * - EOF -> NULL (end of input)
+ * - EOF -> nullptr (end of input)
  * - other -> error
  *
  * @param p Parser state
- * @return New Syntax representing the expression, or NULL on error/EOF
+ * @return New Syntax representing the expression, or nullptr on error/EOF
  */
-[[nodiscard]] static Syntax *parse_expression(Parser *p) {
+[[nodiscard]] static syntax_t *parse_expression(parser *p) {
   if (p->has_error)
-    return NULL; // Don't continue if already in error state
+    return nullptr; // Don't continue if already in error state
 
-  Token *token = &p->tokenizer->current_token;
+  token *token = &p->tokenizer->current_token;
 
   switch (token->type) {
   case TOKEN_LPAREN:
@@ -939,10 +941,10 @@ static Syntax *parse_expression(Parser *p);
   case TOKEN_STRING:
     return parse_atom(p);
   case TOKEN_EOF:
-    return NULL; // End of input
+    return nullptr; // End of input
   default:
     parser_error(p, "Unexpected token");
-    return NULL;
+    return nullptr;
   }
 }
 
@@ -953,12 +955,12 @@ static Syntax *parse_expression(Parser *p);
  * They handle initialization, cleanup, and the main parsing operation.
  * ======================================================================== */
 
-[[nodiscard]] Tokenizer *create_tokenizer(const char *input) {
-  assert(input != NULL);
+[[nodiscard]] tokenizer *create_tokenizer(const char *input) {
+  assert(input != nullptr);
 
-  Tokenizer *t = GC_malloc(sizeof(Tokenizer));
+  tokenizer *t = GC_malloc(sizeof(tokenizer));
   if (!t)
-    return NULL;
+    return nullptr;
 
   t->input         = input;
   t->pos           = 0;
@@ -970,10 +972,10 @@ static Syntax *parse_expression(Parser *p);
   return t;
 }
 
-[[nodiscard]] Parser *create_parser(const char *input) {
-  assert(input != NULL);
+[[nodiscard]] parser *create_parser(const char *input) {
+  assert(input != nullptr);
 
-  Parser *p = GC_malloc(sizeof(Parser));
+  parser *p = GC_malloc(sizeof(parser));
   if (!p) {
     return nullptr;
   }
@@ -989,14 +991,14 @@ static Syntax *parse_expression(Parser *p);
   return p;
 }
 
-[[nodiscard]] Syntax *parse(Parser *p) {
+[[nodiscard]] syntax_t *parse(parser *p) {
   assert(p != nullptr);
   return parse_expression(p);
 }
 
-bool parser_has_error(Parser *p) { return p ? p->has_error : true; }
+bool parser_has_error(parser *p) { return p ? p->has_error : true; }
 
-const char *parser_error_message(Parser *p) {
+const char *parser_error_message(parser *p) {
   return p ? p->error_message : "Invalid parser";
 }
 
@@ -1006,10 +1008,10 @@ const char *parser_error_message(Parser *p) {
  * Recursively prints the AST using standard Serene syntax. This is useful
  * for debugging and displaying parsed results.
  *
- * @param val Syntax to print (may be NULL)
+ * @param val Syntax to print (may be nullptr)
  * @param indent Indentation level (used internally, start with 0)
  */
-void print_syntax(Syntax *val, int indent) {
+void print_syntax(syntax_t *val, int indent) {
   if (!val) {
     printf("nil");
     return;
@@ -1034,8 +1036,8 @@ void print_syntax(Syntax *val, int indent) {
   case SERENE_LIST:
     printf("(");
     {
-      IList *current = val->data.list;
-      bool first     = true;
+      ilist_t *current = val->data.list;
+      bool first       = true;
       while (current) {
         if (!first) {
           printf(" ");
@@ -1050,8 +1052,8 @@ void print_syntax(Syntax *val, int indent) {
   case SERENE_VECTOR:
     printf("[");
     {
-      IList *current = val->data.list;
-      bool first     = true;
+      ilist_t *current = val->data.list;
+      bool first       = true;
       while (current) {
         if (!first) {
           printf(" ");

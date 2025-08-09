@@ -1,5 +1,5 @@
 Checks: "clang-diagnostic-*,clang-analyzer-*,llvm-*, cppcoreguidelines-*, modernize-*, performance-*, concurrency-*, readability-*, bugprone-*, misc-*, -llvm-header-guard, -modernize-use-trailing-return-type, -modernize-pass-by-value, -readability-magic-numbers, -bugprone-easily-swappable-parameters, -readability-identifier-length, -misc-non-private-*, -cppcoreguidelines-non-private-*, -llvm-include-order \n"
-WarningsAsErrors: "llvm-*, cppcoreguidelines-*, -llvm-header-guard\n"
+WarningsAsErrors: "llvm-*, cppcoreguidelines-*, -llvm-header-guard -readability-avoid-const-*\n"
 HeaderFileExtensions:
   - ''
   - h

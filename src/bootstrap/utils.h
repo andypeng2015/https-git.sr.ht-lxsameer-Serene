@@ -20,20 +20,11 @@
 #define SRN_UTILS_H
 
 #include <assert.h>
-#include <stdio.h>
-#include <stdlib.h>
 
 #define UNUSED(x) (void)(x)
 
 static inline void ensure_nonnull(const void *p, const char *name, const char *msg,
-                                  const char *file, int line) {
-  assert(p && "nonnull guarantee violated");
-  if (!p) {
-    fprintf(stderr, msg);
-    fprintf(stderr, "@%s:%d [%s]\n", file, line, name);
-    abort();
-  }
-}
+                                  const char *file, int line);
 
 #define CHECK_PTR(ptr) CHECK_PTR_MSG(ptr, "Panic: Null pointer")
 #define CHECK_PTR_MSG(ptr, msg) ensure_nonnull((ptr), #ptr, msg, __FILE__, __LINE__)

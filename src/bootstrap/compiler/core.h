@@ -19,27 +19,30 @@
 #define SRN_COMPILER_CORE_H
 
 #include "compiler/config.h"
+#include <stdatomic.h>
 
-#include <stdlib.h>
 #include <uv.h>
+
+// TODO: replace this dummy impl with a binary tree like structure
+// for unique IDs like how GHC does it. Or even Unison lang maybe
+typedef unsigned int srn_id_t;
 
 typedef struct compiler {
   // Main evenloop that we use for concurrency. It runs inside
   // the interpreter to let the compiler take care of concurrency.
   uv_loop_t *loop;
-
   compiler_config_t *config;
+  atomic_uint id_counter;
 } compiler_t;
 
 void compiler_init(compiler_t *compiler [[gnu::nonnull]]);
 
 void compiler_shutdown(compiler_t *compiler [[gnu::nonnull]]);
 
-static inline void panic(compiler_t *compiler, const char *msg, const char *file, int line) {
-  fprintf(stderr, "[PANIC][%s:%d] %s\n", file, line, msg);
-  compiler_shutdown(compiler);
-  abort();
-}
+static inline void panic(compiler_t *compiler, const char *msg, const char *file, int line);
+
+srn_id_t compiler_get_fresh_id(compiler_t *compiler);
+
 #define PANIC(c, msg) panic(c, msg, __FILE__, __LINE__)
 
 #endif

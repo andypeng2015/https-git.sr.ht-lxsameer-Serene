@@ -35,6 +35,7 @@
 #include "compiler/core.h"
 #include "compiler/logger.h"
 #include "config.h"
+#include "reader/reader.h"
 #include "utils/stb_sprintf.h"
 
 static constexpr int banner_len = 400;
@@ -45,6 +46,11 @@ int main() {
 
   compiler_t *compiler      = (compiler_t *)GC_MALLOC(sizeof(compiler_t));
   compiler_config_t *config = make_default_config();
+
+  // With Boehm GC, we don't need to manually free anything.
+  // The GC will automatically reclaim memory when it's no longer referenced.
+
+  printf("\n");
 
   // TODO: parse the cli args and populate config
   compiler->config = config;
@@ -95,6 +101,29 @@ int main() {
       free(input); // NOLINT
       break;
     }
+
+    // Create parser for this input
+    parser *parser = create_parser(input);
+    if (!parser) {
+      printf("         ERROR: Failed to create parser (out of memory?)\n");
+      printf("\n");
+      return 1;
+    }
+
+    // Parse one complete expression
+    syntax_t *result = parse(parser);
+
+    // Check for parse errors
+    if (parser_has_error(parser)) {
+      printf("         ERROR: %s\n", parser_error_message(parser));
+    } else if (result == NULL) {
+      printf("         RESULT: (no expression - empty input or EOF)\n");
+    } else {
+      printf("         RESULT: ");
+      print_syntax(result, 0);
+      printf("\n");
+    }
+
     LOG_ERROR(compiler, "hnthnthnt\n");
     printf("echooo ooooo ooo oo o\n");
 
