@@ -2,6 +2,7 @@
 {-# LANGUAGE FunctionalDependencies #-}
 {-# LANGUAGE ImportQualifiedPost #-}
 {-# LANGUAGE StrictData #-}
+{-# LANGUAGE TemplateHaskell #-}
 -- Since monad transformers classes have functional dependency
 -- this is safe
 {-# LANGUAGE UndecidableInstances #-}
@@ -89,6 +90,8 @@ module Serene.Result (
   module Serene.Result,
 ) where
 
+import Language.Haskell.TH
+import Language.Haskell.TH.Syntax qualified as TH
 import Serene.Errors
 import Serene.Metadata
 import Prelude hiding (absurd)
@@ -265,25 +268,11 @@ runResultIO = liftIO . runResultT
 
 
 {- | Creates an "absurd" error indicating that something that should never happen
-has occurred. This is useful for marking impossible code paths or handling
-cases that represent programmer errors.
-
-The error is created with type 'Absurd' and a standard message indicating
-the impossibility of the situation.
-
-==== __Examples__
-
-@
-handleEnum :: MyEnum -> Result Text
-handleEnum Value1 = ok "first"
-handleEnum Value2 = ok "second"
-handleEnum Value3 = ok "third"
--- This case should never be reached if MyEnum is complete
-handleEnum _ = absurd metadata
-@
+has occurred. This function is meant to be used via template haskell. See the 'absurd'
+template.
 -}
-absurd :: (Monad m, HasMetadata md) => md -> ResultT m a
-absurd m = failure m Absurd "This should never happens."
+absurdResult :: (Monad m, HasMetadata md) => Text -> Int -> md -> ResultT m a
+absurdResult file line m = failure m Absurd ("This should never happens. At " <> file <> " " <> show line)
 
 
 {- | Creates a TODO error with a custom message. This is useful during development
@@ -326,3 +315,11 @@ class (Monad m, Monad n) => TransformResult m n where
 
 instance TransformResult Identity IO where
   transform (ResultT idm) = ResultT $ return (runIdentity idm)
+
+
+absurd :: Q Exp
+absurd = do
+  loc <- TH.location
+  let file = loc_filename loc
+      line = fst (loc_start loc)
+  [|absurdResult file line|]

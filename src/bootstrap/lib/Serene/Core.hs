@@ -31,7 +31,6 @@ type BuiltinFunction = Metadata -> Env -> [Expr] -> Evaluation
 builtin :: Text -> (Metadata -> Env -> [Expr] -> Evaluation) -> Value
 builtin name f = VBuiltinFn coreMetadata (BuiltinFn name f)
 
-
 -- withArity :: Natural -> BuiltinFunction -> BuiltinFunction
 -- withArity arity f = wrapper
 --   where
@@ -63,10 +62,10 @@ builtin name f = VBuiltinFn coreMetadata (BuiltinFn name f)
 --   ok (define env name f, f)
 -- defn _ m _ _ _ = todo m "For now, we only support symbols"
 
-lambda :: Env -> Metadata -> [Expr] -> Expr -> Evaluation
-lambda env m params body = do
-  let f = VFn m (Fn env params body)
-  ok (env, f)
+-- lambda :: Env -> Metadata -> [Expr] -> Expr -> Evaluation
+-- lambda env m params body = do
+--   let f = VFn m (Fn env params body)
+--   ok (env, f)
 
 -- type BFn = Metadata -> Env -> [Expr] -> Result (Env, Value)
 

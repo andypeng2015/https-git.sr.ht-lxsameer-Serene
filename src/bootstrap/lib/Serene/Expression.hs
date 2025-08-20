@@ -2,6 +2,7 @@
 {-# LANGUAGE DeriveAnyClass #-}
 {-# LANGUAGE ImportQualifiedPost #-}
 {-# LANGUAGE StrictData #-}
+{-# LANGUAGE TemplateHaskell #-}
 
 {- |
 Module      :  Serene
@@ -14,6 +15,7 @@ Portability :  portable
 -}
 module Serene.Expression where
 
+import Control.Monad
 import Data.List qualified as L
 import Data.Text (intercalate)
 import Serene.Metadata
@@ -39,9 +41,10 @@ type Identifier = Text
 type Evaluation = ResultIO (Env, Value)
 
 
-newtype Env = Env
+data Env = Env
   { -- there definitely will be more fields
-    bindings :: [(Identifier, Value)]
+    bindings :: [(Identifier, Value)],
+    depth :: Natural -- Zero means root
   }
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -58,11 +61,16 @@ define e@(Env {bindings = bs}) identifier value = e {bindings = (identifier, val
 
 
 instance Semigroup Env where
-  (Env {bindings = bs}) <> (Env {bindings = bs'}) = Env {bindings = bs <> bs'}
+  (Env {bindings = bs, depth = d}) <> (Env {bindings = bs', depth = d'}) =
+    Env
+      { bindings = bs <> bs',
+        -- Puts one extra layer in depth
+        depth = max d d' + 1
+      }
 
 
 instance Monoid Env where
-  mempty = Env {bindings = []}
+  mempty = Env {bindings = [], depth = 0}
 
 
 -------------------------------------------------------------------------------
@@ -124,10 +132,40 @@ class (Show a) => Printable a where
 --- Patterns
 -------------------------------------------------------------------------------
 data Pattern
-  = PName Identifier
-  | PList [Pattern]
-  deriving stock (Eq, Show, Ord, Generic)
+  = PName Metadata Identifier
+  | PList Metadata [Pattern]
+  deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
+
+
+instance HasMetadata Pattern where
+  metadata (PName m _) = m
+  metadata (PList m _) = m
+
+
+-- | Convert the given expression to a pattern
+toPattern :: Expr -> Result Pattern
+toPattern (EAtom m (Atom name)) = ok $ PName m name
+toPattern (ESeq m xs) = do
+  ps <- mapM toPattern xs
+  ok $ PList m ps
+toPattern expr = failure (metadata expr) MalformedPattern $ show expr
+
+
+foldMatches :: [(Pattern, Value)] -> Maybe [(Identifier, Value)]
+foldMatches = foldM step mempty
+  where
+    step :: [(Identifier, Value)] -> (Pattern, Value) -> Maybe [(Identifier, Value)]
+    step acc (p, v) = do
+      b <- match p v
+      Just $ acc <> b
+
+
+match :: Pattern -> Value -> Maybe [(Identifier, Value)]
+match (PName _ name) v = Just [(name, v)]
+match (PList _ ps) (VSeq _ vs) = foldMatches (zip ps vs)
+match (PList _ ps) (VList _ vs) = foldMatches (zip ps vs)
+match (PList _ _) _ = Nothing
 
 
 -------------------------------------------------------------------------------
@@ -147,13 +185,18 @@ instance Printable Atom where
 --- Functions
 -------------------------------------------------------------------------------
 
-data Fn = Fn Env [Expr] Expr
+data Fn = Fn Env [(Pattern, Expr)]
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
 
 instance Printable Fn where
-  print (Fn _ params body) = "((λ " <> show params <> ") " <> show body <> ")"
+  print (Fn _ []) = "(λ)"
+  print (Fn _ defs) = "(λ [" <> printdefs defs <> "])"
+    where
+      printdefs :: (IsString a, Semigroup a) => [(Pattern, Expr)] -> a
+      printdefs [] = ""
+      printdefs ((params, body) : ps) = show params <> " " <> show body <> " " <> printdefs ps
 
 
 -------------------------------------------------------------------------------
@@ -221,10 +264,12 @@ data Expr
   | EQuote Metadata Expr
   | EQuasiQuote Metadata Expr
   | EList Metadata [Expr]
-  | EVector Metadata [Expr]
+  | ESeq Metadata [Expr]
   | EString Metadata Text
   | -- Internal nodes
     EDef Metadata Expr Expr
+  | ELambda Metadata [(Expr, Expr)]
+  -- \| ESyntax Metadata Syntax
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -235,7 +280,7 @@ instance HasMetadata Expr where
   metadata (EQuasiQuote m _) = m
   metadata (EList m _) = m
   metadata (EString m _) = m
-  metadata (EVector m _) = m
+  metadata (ESeq m _) = m
   metadata (EDef m _ _) = m
 
 
@@ -245,7 +290,7 @@ instance HasType Expr where
   typeOf (EQuasiQuote _ _) = TQuote
   typeOf (EList _ _) = TList
   typeOf (EString _ _) = TString
-  typeOf (EVector _ _) = TVector
+  typeOf (ESeq _ _) = TVector
   typeOf (EDef _ _ e) = typeOf e
 
 
@@ -254,7 +299,7 @@ instance Printable Expr where
   print (EList _ exprs) = Str $ "(" <> intercalate " " (map (strToText . print) exprs) <> ")"
     where
       strToText (Str s) = s
-  print (EVector _ exprs) = Str $ "[" <> intercalate " " (map (strToText . print) exprs) <> "]"
+  print (ESeq _ exprs) = Str $ "[" <> intercalate " " (map (strToText . print) exprs) <> "]"
     where
       strToText (Str s) = s
   print (EQuote _ e) = "'" <> print e
@@ -286,6 +331,8 @@ data Value
   | VString Metadata Str
   | VCtor Metadata
   | VNil Metadata
+  | VSeq Metadata [Value]
+  | VList Metadata [Value]
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -335,6 +382,22 @@ infixl 9 .>
 -------------------------------------------------------------------------------
 --- Main evaluation logic
 -------------------------------------------------------------------------------
+evaluateFn :: Env -> Metadata -> Fn -> [Value] -> Evaluation
+evaluateFn _ m (Fn _ []) _ = $absurd m
+evaluateFn env m (Fn defenv definitions) vs = evalBody definitions
+  where
+    evalBody [] = failure m NoMatchFound "Couldn't match the arguments and parameters"
+    -- Since the match function will not use the top ESeq form's metadata
+    -- and only use metadata from individual elements
+    evalBody ((params, body) : defs) = case match params $ VSeq absurdMetadata vs of
+      Nothing -> evalBody defs
+      Just bs -> do
+        let env' = defenv <> mempty {bindings = bs}
+        -- When calling the body, and returning from the function,
+        -- we use the call site's env rather than function's env.
+        (_, value) <- eval env' body
+        ok (env, value)
+
 
 eval :: Env -> Expr -> Evaluation
 eval env (EAtom m (Atom sym)) = do
@@ -343,39 +406,43 @@ eval env (EAtom m (Atom sym)) = do
     Just v -> ok (env, v)
 
 -- Definitions
-eval env (EDef m (EAtom m' at@(Atom name)) expr) = do
+eval env (EDef _ (EAtom m' at@(Atom name)) expr) = do
   (env', value) <- eval env expr
-  _ <- putTextLn $ ">> " <> show env'
   ok (define env' name value, VAtom m' at)
 eval _ (EDef m _ _) = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
 -- /Definitions
+-- Lambda
+eval env (ELambda m defs) = do
+  definitions <- transform $ patternizeDef defs
+  ok (env, VFn m $ Fn env definitions)
+  where
+    patternizeDef ::
+      -- [(arg-expr, body-expr)]
+      [(Expr, Expr)] ->
+      -- [(arg-pattern, body-expr)]
+      Result [(Pattern, Expr)]
+    patternizeDef [] = ok []
+    patternizeDef ((arg, body) : defs_) = do
+      pat <- toPattern arg
+      continuation <- patternizeDef defs_
+      ok $ (pat, body) : continuation
 
+-- /Lambda
 eval env (EQuote m expr) = ok (env, VQuote m expr)
 eval env (EString m str) = ok (env, VString m $ Str str)
+-- Application
 eval env (EList m elements) =
   case first elements of
     Nothing -> ok (env, VNil m)
     Just first_ -> do
       let rest_ = rest elements
+      -- Evaluate the first element, the result has to be function of some sort.
       (env', func) <- eval env first_
       case func of
-        VFn _ (Fn env'' params body) -> do
-          case compare (length params) (length rest_) of
-            LT ->
-              -- Must check the body for a function as a return value
-              -- and check the combined arity of both function with the
-              -- number of arguments
-              todo m "Check the function arity for LE case"
-            EQ -> do
-              let bindings = zip params rest_
-              -- Populate the env for body
-              defSiteEnv <- expand env'' bindings
-              -- execute the body
-              eval defSiteEnv body
-            GT ->
-              -- Must curry the function and return a new function
-              -- with the remaining parameters
-              todo m "Curry the function"
+        -- Regular functions defined via lambda
+        VFn _ f -> do
+          (env'', vals) <- mapEval env' rest_
+          evaluateFn env'' m f vals
         VBuiltinFn m' (BuiltinFn _ f) -> f m' env' rest_
         _anyOtherValue -> failure m Can'tCall $ toText $ print func
   where

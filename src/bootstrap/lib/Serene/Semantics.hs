@@ -1,4 +1,5 @@
 {-# LANGUAGE PatternSynonyms #-}
+{-# LANGUAGE TemplateHaskell #-}
 {-# LANGUAGE ViewPatterns #-}
 
 {- |
@@ -14,6 +15,9 @@ module Serene.Semantics (
   analyzePass,
 ) where
 
+import Data.Char (isDigit)
+import Data.List.Split
+import Data.Text qualified as T
 import Serene.Compiler.State
 import Serene.Errors
 import Serene.Expression
@@ -22,9 +26,7 @@ import Serene.Pipeline
 import Serene.Reader (Syntax)
 import Serene.Reader qualified as R
 import Serene.Result
-
-import Data.Char (isDigit)
-import Data.Text qualified as T
+import Prelude hiding (absurd)
 
 
 pattern (:>) :: Char -> Text -> Text
@@ -51,6 +53,22 @@ defExpr m [R.Atom m' name, stx] = do
 defExpr m _ = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
 
 
+lambdaExpr :: Metadata -> [Syntax] -> Result Expr
+lambdaExpr m elems
+  | odd (length elems) = failure m ArityMismatch "'λ' expects even number of arguments"
+  | otherwise = do
+      exprs <- toExprs elems
+      defs <- pairup (chunksOf 2 exprs)
+      ok $ ELambda m defs
+  where
+    pairup :: [[Expr]] -> Result [(Expr, Expr)]
+    pairup [] = ok []
+    pairup ([e, b] : defs) = do
+      rest <- pairup defs
+      ok $ (e, b) : rest
+    pairup _ = $absurd m
+
+
 syntaxToExpr :: Syntax -> Result Expr
 syntaxToExpr (R.Atom m atom) = splitTheAtom m atom
 syntaxToExpr (R.String m s) = ok $ EString m s
@@ -62,8 +80,16 @@ syntaxToExpr (R.QuasiQuote m expr) = do
   ok $ EQuasiQuote m expr'
 syntaxToExpr (R.Vector m es) = do
   elems <- toExprs es
-  ok $ EVector m elems
+  ok $ ESeq m elems
+-- Create the Expr nodes for the special forms. There is absolutely
+-- no reason to have special form in Serene. In fact all of these
+-- can be modeled with regular functions. But the goal of the bootstrap
+-- version is to reach to a working Serene implementation as soon
+-- as possible, and having some functions defined in Haskell, help us
+-- with that
 syntaxToExpr (R.List m (R.Atom _ "def" : xs)) = defExpr m xs
+syntaxToExpr (R.List m (R.Atom _ "λ" : xs)) = lambdaExpr m xs
+-- Now, just a function application
 syntaxToExpr (R.List m syntaxes) = do
   elems <- toExprs syntaxes
   ok $ EList m elems

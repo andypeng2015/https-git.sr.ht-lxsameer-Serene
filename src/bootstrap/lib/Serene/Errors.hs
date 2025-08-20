@@ -32,6 +32,9 @@ data ErrorType
   | NotImplemented
   | WrongNumberOfArguments
   | MalformedSpecialForm
+  | MalformedPattern
+  | NoExpressionToMatch
+  | NoMatchFound
   deriving stock (Eq, Show)
 
 

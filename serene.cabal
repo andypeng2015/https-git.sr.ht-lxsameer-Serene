@@ -75,6 +75,8 @@ library
     , optparse-applicative >=0.18
     , relude >=1.0
     , scientific
+    , split
+    , template-haskell
     , time
   mixins:
       base hiding (Prelude)
@@ -117,6 +119,8 @@ executable lsc0
     , relude >=1.0
     , scientific
     , serene
+    , split
+    , template-haskell
     , time
   mixins:
       base hiding (Prelude)
@@ -184,6 +188,7 @@ test-suite bootstrap-tests
     , tasty
     , tasty-hedgehog
     , tasty-hunit
+    , template-haskell
     , time
   mixins:
       base hiding (Prelude)

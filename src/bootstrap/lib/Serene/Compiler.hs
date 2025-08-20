@@ -22,9 +22,7 @@ import Serene.Semantics
 
 
 rootEnvironment :: Env
-rootEnvironment =
-  Env
-    []
+rootEnvironment = mempty
 
 
 -- mkEnv
