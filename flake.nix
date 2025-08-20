@@ -21,10 +21,6 @@
     flake-parts.url = "github:hercules-ci/flake-parts";
     treefmt-nix.url = "github:numtide/treefmt-nix";
     pre-commit-hooks.url = "github:cachix/git-hooks.nix";
-    agda2hs = {
-      url = "github:agda/agda2hs";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   outputs = inputs:
@@ -33,14 +29,13 @@
 
       imports = [
         inputs.treefmt-nix.flakeModule
-        ./src/nix/haskell.nix
       ];
 
       perSystem = { config, pkgs, self', system, ... }:
         let
           version = "1.0.0";
           docs = pkgs.callPackage ./docs/default.nix { inherit version; };
-          utils = pkgs.callPackage ./src/nix/utils.nix { inherit docs; };
+          stage0 = pkgs.callPackage ./stage0 { inherit version; };
 
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
@@ -54,28 +49,48 @@
                 enable = true;
                 settings.flags = "--exclude-link-local --verbose --exclude gnu.org";
               };
+              golangci-lint = {
+                enable = true;
+                files = "^stage0/.*\\.go$";
+                excludes = [ "^stage0/vendor/.*" ];
+                # Pass args to golangci-lint (uses golangci-lint run by default)
+                # -c points to config in repo root (adjust if yours is elsewhere)
+                args = [
+                  "--config"
+                  "./stage0/.golangci.yml"
+                  "--out-format"
+                  "colored-line-number"
+                  "./stage0/..."
+                ];
+              };
 
-              # override a package with a different version
-              fourmolu.enable = true;
             };
           };
 
         in
         {
-          devShells.default = self'.devShells.haskell.overrideAttrs (drv: {
+          devShells.default = pkgs.mkShell {
             shellHook = ''
               ${pre-commit-check.shellHook}
             '';
 
-            buildInputs = pre-commit-check.enabledPackages;
-          });
+            nativeBuildInputs = stage0.nativeBuildInputs ++ (with pkgs;[
+              clang
+            ]);
 
-          packages.docs = docs;
+            buildInputs = pre-commit-check.enabledPackages;
+          };
+
+          packages = {
+            lscz = stage0.lscz;
+            docs = docs;
+          };
+
           apps = {
             # This may need wrangler login
             deployDocs = {
               type = "app";
-              program = "${utils.deployDocs}/bin/deploy-docs";
+              program = "${docs.deploy}/bin/deploy-docs";
             };
           };
 
