@@ -13,16 +13,105 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-{ lib, stdenv, version, tinygo, wamr, wabt, writeScriptBin }:
-lib.fix (self: {
+{ lib
+, stdenv
+, version
+, wabt
+, fetchFromGitHub
+, llvmPackages_latest
+  # ^^^ This has to have WebAssembly support otherwise it will not work
+, bear
+, wamr
+, writeScriptBin
+, writeText
+, zig
+}:
+let
+  llvm-major = lib.versions.major llvmPackages_latest.clang-unwrapped.version;
 
-  # This build helper is meant to be run frome the stage0 directory
+  wasi-libc = stdenv.mkDerivation (final: {
+    pname = "wasi-libc";
+    version = "wasi-sdk-27";
+    src = fetchFromGitHub {
+      owner = "WebAssembly";
+      repo = "wasi-libc";
+      rev = final.version;
+      hash = "sha256-RIjph1XdYc1aGywKks5JApcLajbNFEuWm+Wy/GMHddg=";
+      fetchSubmodules = true;
+    };
+
+    postPatch = ''
+      substituteInPlace Makefile \
+        --replace-fail "-Werror" ""
+      substituteInPlace Makefile \
+        --replace-fail "diff "  "echo "
+
+      #      "finish: check-symbols" "finish: no-check-symbols"
+      patchShebangs scripts/install-include-headers.sh
+
+      # Simple fix for https://github.com/WebAssembly/wasi-libc/issues/583
+      sed -i 's|BULK_MEMORY_THRESHOLD|20|g' \
+      libc-top-half/musl/src/string/memmove.c \
+      libc-top-half/musl/src/string/memset.c \
+      libc-top-half/musl/src/string/memcpy.c
+    '';
+
+    enableParallelBuilding = true;
+
+    # We just build right into the install paths, per the `preBuild`.
+    dontInstall = true;
+
+    preFixup = ''
+      ln -s $out/sysroot/share/wasm32-wasi/undefined-symbols.txt $out/sysroot/lib/wasm32-wasi/wasi.imports
+    '';
+
+
+    nativeBuildInputs = [
+      llvmPackages_latest.clang-unwrapped
+      llvmPackages_latest.libllvm
+      llvmPackages_latest.lld
+      llvmPackages_latest.clang-unwrapped.lib
+    ];
+
+    buildInputs = [ llvmPackages_latest.clang-unwrapped.lib ];
+
+    customCCFlasg = [
+
+    ];
+    buildPhase = ''
+      export SYSROOT=${builtins.placeholder "out"}/sysroot
+      mkdir -p "$SYSROOT"/{lib,include,share} # "$SYSROOT_INC" "$SYSROOT_SHARE"
+
+      export clang_version=$(echo | clang -dM -E -|grep '__clang_major__' | cut -d' ' -f 3)
+
+      # Install headers manually (normally done by top-level make rules).
+      SYSROOT_INC=$SYSROOT/include TARGET_TRIPLE=wasm32-wasi bash scripts/install-include-headers.sh
+      make CC=${llvmPackages_latest.clang-unwrapped}/bin/clang-$clang_version \
+           SYSROOT=$SYSROOT \
+           AR="${llvmPackages_latest.libllvm}/bin/llvm-ar" \
+           NM="${llvmPackages_latest.libllvm}/bin/llvm-nm" \
+           EXTRA_CFLAGS="-isystem ${llvmPackages_latest.clang-unwrapped.lib}/lib/clang/$clang_version/include"
+    '';
+  });
+
+  extra-cflags = [
+    "-isystem ${llvmPackages_latest.clang-unwrapped.lib}/lib/clang/${llvm-major}/include"
+  ];
+
   build-lscz = writeScriptBin "build-lscz" ''
     #! ${stdenv.shell}
     set -ex
-
-    ${tinygo}/bin/tinygo build -target=wasi -o lscz.wasm -scheduler=none --no-debug -opt=2 -ldflags="-X 'main.Version=${version}'" .
-    ${wabt}/bin/wasm-strip lscz.wasm
+    ${bear}/bin/bear -- make -j 30 LD='zig cc' CC='zig cc' \
+         SYSROOT=${wasi-libc}/sysroot \
+         EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}"
   '';
-  nativeBuildInputs = [ tinygo wamr wabt self.build-lscz ];
-})
+
+  nativeBuildInputs = [
+    wabt
+    zig
+    bear
+    build-lscz
+    wamr
+  ];
+in
+{ inherit wasi-libc nativeBuildInputs build-lscz; }

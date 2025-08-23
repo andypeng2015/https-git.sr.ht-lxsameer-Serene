@@ -31,11 +31,42 @@
         inputs.treefmt-nix.flakeModule
       ];
 
-      perSystem = { config, pkgs, self', system, ... }:
+      perSystem = { lib, config, pkgs, self', system, ... }:
         let
           version = "1.0.0";
           docs = pkgs.callPackage ./docs/default.nix { inherit version; };
-          stage0 = pkgs.callPackage ./stage0 { inherit version; };
+          clang-unwrapped = pkgs.llvmPackages_latest.clang-unwrapped.overrideAttrs (drv: {
+            cmakeFlags = drv.cmakeFlags ++ [
+              (lib.cmakeFeature "LLVM_TARGETS_TO_BUILD" "X86;WebAssembly")
+            ];
+          });
+
+          bintools-unwrapped = pkgs.llvmPackages_latest.bintools-unwrapped.overrideAttrs (drv: {
+            cmakeFlags = (drv.cmakeFlags or [ ]) ++ [ (lib.cmakeFeature "LLVM_TARGETS_TO_BUILD" "X86;WebAssembly") ];
+          });
+
+          libllvm = pkgs.llvmPackages_latest.libllvm.overrideAttrs (drv: {
+            cmakeFlags = (drv.cmakeFlags or [ ]) ++ [ (lib.cmakeFeature "LLVM_TARGETS_TO_BUILD" "X86;WebAssembly") ];
+          });
+
+          compiler-rt-no-libc = pkgs.llvmPackages_latest.compiler-rt-no-libc.overrideAttrs (drv: {
+            cmakeFlags = (drv.cmakeFlags or [ ]) ++ [ (lib.cmakeFeature "LLVM_TARGETS_TO_BUILD" "X86;WebAssembly") ];
+          });
+
+          pkgs' = import inputs.nixpkgs {
+            inherit system;
+            overlays = [
+              (final: prev: {
+                llvmPackages_latest = prev.llvmPackages_latest // {
+                  inherit clang-unwrapped bintools-unwrapped libllvm compiler-rt-no-libc;
+                };
+
+              })
+            ];
+          };
+          stage0 = pkgs'.callPackage ./stage0 {
+            inherit version;
+          };
 
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
@@ -82,7 +113,9 @@
           };
 
           packages = {
-            lscz = stage0.lscz;
+            inherit (stage0) lscz wasi-libc clang myLLVM;
+            w = pkgs'.llvmPackages_serene.clang;
+
             docs = docs;
           };
 

@@ -56,4 +56,5 @@ _minted
 *.tex
 *.pdf
 \.#*
-stage0/lscz.wasm
+stage0/build/
+lscz.wasm
