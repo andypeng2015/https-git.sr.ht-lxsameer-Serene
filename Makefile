@@ -21,8 +21,8 @@ BUILD_DIR ?= $(CURDIR)/build/
 
 include stage0/lscz/Makefile
 
-all: stage0
-clean: stage0-clean
+all: stage0 stage0-native
+clean: clean-stage0
 	find $(CURDIR) -iname "*~" -delete
 	rm -rf $(BUILD_DIR)
 

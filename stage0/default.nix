@@ -19,6 +19,7 @@
 , wabt
 , fetchFromGitHub
 , compiledb
+, cppcheck
 , llvmPackages_latest
   # ^^^ This has to have WebAssembly support otherwise it will not work
 , wamr
@@ -103,6 +104,15 @@ let
     #! ${stdenv.shell}
     ${zig}/bin/zig cc "$@"
   '';
+
+  mocked-make = writeScriptBin "m" ''
+    #! ${stdenv.shell}
+    set -ex
+    ${compiledb}/bin/compiledb make -j 30 LD='zig-cc' CC='zig-cc' \
+         SYSROOT=${wasi-libc}/sysroot \
+         EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@"
+  '';
+
   make-lscz = writeScriptBin "make-lscz" ''
     #! ${stdenv.shell}
     set -ex
@@ -112,10 +122,16 @@ let
          EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@"
   '';
 
-  lscz = writeScriptBin "lscz" ''
+  lscz-wasi = writeScriptBin "lscz-wasi" ''
     #! ${stdenv.shell}
     set -ex
-    ${wamr}/bin/iwasm ./stage0/lscz/build/lscz.wasm
+    ${wamr}/bin/iwasm ./build/stage0/lscz/lscz.wasm "$@"
+  '';
+
+  lscz-native = writeScriptBin "lscz-native" ''
+    #! ${stdenv.shell}
+    set -ex
+    ./build/stage0/lscz/lscz "$@"
   '';
 
   nativeBuildInputs = [
@@ -123,10 +139,12 @@ let
     zig
     make-lscz
     wamr
-    lscz
     zigcc
     llvmPackages_latest.clang-tools
-
+    cppcheck
+    mocked-make
+    lscz-native
+    lscz-wasi
   ];
 in
-{ inherit wasi-libc nativeBuildInputs make-lscz lscz; }
+{ inherit wasi-libc nativeBuildInputs mocked-make; }

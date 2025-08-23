@@ -31,61 +31,94 @@ ifeq ($(origin AR), default)
 AR = $(patsubst %clang,%llvm-ar,$(filter-out ccache sccache,$(CC)))
 endif
 
-VERSION ?= 0.0.0.
-EXTRA_CFLAGS ?= -DNDEBUG
-# The directory should contain wasi-libc's sysroot
-SYSROOT ?= $(CURDIR)/sysroot
+VERSION   ?= 0.0.0.
+SANITIZER ?= 1
 
+EXTRA_CFLAGS  ?=
+EXTRA_LDFLAGS ?=
+
+SYSROOT        ?= $(CURDIR)/sysroot
 LSCZ_BUILD_DIR ?= $(BUILD_DIR)/stage0/lscz
-
-LSCZ_DIR := $(dir $(lastword $(MAKEFILE_LIST)))
+LSCZ_DIR        := $(dir $(lastword $(MAKEFILE_LIST)))
 
 # Sources and objects
-SRCS := $(LSCZ_DIR)/main.c
-OBJS := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/%.o,$(SRCS))
+SRCS  := $(LSCZ_DIR)/main.c \
+          $(LSCZ_DIR)/readline.c
+OBJS  := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/%.o,$(SRCS))
+OBJS_NATIVE := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/native_%.o,$(SRCS))
 
-CFLAGS := \
+# --------------------------------------------------
+# Flags
+# --------------------------------------------------
+WASI_CFLAGS := \
 	--target=wasm32-wasi \
 	--sysroot=$(SYSROOT) \
-	-std=c11 \
-	-Wall -Wextra -Wpedantic -Werror -O2 \
+	-std=c23 -Wall -Wextra -Wpedantic -Werror -O2 \
 	-D _FILE_OFFSET_BITS=64 \
-	-fno-stack-protector \
-	-fno-exceptions \
-	-fno-rtti \
-	-fno-unwind-tables \
-	-fno-asynchronous-unwind-tables \
+	-fno-stack-protector -fno-exceptions -fno-rtti \
+	-fno-unwind-tables -fno-asynchronous-unwind-tables \
 	$(EXTRA_CFLAGS)
 
-LDFLAGS := \
-	-target wasm32-wasi \
+WASI_LDFLAGS := \
+	--target=wasm32-wasi \
 	--sysroot=$(SYSROOT) \
-	-Oz \
-	-fuse-ld=lld \
-	-Wl,--gc-sections \
-	-Wl,--no-entry \
-	--rtlib=compiler-rt
+	-Oz -fuse-ld=lld \
+	-Wl,--gc-sections -Wl,--no-entry \
+	$(EXTRA_LDFLAGS)
+
+NATIVE_CFLAGS := \
+	-std=c23 -Wall -Wextra -Wpedantic -Werror -O2 \
+	-D _FILE_OFFSET_BITS=64 \
+	$(EXTRA_CFLAGS)
+
+NATIVE_LDFLAGS := \
+	-Oz -fuse-ld=lld \
+	$(EXTRA_LDFLAGS)
+
+# Sanitizers only make sense on native builds
+ifeq ($(SANITIZER),1)
+  NATIVE_CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer -g
+  NATIVE_LDFLAGS += -fsanitize=address,undefined
+endif
+
+# --------------------------------------------------
+# Targets
+# --------------------------------------------------
+TARGET_WASI   := lscz.wasm
+TARGET_NATIVE := lscz
 
 
-TARGET := lscz.wasm
+# --- WASI build ---
+stage0: setup $(TARGET_WASI)
 
-# ---- Rules ----
-stage0: setup $(TARGET)
-
-$(TARGET): $(OBJS)
-	@echo "--- Linking Stage0 ---"
-	$(LD) $(LDFLAGS) -o $(LSCZ_BUILD_DIR)/$@ $^
+$(TARGET_WASI): $(OBJS)
+	@echo "--- Linking WASI Stage0 $^ ---"
+	$(CC) $(WASI_LDFLAGS) -o $(LSCZ_BUILD_DIR)/$@ $^
 	@echo ""
 
 $(LSCZ_BUILD_DIR)/%.o: $(LSCZ_DIR)/%.c
-	@echo "--- Compiling Stage0 ---"
-	$(CC) $(CFLAGS) -c $< -o $@
+	@echo "--- Compiling WASI Stage0 $< ---"
+	$(CC) $(WASI_CFLAGS) -c $< -o $@
 	@echo ""
 
+# --- Native build ---
+stage0-native: setup $(TARGET_NATIVE)
+
+$(TARGET_NATIVE): $(OBJS_NATIVE)
+	@echo "--- Linking Native $^ ---"
+	$(CC) $(NATIVE_LDFLAGS) -o $(LSCZ_BUILD_DIR)/$@ $^
+	@echo ""
+
+$(LSCZ_BUILD_DIR)/native_%.o: $(LSCZ_DIR)/%.c
+	@echo "--- Compiling Native Stage0 $< ---"
+	$(CC) $(NATIVE_CFLAGS) -c $< -o $@
+	@echo ""
+
+# --- Utility ---
 setup:
 	mkdir -p $(LSCZ_BUILD_DIR)
+
 clean-stage0:
 	rm -rf $(LSCZ_BUILD_DIR)
 
-
-.PHONY: stage0 stage0-clean
+.PHONY: stage0 stage0-native clean-stage0 all

@@ -16,11 +16,11 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-
 #pragma once
 #include <assert.h>
 
 #define UNUSED(x) (void)(x)
+#define EXPORT_AS(x) __attribute__((export_name(x)))
 
 /* static inline void ensure_nonnull(const void *p, const char *name, const char *msg, */
 /*                                   const char *file, int line); */
