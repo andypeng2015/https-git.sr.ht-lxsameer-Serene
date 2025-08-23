@@ -18,9 +18,9 @@
 , version
 , wabt
 , fetchFromGitHub
+, compiledb
 , llvmPackages_latest
   # ^^^ This has to have WebAssembly support otherwise it will not work
-, bear
 , wamr
 , writeScriptBin
 , writeText
@@ -98,10 +98,16 @@ let
     "-isystem ${llvmPackages_latest.clang-unwrapped.lib}/lib/clang/${llvm-major}/include"
   ];
 
+  # The compile db and bear have trouble with compilers that need subcommands like `zig cc`
+  zigcc = writeScriptBin "zig-cc" ''
+    #! ${stdenv.shell}
+    ${zig}/bin/zig cc "$@"
+  '';
   make-lscz = writeScriptBin "make-lscz" ''
     #! ${stdenv.shell}
     set -ex
-    ${bear}/bin/bear -- make -C ./stage0/lscz/ -j 30 LD='zig cc' CC='zig cc' \
+    echo "${zigcc}/bin/clang-21"
+    ${compiledb}/bin/compiledb make -j 30 LD='zig-cc' CC='zig-cc' \
          SYSROOT=${wasi-libc}/sysroot \
          EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@"
   '';
@@ -115,10 +121,12 @@ let
   nativeBuildInputs = [
     wabt
     zig
-    bear
     make-lscz
     wamr
     lscz
+    zigcc
+    llvmPackages_latest.clang-tools
+
   ];
 in
 { inherit wasi-libc nativeBuildInputs make-lscz lscz; }
