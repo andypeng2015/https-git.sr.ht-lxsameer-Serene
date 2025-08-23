@@ -98,20 +98,27 @@ let
     "-isystem ${llvmPackages_latest.clang-unwrapped.lib}/lib/clang/${llvm-major}/include"
   ];
 
-  build-lscz = writeScriptBin "build-lscz" ''
+  make-lscz = writeScriptBin "make-lscz" ''
     #! ${stdenv.shell}
     set -ex
-    ${bear}/bin/bear -- make -j 30 LD='zig cc' CC='zig cc' \
+    ${bear}/bin/bear -- make -C ./stage0/lscz/ -j 30 LD='zig cc' CC='zig cc' \
          SYSROOT=${wasi-libc}/sysroot \
-         EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}"
+         EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@"
+  '';
+
+  lscz = writeScriptBin "lscz" ''
+    #! ${stdenv.shell}
+    set -ex
+    ${wamr}/bin/iwasm ./stage0/lscz/build/lscz.wasm
   '';
 
   nativeBuildInputs = [
     wabt
     zig
     bear
-    build-lscz
+    make-lscz
     wamr
+    lscz
   ];
 in
-{ inherit wasi-libc nativeBuildInputs build-lscz; }
+{ inherit wasi-libc nativeBuildInputs make-lscz lscz; }

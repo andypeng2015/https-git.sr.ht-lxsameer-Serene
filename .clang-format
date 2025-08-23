@@ -1,0 +1,36 @@
+# Global Options Go Here
+IndentWidth: 2
+ColumnLimit: 100
+---
+Language: C
+BasedOnStyle: LLVM
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+AlignConsecutiveMacros: true
+ForEachMacros: []
+IndentWidth: 2
+AlignConsecutiveAssignments: Consecutive
+AlignConsecutiveBitFields: Consecutive
+AlignEscapedNewlines: Left
+AlwaysBreakTemplateDeclarations: Yes
+IncludeBlocks: Regroup
+IncludeCategories:
+  - Regex: '^"'
+    Priority: 6
+    SortPriority: 6
+    CaseSensitive: true
+  - Regex: '^<(readline)/'
+    Priority: 2
+    SortPriority: 2
+    CaseSensitive: true
+  - Regex: '^<(llvm|llvm-c|clang|clang-c|mlir)/'
+    Priority: 3
+    SortPriority: 3
+    CaseSensitive: true
+  - Regex: '<[[:alnum:].]+>'
+    Priority: 5
+  - Regex: '.*'
+    Priority: 1
+    SortPriority: 1
+SortIncludes: true
+SortUsingDeclarations: true

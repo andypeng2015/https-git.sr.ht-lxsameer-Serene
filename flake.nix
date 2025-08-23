@@ -41,30 +41,7 @@
             ];
           });
 
-          bintools-unwrapped = pkgs.llvmPackages_latest.bintools-unwrapped.overrideAttrs (drv: {
-            cmakeFlags = (drv.cmakeFlags or [ ]) ++ [ (lib.cmakeFeature "LLVM_TARGETS_TO_BUILD" "X86;WebAssembly") ];
-          });
-
-          libllvm = pkgs.llvmPackages_latest.libllvm.overrideAttrs (drv: {
-            cmakeFlags = (drv.cmakeFlags or [ ]) ++ [ (lib.cmakeFeature "LLVM_TARGETS_TO_BUILD" "X86;WebAssembly") ];
-          });
-
-          compiler-rt-no-libc = pkgs.llvmPackages_latest.compiler-rt-no-libc.overrideAttrs (drv: {
-            cmakeFlags = (drv.cmakeFlags or [ ]) ++ [ (lib.cmakeFeature "LLVM_TARGETS_TO_BUILD" "X86;WebAssembly") ];
-          });
-
-          pkgs' = import inputs.nixpkgs {
-            inherit system;
-            overlays = [
-              (final: prev: {
-                llvmPackages_latest = prev.llvmPackages_latest // {
-                  inherit clang-unwrapped bintools-unwrapped libllvm compiler-rt-no-libc;
-                };
-
-              })
-            ];
-          };
-          stage0 = pkgs'.callPackage ./stage0 {
+          stage0 = pkgs.callPackage ./stage0 {
             inherit version;
           };
 
@@ -80,19 +57,10 @@
                 enable = true;
                 settings.flags = "--exclude-link-local --verbose --exclude gnu.org";
               };
-              golangci-lint = {
+              clang-format = {
                 enable = true;
-                files = "^stage0/.*\\.go$";
-                excludes = [ "^stage0/vendor/.*" ];
-                # Pass args to golangci-lint (uses golangci-lint run by default)
-                # -c points to config in repo root (adjust if yours is elsewhere)
-                args = [
-                  "--config"
-                  "./stage0/.golangci.yml"
-                  "--out-format"
-                  "colored-line-number"
-                  "./stage0/..."
-                ];
+                types_or = pkgs.lib.mkForce [ "c" ];
+                package = pkgs.llvmPackages_latest.clang-tools;
               };
 
             };
@@ -113,9 +81,7 @@
           };
 
           packages = {
-            inherit (stage0) lscz wasi-libc clang myLLVM;
-            w = pkgs'.llvmPackages_serene.clang;
-
+            inherit (stage0) lscz wasi-libc;
             docs = docs;
           };
 
