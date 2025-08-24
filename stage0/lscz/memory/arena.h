@@ -26,91 +26,84 @@
 #include <stdlib.h>
 #include <string.h>
 
-static inline void *arena_malloc(size_t n) {
-  void *p = malloc(n);
-  CHECK_PTR_MSG(p, "Couldn't allocate memory for the Arena. Probably OOM.");
-  return p;
-}
-
 typedef struct Arena {
+  // Pointer to the next possible page
   struct Arena *next;
   size_t used, cap;
   unsigned char data[];
 } Arena;
 
-static inline Arena *arena_make() {
-  Arena *b = (Arena *)arena_malloc(sizeof(Arena) + ARENA_BLOCK_SIZE);
+/** Create a new arena returning a pointer to it's head
+ * Each arena may have multiple pages.
+ *
+ * @param size_factor is a number that dictates how big the arena should be.
+ * The arena size will be calculated like:
+ * (size_factor * ARENA_BLOCK_SIZE)
+ */
+static inline Arena *arena_make(size_t size_factor) {
+  // Since we're targeting wasm and wasi's memory grows in chunks of 64kb
+  // We allocate pages that are multiples of 64kb
+  Arena *b = (Arena *)malloc(ARENA_BLOCK_SIZE);
   b->next = nullptr;
-  b->used = 0;
-  b->cap = ARENA_BLOCK_SIZE;
+  b->used = sizeof(Arena);
+  b->cap = ARENA_BLOCK_SIZE * size_factor;
 
   return b;
 }
 
-static inline void arena_destroy(Arena *A) {
-  for (ArenaBlock *b = A->head; b;) {
-    ArenaBlock *n = b->next;
-    free(b);
-    b = n;
-  }
-  A->head = nullptr;
-}
-
-static inline void arena_clear(Arena *A) {
-  if (!A->head) {
+// Destro an arena with its pages
+static inline void arena_destroy(Arena *a) {
+  if (a == nullptr) {
     return;
   }
-  ArenaBlock *keep = A->head;
-  for (ArenaBlock *b = keep->next; b;) {
-    ArenaBlock *n = b->next;
+
+  Arena *b = a->next;
+  do {
+    if (b == nullptr) {
+      break;
+    }
+    Arena *n = b->next;
     free(b);
     b = n;
-  }
-  keep->next = nullptr;
-  keep->used = 0;
+  } while (1);
 }
 
-static inline void arena_push_block(Arena *A, size_t need) {
-  size_t cap = ARENA_BLOCK_SIZE;
-  size_t min = need + alignof(max_align_t);
-  if (min > cap) {
-    size_t blocks = (min + ARENA_BLOCK_SIZE - 1) / ARENA_BLOCK_SIZE;
-    cap = blocks * ARENA_BLOCK_SIZE;
-  }
-  ArenaBlock *b = (ArenaBlock *)arena_malloc(sizeof(ArenaBlock) + cap);
-  b->next = A->head;
-  b->used = 0;
-  b->cap = cap;
-  A->head = b;
+// This is a private function, that allocates memory in the given arena.
+// The arena must already have been checked for capacity
+static inline void *arena_safe_to_allocate(Arena *a, size_t need) {
+  CHECK_PTR(a);
+  size_t align = sizeof(max_align_t);
+  uintptr_t base = (uintptr_t)a->data + a->used;
+  uintptr_t aligned = (base + (align - 1)) & ~(uintptr_t)(align - 1);
+  size_t padding = (size_t)(aligned - base);
+
+  assert(aligned + need <= (uintptr_t)a->data + a->cap);
+  a->used += padding + need;
+  return (void *)aligned;
 }
 
-static inline void *arena_alloc_align(Arena *A, size_t n, size_t align) {
-  if (align < alignof(max_align_t)) {
-    align = alignof(max_align_t);
-  }
+[[gnu::malloc]] static inline void *allocate(Arena *a, size_t need) {
+  CHECK_PTR(a);
 
-  if (!A->head) {
-    arena_push_block(A, n + align);
-  }
+  size_t actual = need + alignof(max_align_t);
 
-  for (;;) {
-    ArenaBlock *b = A->head;
-    uintptr_t base = (uintptr_t)b->data + b->used;
-    uintptr_t aligned = (base + (align - 1)) & ~(uintptr_t)(align - 1);
-    size_t padding = (size_t)(aligned - base);
-    if (aligned + n <= (uintptr_t)b->data + b->cap) {
-      b->used += padding + n;
-      return (void *)aligned;
-    }
-    arena_push_block(A, n + align);
+  if (actual < a->cap) {
+    return arena_safe_to_allocate(a, need);
   }
+  // TODO: If we ever needed to grow the Arena, we need to implement it
+  // here. For now just return 0
+  //
+  // size_t blocks = (min + ARENA_BLOCK_SIZE - 1) / ARENA_BLOCK_SIZE;
+  // cap = blocks * ARENA_BLOCK_SIZE;
+  return 0;
 }
+
 #define arena_alloc(A, T) ((T *)arena_alloc_align((A), sizeof(T), alignof(T)))
 #define arena_alloc_n(A, T, N) ((T *)arena_alloc_align((A), (sizeof(T) * (N)), alignof(T)))
 
-static inline char *arena_strdup(Arena *A, const char *s) {
-  size_t len = strlen(s);
-  char *p = arena_alloc_n(A, char, len + 1);
-  memcpy(p, s, len + 1);
-  return p;
-}
+/* static inline char *arena_strdup(Arena *A, const char *s) { */
+/*   size_t len = strlen(s); */
+/*   char *p = arena_alloc_n(A, char, len + 1); */
+/*   memcpy(p, s, len + 1); */
+/*   return p; */
+/* } */
