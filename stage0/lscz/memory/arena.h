@@ -26,26 +26,26 @@
 #include <stdlib.h>
 #include <string.h>
 
-static inline void *xmalloc(size_t n) {
+static inline void *arena_malloc(size_t n) {
   void *p = malloc(n);
-  if (!p) {
-    fputs("OOM\n", stderr);
-    abort();
-  }
+  CHECK_PTR_MSG(p, "Couldn't allocate memory for the Arena. Probably OOM.");
   return p;
 }
 
-typedef struct ArenaBlock {
-  struct ArenaBlock *next;
+typedef struct Arena {
+  struct Arena *next;
   size_t used, cap;
   unsigned char data[];
-} ArenaBlock;
-
-typedef struct Arena {
-  ArenaBlock *head;
 } Arena;
 
-static inline void arena_init(Arena *A) { A->head = NULL; }
+static inline Arena *arena_make() {
+  Arena *b = (Arena *)arena_malloc(sizeof(Arena) + ARENA_BLOCK_SIZE);
+  b->next = nullptr;
+  b->used = 0;
+  b->cap = ARENA_BLOCK_SIZE;
+
+  return b;
+}
 
 static inline void arena_destroy(Arena *A) {
   for (ArenaBlock *b = A->head; b;) {
@@ -53,7 +53,7 @@ static inline void arena_destroy(Arena *A) {
     free(b);
     b = n;
   }
-  A->head = NULL;
+  A->head = nullptr;
 }
 
 static inline void arena_clear(Arena *A) {
@@ -66,7 +66,7 @@ static inline void arena_clear(Arena *A) {
     free(b);
     b = n;
   }
-  keep->next = NULL;
+  keep->next = nullptr;
   keep->used = 0;
 }
 
@@ -77,7 +77,7 @@ static inline void arena_push_block(Arena *A, size_t need) {
     size_t blocks = (min + ARENA_BLOCK_SIZE - 1) / ARENA_BLOCK_SIZE;
     cap = blocks * ARENA_BLOCK_SIZE;
   }
-  ArenaBlock *b = (ArenaBlock *)xmalloc(sizeof(ArenaBlock) + cap);
+  ArenaBlock *b = (ArenaBlock *)arena_malloc(sizeof(ArenaBlock) + cap);
   b->next = A->head;
   b->used = 0;
   b->cap = cap;
@@ -85,10 +85,13 @@ static inline void arena_push_block(Arena *A, size_t need) {
 }
 
 static inline void *arena_alloc_align(Arena *A, size_t n, size_t align) {
-  if (align < alignof(max_align_t))
+  if (align < alignof(max_align_t)) {
     align = alignof(max_align_t);
-  if (!A->head)
+  }
+
+  if (!A->head) {
     arena_push_block(A, n + align);
+  }
 
   for (;;) {
     ArenaBlock *b = A->head;
@@ -102,7 +105,6 @@ static inline void *arena_alloc_align(Arena *A, size_t n, size_t align) {
     arena_push_block(A, n + align);
   }
 }
-
 #define arena_alloc(A, T) ((T *)arena_alloc_align((A), sizeof(T), alignof(T)))
 #define arena_alloc_n(A, T, N) ((T *)arena_alloc_align((A), (sizeof(T) * (N)), alignof(T)))
 
