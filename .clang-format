@@ -6,9 +6,13 @@ Language: C
 BasedOnStyle: LLVM
 AllowShortIfStatementsOnASingleLine: false
 AllowShortLoopsOnASingleLine: false
+AllowShortBlocksOnASingleLine: true
 AlignConsecutiveMacros: true
 ForEachMacros: []
 IndentWidth: 2
+IndentCaseBlocks: false
+IndentCaseLabels: true
+InsertBraces: true
 AlignConsecutiveAssignments: Consecutive
 AlignConsecutiveBitFields: Consecutive
 AlignEscapedNewlines: Left

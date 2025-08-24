@@ -17,13 +17,38 @@
  */
 
 #pragma once
-#include <assert.h>
+#include "arena.h"
+#include "common.h"
+#include "sym.h"
+#include "value.h"
 
-#define UNUSED(x) (void)(x)
-#define EXPORT_AS(x) __attribute__((export_name(x)))
+typedef struct Reader {
+  FILE *f;
+  int ch;
+  Arena *arena; // we use PERM for AST nodes
+  SymTbl *syms;
+} Reader;
 
-/* static inline void ensure_nonnull(const void *p, const char *name, const char *msg, */
-/*                                   const char *file, int line); */
+static inline void rd_init(Reader *R, FILE *f, Arena *A, SymTbl *T) {
+  R->f = f;
+  R->arena = A;
+  R->syms = T;
+  R->ch = fgetc(f);
+}
+static inline void rd_next(Reader *R) { R->ch = fgetc(R->f); }
+static inline void rd_skip_ws(Reader *R) {
+  while (R->ch != EOF) {
+    if (isspace(R->ch)) {
+      rd_next(R);
+      continue;
+    }
+    if (R->ch == ';') {
+      while (R->ch != EOF && R->ch != '\n')
+        rd_next(R);
+      continue;
+    }
+    break;
+  }
+}
 
-/* #define CHECK_PTR(ptr) CHECK_PTR_MSG(ptr, "Panic: Null pointer") */
-/* #define CHECK_PTR_MSG(ptr, msg) ensure_nonnull((ptr), #ptr, msg, __FILE__, __LINE__) */
+Val *read_expr(Reader *R);

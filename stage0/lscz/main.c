@@ -16,8 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "common.h"
+#include "memory/arena.h"
 #include "readline.h"
-#include "utils.h"
 
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,7 +28,7 @@ int main(int argc, const char *argv[]) {
   UNUSED(argc);
   UNUSED(argv);
   char *line;
-  while ((line = readline("prompt> ")) != NULL) {
+  while ((line = readline("λ> ")) != NULL) {
     printf("You typed: %s\n", line);
     free(line);
   }

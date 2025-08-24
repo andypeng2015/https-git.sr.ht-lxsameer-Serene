@@ -50,11 +50,14 @@ OBJS_NATIVE := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/native_%.o,$(SRCS))
 # --------------------------------------------------
 # Flags
 # --------------------------------------------------
+COMMON_CFLAGS := -std=c23 -Wall -Wextra -Wpedantic -Werror -O2 \
+		-D _FILE_OFFSET_BITS=64 \
+		-I$(LSCZ_DIR)
+
 WASI_CFLAGS := \
 	--target=wasm32-wasi \
 	--sysroot=$(SYSROOT) \
-	-std=c23 -Wall -Wextra -Wpedantic -Werror -O2 \
-	-D _FILE_OFFSET_BITS=64 \
+	$(COMMON_CFLAGS) \
 	-fno-stack-protector -fno-exceptions -fno-rtti \
 	-fno-unwind-tables -fno-asynchronous-unwind-tables \
 	$(EXTRA_CFLAGS)
@@ -62,6 +65,7 @@ WASI_CFLAGS := \
 WASI_LDFLAGS := \
 	--target=wasm32-wasi \
 	--sysroot=$(SYSROOT) \
+	$(COMMON_CFLAGS) \
 	-Oz -fuse-ld=lld \
 	-Wl,--gc-sections -Wl,--no-entry \
 	$(EXTRA_LDFLAGS)
