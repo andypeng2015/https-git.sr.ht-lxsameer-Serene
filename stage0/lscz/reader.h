@@ -17,38 +17,46 @@
  */
 
 #pragma once
-#include "arena.h"
-#include "common.h"
-#include "sym.h"
-#include "value.h"
 
-typedef struct Reader {
-  FILE *f;
-  int ch;
-  Arena *arena; // we use PERM for AST nodes
-  SymTbl *syms;
-} Reader;
+/* NOTES
+ *   * No tokenizer: we parse directly from the input in one pass.
+ *   * Grammar (minimal):
+ *       form       := atom | number | string | list | seq | quote | quasiquote
+ *       atom       := <non-empty run of non-delim, non-space bytes>
+ *       number     := per C strtod() if token parses fully (not just "+"/"-")
+ *       string     := '"' { byte | escapes } '"' (escapes: \n \r \t \" \\)
+ *       list       := '(' { form } ')'
+ *       seq        := '[' { form } ']'
+ *       quote      := '\'' form          -> (SQuote)
+ *       quasiquote := '`'  form          -> (SQuasiQuote)
+ *     Semicolons ';' start line comments until newline.
+ *   * Top-level result is an SList containing all top-level forms in order.
+ *
+ *   This is intentionally small and pragmatic for a Lisp bootstrap reader.
+ */
 
-static inline void rd_init(Reader *R, FILE *f, Arena *A, SymTbl *T) {
-  R->f = f;
-  R->arena = A;
-  R->syms = T;
-  R->ch = fgetc(f);
-}
-static inline void rd_next(Reader *R) { R->ch = fgetc(R->f); }
-static inline void rd_skip_ws(Reader *R) {
-  while (R->ch != EOF) {
-    if (isspace(R->ch)) {
-      rd_next(R);
-      continue;
-    }
-    if (R->ch == ';') {
-      while (R->ch != EOF && R->ch != '\n')
-        rd_next(R);
-      continue;
-    }
-    break;
-  }
-}
+#include "syntax/core.h"
+#include "utf8.h"
 
-Val *read_expr(Reader *R);
+#include <assert.h>
+#include <stdbool.h>
+#include <stddef.h>
+
+#include <stdlib.h>
+#include <string.h>
+
+typedef struct Arena Arena;
+typedef struct Compiler Compiler;
+
+typedef struct ParseResult {
+  // SSeq of top-level forms (or NULL on error)
+  Syntax *root;
+  const char *error;
+  size_t err_line;
+  size_t err_col;
+  size_t err_offset;
+} ParseResult;
+
+// Parse entire input into a single SSeq node of top-level forms.
+// On error, .root = NULL and error fields are set.
+ParseResult reader_read(Compiler *c, const char *input);

@@ -35,7 +35,6 @@ static int cmd_repl(CompilerConfig *c, char **argv) {
   UNUSED(compiler);
   char *line;
   while ((line = readline("λ> ")) != NULL) {
-    printf("You typed: %s\n", line);
     free(line);
   }
   return 0;

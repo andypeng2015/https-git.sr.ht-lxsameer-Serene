@@ -43,7 +43,9 @@ LSCZ_DIR        := $(dir $(lastword $(MAKEFILE_LIST)))
 
 # Sources and objects
 SRCS  := $(LSCZ_DIR)/main.c \
-          $(LSCZ_DIR)/readline.c
+         $(LSCZ_DIR)/readline.c \
+	 $(LSCZ_DIR)/reader.c
+
 OBJS  := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/%.o,$(SRCS))
 OBJS_NATIVE := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/native_%.o,$(SRCS))
 

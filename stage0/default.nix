@@ -110,7 +110,7 @@ let
     set -ex
     ${compiledb}/bin/compiledb make -j 30 LD='zig-cc' CC='zig-cc' \
          SYSROOT=${wasi-libc}/sysroot \
-         EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@"
+         EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@" // https://github.com/WebAssembly/wasi-libc/issues/619#issuecomment-3218741011
   '';
 
   make-lscz = writeScriptBin "make-lscz" ''
