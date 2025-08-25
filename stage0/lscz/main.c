@@ -17,20 +17,83 @@
  */
 
 #include "common.h"
-#include "memory/arena.h"
+#include "compiler.h"
 #include "readline.h"
+
+#define OPTPARSE_IMPLEMENTATION
+#include "optparse.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-int main(int argc, const char *argv[]) {
-  UNUSED(argc);
+static int cmd_repl(CompilerConfig *c, char **argv) {
   UNUSED(argv);
+  UNUSED(c);
+  Compiler *compiler = compiler_init(*c);
+
+  UNUSED(compiler);
   char *line;
   while ((line = readline("λ> ")) != NULL) {
     printf("You typed: %s\n", line);
     free(line);
   }
   return 0;
+}
+
+static int cmd_compile(CompilerConfig *c, char **argv) {
+  UNUSED(argv);
+  UNUSED(c);
+  fprintf(stderr, "Not implemented yet.");
+  return 1;
+}
+
+static void usage(FILE *f) {
+  fprintf(f, "usage: lscz [-h] <repl|compile> [OPTION]...\n");
+}
+
+int main(int argc, char *argv[]) {
+  UNUSED(argc);
+  int i, option;
+  char **subargv;
+  struct optparse options;
+
+  size_t number_of_load_paths = 0;
+  CompilerConfig config       = {0};
+
+  static const struct {
+    char name[8];
+    int (*cmd)(CompilerConfig *, char **);
+  } cmds[] = {
+      {"repl", cmd_repl},
+      {"compile", cmd_compile},
+  };
+
+  int ncmds = sizeof(cmds) / sizeof(*cmds);
+
+  optparse_init(&options, argv);
+  options.permute = 0;
+  while ((option = optparse(&options, "l:h")) != -1) {
+    switch (option) {
+      case 'h':
+        usage(stdout);
+        return 0;
+      case 'l':
+        config.load_paths[number_of_load_paths++] = options.optarg;
+    }
+  }
+  subargv = argv + options.optind;
+  if (!subargv[0]) {
+    fprintf(stderr, "%s: missing subcommand\n", argv[0]);
+    usage(stderr);
+    return 1;
+  }
+
+  for (i = 0; i < ncmds; i++) {
+    if (!strcmp(cmds[i].name, subargv[0])) {
+      return cmds[i].cmd(&config, subargv);
+    }
+  }
+  fprintf(stderr, "%s: invalid subcommand: %s\n", argv[0], subargv[0]);
+  return 1;
 }

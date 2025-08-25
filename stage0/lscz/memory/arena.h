@@ -20,6 +20,7 @@
 #include "common.h"
 #include "config.h"
 
+#include <assert.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -43,6 +44,7 @@ typedef struct Arena {
 static inline Arena *arena_make(size_t size_factor) {
   // Since we're targeting wasm and wasi's memory grows in chunks of 64kb
   // We allocate pages that are multiples of 64kb
+  LOG_TRACE("Creating an arena with size factor of: %d", size_factor);
   Arena *b = (Arena *)malloc(ARENA_BLOCK_SIZE);
   b->next = nullptr;
   b->used = sizeof(Arena);
@@ -54,9 +56,11 @@ static inline Arena *arena_make(size_t size_factor) {
 // Destro an arena with its pages
 static inline void arena_destroy(Arena *a) {
   if (a == nullptr) {
+    LOG_DEBUG("The given arena pointer is NULL");
     return;
   }
 
+  LOG_TRACE("Destroying an arena");
   Arena *b = a->next;
   do {
     if (b == nullptr) {
@@ -72,11 +76,14 @@ static inline void arena_destroy(Arena *a) {
 // The arena must already have been checked for capacity
 static inline void *arena_safe_to_allocate(Arena *a, size_t need) {
   CHECK_PTR(a);
+  LOG_TRACE("Allocating %d bytes on arena %#x", need, a);
+  LOG_TRACE("Arena: used: %d, cap: %d", a->used, a->cap);
   size_t align = sizeof(max_align_t);
   uintptr_t base = (uintptr_t)a->data + a->used;
   uintptr_t aligned = (base + (align - 1)) & ~(uintptr_t)(align - 1);
   size_t padding = (size_t)(aligned - base);
 
+  LOG_TRACE("Align: %d, Base: %d, Aligned: %d, Padding: %d", align, base, aligned, padding);
   assert(aligned + need <= (uintptr_t)a->data + a->cap);
   a->used += padding + need;
   return (void *)aligned;
@@ -84,7 +91,7 @@ static inline void *arena_safe_to_allocate(Arena *a, size_t need) {
 
 [[gnu::malloc]] static inline void *allocate(Arena *a, size_t need) {
   CHECK_PTR(a);
-
+  LOG_TRACE("Try allocating %d bytes on %#x arena", need, a);
   size_t actual = need + alignof(max_align_t);
 
   if (actual < a->cap) {
@@ -95,7 +102,8 @@ static inline void *arena_safe_to_allocate(Arena *a, size_t need) {
   //
   // size_t blocks = (min + ARENA_BLOCK_SIZE - 1) / ARENA_BLOCK_SIZE;
   // cap = blocks * ARENA_BLOCK_SIZE;
-  return 0;
+  LOG_WARN("Not enough space at arena %#x", a);
+  return nullptr;
 }
 
 #define arena_alloc(A, T) ((T *)arena_alloc_align((A), sizeof(T), alignof(T)))

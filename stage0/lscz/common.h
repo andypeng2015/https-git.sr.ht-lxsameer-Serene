@@ -18,7 +18,9 @@
 
 #pragma once
 
+#include "config.h"
 #include <assert.h>
+#include <stdarg.h>
 #include <stdbool.h>
 #include <stddef.h> // max_align_t
 #include <stdio.h>
@@ -27,13 +29,40 @@
 #define UNUSED(x) (void)(x)
 #define EXPORT_AS(x) __attribute__((export_name(x)))
 
-typedef struct Compiler Compiler;
+#if defined(__GNUC__) || defined(__clang__)
+#define likely(x) __builtin_expect(!!(x), 1)
+#define unlikely(x) __builtin_expect(!!(x), 0)
+#else
+#define likely(x) (x)
+#define unlikely(x) (x)
+#endif
 
+typedef struct Compiler Compiler;
 void compiler_shutdown(Compiler *c);
+
+static inline void lscz_log(log_level_t level, const char *file, int line, const char *fmt, ...) {
+  if (level >= DEFAULT_LOG_LEVEL) {
+    va_list args;
+    va_start(args, fmt);
+    printf("[%s][%s:%d] ", log_level_to_string(level), file, line);
+    vprintf(fmt, args);
+    printf("\n");
+    va_end(args);
+  }
+}
+
+// TODO: Make these macros noop depending on the DEFAULT_LOG_LEVEL at compile time
+#define LOG_TRACE(...) lscz_log(TRACE, __FILE__, __LINE__, __VA_ARGS__)
+#define LOG_DEBUG(...) lscz_log(DEBUG, __FILE__, __LINE__, __VA_ARGS__)
+#define LOG_INFO(...) lscz_log(INFO, __FILE__, __LINE__, __VA_ARGS__)
+#define LOG_WARN(...) lscz_log(WARN, __FILE__, __LINE__, __VA_ARGS__)
+#define LOG_ERROR(...) lscz_log(ERR, __FILE__, __LINE__, __VA_ARGS__)
+#define LOG_FATAL(...) lscz_log(FATAL, __FILE__, __LINE__, __VA_ARGS__)
+// /TODO
 
 static inline void panic(Compiler *c, const char *msg, const char *file, int line) {
 
-  fprintf(stderr, "[PANIC][%s:%d] %s\n", file, line, msg);
+  lscz_log(FATAL, file, line, msg);
   compiler_shutdown(c);
   abort();
 }
@@ -43,8 +72,9 @@ static inline void ensure_nonnull(const void *p, const char *name, const char *m
 
   assert(p && "nonnull guarantee violated");
   if (!p) {
-    fprintf(stderr, "%s", msg);
-    fprintf(stderr, "@%s:%d [%s]\n", file, line, name);
+
+    lscz_log(ERR, file, line, msg);
+    lscz_log(ERR, file, line, name);
     abort();
   }
 }
@@ -53,11 +83,3 @@ static inline void ensure_nonnull(const void *p, const char *name, const char *m
 
 #define CHECK_PTR(ptr) CHECK_PTR_MSG(ptr, "Panic: Null pointer")
 #define CHECK_PTR_MSG(ptr, msg) ensure_nonnull((ptr), #ptr, msg, __FILE__, __LINE__)
-
-#if defined(__GNUC__) || defined(__clang__)
-#define likely(x) __builtin_expect(!!(x), 1)
-#define unlikely(x) __builtin_expect(!!(x), 0)
-#else
-#define likely(x) (x)
-#define unlikely(x) (x)
-#endif

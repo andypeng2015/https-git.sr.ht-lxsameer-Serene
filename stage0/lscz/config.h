@@ -17,5 +17,51 @@
  */
 #pragma once
 
+#include <stdint.h>
+
+// Since lscz suppose to be a small interpreter, we make a lot of
+// assumptions to make it simpler. This file contains all the nubs
+// to tune the interpreter.
+
+// TL;DR: Assumptions:
+// 1) lscz is single threaded
+// 2) lscz only targets wasm32-wasi
+// 3) The only user of lscz is Serene, so we can cut some corners
+
+#define MAX_NUMBER_OF_LOAD_PATHS 32
+
 // This has to be multiples of 64 since wasm memory grows in 64Kb pages
 #define ARENA_BLOCK_SIZE 2 * 64 * 1024
+
+#define PERM_ALLOCATOR_NUMBER_OF_PAGES 4
+#define SCRATCH_ALLOCATOR_NUMBER_OF_PAGES 2
+
+#define LOG_LEVEL_LIST                                                                             \
+  X(TRACE)                                                                                         \
+  X(DEBUG)                                                                                         \
+  X(INFO)                                                                                          \
+  X(WARN)                                                                                          \
+  X(ERR)                                                                                           \
+  X(FATAL)
+
+enum log_level : uint8_t {
+#define X(name) name,
+  LOG_LEVEL_LIST
+#undef X
+};
+
+const char *log_level_to_string(enum log_level l) {
+  switch (l) {
+#define X(name)                                                                                    \
+  case name:                                                                                       \
+    return #name;
+    LOG_LEVEL_LIST
+#undef X
+  default:
+    return "UNKNOWN";
+  }
+}
+
+typedef enum log_level log_level_t;
+
+#define DEFAULT_LOG_LEVEL TRACE
