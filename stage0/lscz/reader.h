@@ -36,12 +36,11 @@
  */
 
 #include "syntax/core.h"
-#include "utf8.h"
+#include "utils/utf8.h"
 
 #include <assert.h>
 #include <stdbool.h>
 #include <stddef.h>
-
 #include <stdlib.h>
 #include <string.h>
 

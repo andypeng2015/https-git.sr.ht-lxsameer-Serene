@@ -21,7 +21,7 @@
 #include "readline.h"
 
 #define OPTPARSE_IMPLEMENTATION
-#include "optparse.h"
+#include "utils/optparse.h"
 
 #include <stdio.h>
 #include <stdlib.h>

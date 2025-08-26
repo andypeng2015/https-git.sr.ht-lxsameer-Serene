@@ -31,6 +31,9 @@ ifeq ($(origin AR), default)
 AR = $(patsubst %clang,%llvm-ar,$(filter-out ccache sccache,$(CC)))
 endif
 
+# The wasi interpreter that should be built separately
+WASI ?= iwasm
+
 VERSION   ?= 0.0.0.
 SANITIZER ?= 1
 
@@ -43,11 +46,20 @@ LSCZ_DIR        := $(dir $(lastword $(MAKEFILE_LIST)))
 
 # Sources and objects
 SRCS  := $(LSCZ_DIR)/main.c \
-         $(LSCZ_DIR)/readline.c \
-	 $(LSCZ_DIR)/reader.c
+	 $(LSCZ_DIR)/config.c \
+         $(LSCZ_DIR)/readline.c
 
 OBJS  := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/%.o,$(SRCS))
 OBJS_NATIVE := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/native_%.o,$(SRCS))
+
+TESTS_DIR := $(LSCZ_DIR)/tests/
+TESTS := $(TESTS_DIR)/arena_tests.c
+
+OBJS_NO_MAIN := $(filter-out $(LSCZ_BUILD_DIR)/main.o,$(OBJS))
+TESTS_OBJS  := $(OBJS_NO_MAIN) $(patsubst $(TESTS_DIR)/%.c,$(LSCZ_BUILD_DIR)/tests/%.o,$(TESTS))
+
+OBJS_NO_MAIN_NATIVE := $(filter-out $(LSCZ_BUILD_DIR)/native_main.o,$(OBJS_NATIVE))
+TESTS_OBJS_NATIVE := $(OBJS_NO_MAIN_NATIVE) $(patsubst $(TESTS_DIR)/%.c,$(LSCZ_BUILD_DIR)/tests/native_%.o,$(TESTS))
 
 # --------------------------------------------------
 # Flags
@@ -62,6 +74,7 @@ WASI_CFLAGS := \
 	$(COMMON_CFLAGS) \
 	-fno-stack-protector -fno-exceptions -fno-rtti \
 	-fno-unwind-tables -fno-asynchronous-unwind-tables \
+	-DTARGET_WASI \
 	$(EXTRA_CFLAGS)
 
 WASI_LDFLAGS := \
@@ -93,38 +106,77 @@ endif
 TARGET_WASI   := lscz.wasm
 TARGET_NATIVE := lscz
 
+TEST_TARGET_WASI   := tests.wasm
+TEST_TARGET_NATIVE := tests
 
 # --- WASI build ---
 stage0: setup $(TARGET_WASI)
 
 $(TARGET_WASI): $(OBJS)
-	@echo "--- Linking WASI Stage0 $^ ---"
+	@echo -e "\n--- Linking WASI Stage0 $^ ---"
 	$(CC) $(WASI_LDFLAGS) -o $(LSCZ_BUILD_DIR)/$@ $^
 	@echo ""
 
 $(LSCZ_BUILD_DIR)/%.o: $(LSCZ_DIR)/%.c
-	@echo "--- Compiling WASI Stage0 $< ---"
+	@echo -e "\n--- Compiling WASI Stage0 $< ---"
 	$(CC) $(WASI_CFLAGS) -c $< -o $@
+	@echo ""
+
+## --- Tests ---
+stage0-run-tests: stage0-tests
+	@echo -e "\n--- WASI Stage0 Tests ---"
+	$(WASI) $(LSCZ_BUILD_DIR)/tests/$(TEST_TARGET_WASI)
+	@echo ""
+
+stage0-tests: setup $(TEST_TARGET_WASI)
+
+$(TEST_TARGET_WASI): $(TESTS_OBJS)
+	@echo -e "\n--- Linking WASI Stage0 Tests $^ ---"
+	$(CC) $(WASI_LDFLAGS) -o $(LSCZ_BUILD_DIR)/tests/$@ $(shell pkg-config criterion --libs) $^
+	@echo ""
+
+$(LSCZ_BUILD_DIR)/tests/%.o: $(TESTS_DIR)/%.c
+	@echo -e "\n--- Compiling WASI Stage0 Tests $< ---"
+	$(CC) $(WASI_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR) $(shell pkg-config criterion --cflags)
 	@echo ""
 
 # --- Native build ---
 stage0-native: setup $(TARGET_NATIVE)
 
 $(TARGET_NATIVE): $(OBJS_NATIVE)
-	@echo "--- Linking Native $^ ---"
+	@echo -e "\n--- Linking Native $^ ---"
 	$(CC) $(NATIVE_LDFLAGS) -o $(LSCZ_BUILD_DIR)/$@ $^
 	@echo ""
 
 $(LSCZ_BUILD_DIR)/native_%.o: $(LSCZ_DIR)/%.c
-	@echo "--- Compiling Native Stage0 $< ---"
-	$(CC) $(NATIVE_CFLAGS) -c $< -o $@
+	@echo -e "\n--- Compiling Native Stage0 $< ---"
+	$(CC) $(NATIVE_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR)
 	@echo ""
+
+## --- Tests ---
+stage0-run-tests-native: stage0-tests-native
+	@echo -e "\n--- Native Stage0 Tests ---"
+	$(LSCZ_BUILD_DIR)/tests/$(TEST_TARGET_NATIVE)
+	@echo ""
+
+stage0-tests-native: setup $(TEST_TARGET_NATIVE)
+
+$(TEST_TARGET_NATIVE): $(TESTS_OBJS_NATIVE)
+	@echo -e "\n--- Linking Native Stage0 Tests $^ ---"
+	$(CC) $(NATIVE_LDFLAGS) -o $(LSCZ_BUILD_DIR)/tests/$@ $(shell pkg-config criterion --libs) $^
+	@echo ""
+
+$(LSCZ_BUILD_DIR)/tests/native_%.o: $(TESTS_DIR)/%.c
+	@echo -e "\n--- Compiling Native Stage0 Tests $< ---"
+	$(CC) $(NATIVE_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR) $(shell pkg-config criterion --cflags)
+	@echo ""
+
 
 # --- Utility ---
 setup:
-	mkdir -p $(LSCZ_BUILD_DIR)
+	mkdir -p $(LSCZ_BUILD_DIR)/tests
 
 clean-stage0:
 	rm -rf $(LSCZ_BUILD_DIR)
 
-.PHONY: stage0 stage0-native clean-stage0 all
+.PHONY: stage0 stage0-native clean-stage0 stage0-tests stage0-tests-native stage0-run-tests-native stage0-run-tests

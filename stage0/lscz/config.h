@@ -50,17 +50,7 @@ enum log_level : uint8_t {
 #undef X
 };
 
-const char *log_level_to_string(enum log_level l) {
-  switch (l) {
-#define X(name)                                                                                    \
-  case name:                                                                                       \
-    return #name;
-    LOG_LEVEL_LIST
-#undef X
-  default:
-    return "UNKNOWN";
-  }
-}
+const char *log_level_to_string(enum log_level l);
 
 typedef enum log_level log_level_t;
 

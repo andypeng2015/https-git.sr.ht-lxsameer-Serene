@@ -25,6 +25,10 @@ typedef struct CompilerConfig {
   const char *load_paths[MAX_NUMBER_OF_LOAD_PATHS];
 } CompilerConfig;
 
+/* typedef struct SourceManager { */
+
+/* } SourceManager; */
+
 typedef struct Compiler {
   CompilerConfig config;
   Arena *perm_allocator;
@@ -35,7 +39,7 @@ static inline Compiler *compiler_init(const CompilerConfig config) {
   LOG_TRACE("Initializing the compiler");
   Arena *perm_alloc = arena_make(PERM_ALLOCATOR_NUMBER_OF_PAGES);
   CHECK_PTR(perm_alloc);
-  Compiler *compiler = (Compiler *)allocate(perm_alloc, sizeof(Compiler));
+  Compiler *compiler = arena_alloc(perm_alloc, Compiler);
   compiler->config = config;
   compiler->perm_allocator = perm_alloc;
   compiler->scretch_pad = arena_make(SCRATCH_ALLOCATOR_NUMBER_OF_PAGES);

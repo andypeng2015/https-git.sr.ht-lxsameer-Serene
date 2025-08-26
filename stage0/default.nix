@@ -20,6 +20,8 @@
 , fetchFromGitHub
 , compiledb
 , cppcheck
+, criterion
+, pkg-config
 , llvmPackages_latest
   # ^^^ This has to have WebAssembly support otherwise it will not work
 , wamr
@@ -108,9 +110,10 @@ let
   mocked-make = writeScriptBin "m" ''
     #! ${stdenv.shell}
     set -ex
+    # https://github.com/WebAssembly/wasi-libc/issues/619#issuecomment-3218741011
     ${compiledb}/bin/compiledb make -j 30 LD='zig-cc' CC='zig-cc' \
          SYSROOT=${wasi-libc}/sysroot \
-         EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@" // https://github.com/WebAssembly/wasi-libc/issues/619#issuecomment-3218741011
+         EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@"
   '';
 
   make-lscz = writeScriptBin "make-lscz" ''
@@ -145,6 +148,8 @@ let
     mocked-make
     lscz-native
     lscz-wasi
+    criterion
+    pkg-config
   ];
 in
 { inherit wasi-libc nativeBuildInputs mocked-make; }

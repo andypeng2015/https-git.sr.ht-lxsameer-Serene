@@ -74,7 +74,8 @@ static inline void arena_destroy(Arena *a) {
 
 // This is a private function, that allocates memory in the given arena.
 // The arena must already have been checked for capacity
-static inline void *arena_safe_to_allocate(Arena *a, size_t need) {
+static inline void *arena_safe_to_allocate(Arena *a, size_t need, bool zero) {
+  UNUSED(zero);
   CHECK_PTR(a);
   LOG_TRACE("Allocating %d bytes on arena %#x", need, a);
   LOG_TRACE("Arena: used: %d, cap: %d", a->used, a->cap);
@@ -89,13 +90,14 @@ static inline void *arena_safe_to_allocate(Arena *a, size_t need) {
   return (void *)aligned;
 }
 
-[[gnu::malloc]] static inline void *allocate(Arena *a, size_t need) {
+// TODO: Write another version to set the alignment instead of using `max_align_t`
+[[gnu::malloc]] static inline void *allocate(Arena *a, size_t need, bool zero) {
   CHECK_PTR(a);
   LOG_TRACE("Try allocating %d bytes on %#x arena", need, a);
   size_t actual = need + alignof(max_align_t);
 
   if (actual < a->cap) {
-    return arena_safe_to_allocate(a, need);
+    return arena_safe_to_allocate(a, need, zero);
   }
   // TODO: If we ever needed to grow the Arena, we need to implement it
   // here. For now just return 0
@@ -106,8 +108,29 @@ static inline void *arena_safe_to_allocate(Arena *a, size_t need) {
   return nullptr;
 }
 
-#define arena_alloc(A, T) ((T *)arena_alloc_align((A), sizeof(T), alignof(T)))
-#define arena_alloc_n(A, T, N) ((T *)arena_alloc_align((A), (sizeof(T) * (N)), alignof(T)))
+typedef struct Snapshot {
+  Arena *next;
+  size_t used, cap;
+} Snapshot;
+
+static inline Snapshot arena_snapshot(Arena *a) {
+  Snapshot s = {.next = a->next, .used = a->used, .cap = a->cap};
+  LOG_TRACE("Snapshot: Arena: %#x, Used: %d, Cap: %d", s.next, s.used, s.cap);
+  return s;
+}
+
+static inline void arena_rollback(Arena *a, Snapshot s) {
+  LOG_TRACE("Rollback: Arena: %#x, Used: %d, Cap: %d", s.next, s.used, s.cap);
+  a->next = s.next;
+  a->used = s.used;
+  a->cap = s.cap;
+}
+
+#define arena_alloc(A, T) ((T *)allocate((A), sizeof(T), 0))
+#define arena_calloc(A, T) ((T *)allocate((A), sizeof(T), 1))
+
+#define arena_alloc_n(A, T, N) ((T *)allocate((A), (sizeof(T) * (N)), 0))
+#define arena_calloc_n(A, T, N) ((T *)allocate((A), (sizeof(T) * (N)), 1))
 
 /* static inline char *arena_strdup(Arena *A, const char *s) { */
 /*   size_t len = strlen(s); */
