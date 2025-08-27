@@ -116,5 +116,21 @@ Test(memory_arena, allocation) {
 
   char *buf = (char *)calloc(100, 1);
   memcpy(buf, a, 100);
-  hexdump_grouped((void *)buf, 100, 8);
+  cr_expect(memcmp((void *)&buf[HEADER_SIZE], ptr, 18) == 0,
+            "Expected %s, got %s", ptr, buf);
+
+  char *anotherptr = (char *)allocate(a, sizeof(char) * 40, 0);
+  memcpy(anotherptr, "1234567890123456789012345678901234567890", (size_t)40);
+  printf(">> %s\n", anotherptr);
+
+  free(buf);
+  buf = (char *)calloc(400, 1);
+  memcpy(buf, a, 400);
+
+  // 18 is from the previous allocation
+  cr_expect(memcmp((void *)&buf[HEADER_SIZE + 18], anotherptr, 40) == 0,
+            "Expected %s, got %s", anotherptr, buf);
+
+  hexdump_grouped((void *)buf, 400, 8);
+  free(buf);
 }

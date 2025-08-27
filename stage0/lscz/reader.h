@@ -44,6 +44,10 @@
 #include <stdlib.h>
 #include <string.h>
 
+/* TODO:
+ * - Make sure that calling the recursive calls to parse different parser functions,
+ *   do not blow up the stack for large codes
+ */
 typedef struct Arena Arena;
 typedef struct Compiler Compiler;
 
