@@ -120,7 +120,7 @@ let
     #! ${stdenv.shell}
     set -ex
     echo "${zigcc}/bin/clang-21"
-    ${compiledb}/bin/compiledb make -j 30 LD='zig-cc' CC='zig-cc' \
+    ${compiledb}/bin/compiledb make LD='zig-cc' CC='zig-cc' \
          SYSROOT=${wasi-libc}/sysroot \
          EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@"
   '';

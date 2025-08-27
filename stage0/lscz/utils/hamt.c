@@ -48,67 +48,69 @@ bool equals(HamtObject a, HamtObject b) {
   return a.len == b.len && !memcmp(a.data, b.data, a.len);
 }
 
-HamtObject *_hamt_insert(_Atomic(HamtNode *) *node, HamtObject *key, Arena *a) {
-  CHECK_PTR(node);
-  CHECK_PTR(key);
-  CHECK_PTR(a);
+/* HamtObject *_hamt_insert(_Atomic(HamtNode *) *node, HamtObject *key, Arena
+ * *a) { */
+/*   CHECK_PTR(node); */
+/*   CHECK_PTR(key); */
+/*   CHECK_PTR(a); */
 
-  uint64_t h = hamt_hash(key);
-  for (;;) {
-    // Load current node atomically
-    HamtMap *n = atomic_load_explicit(map, memory_order_acquire);
+/*   uint64_t h = hamt_hash(key); */
+/*   for (;;) { */
+/*     // Load current node atomically */
+/*     HamtMap *n = atomic_load_explicit(map, memory_order_acquire); */
 
-    // Case A: Empty slot
-    if (!n) {
-      LOG_TRACE("Hamt: Landed on an empty slot")
+/*     // Case A: Empty slot */
+/*     if (!n) { */
+/*       LOG_TRACE("Hamt: Landed on an empty slot") */
 
-      // Snapshot arena state for rollback
-      Snapshot sn        = arena_snapshot(a);
-      HamtNode *new_node = arena_alloc(a, HamtNode);
+/*       // Snapshot arena state for rollback */
+/*       Snapshot sn        = arena_snapshot(a); */
+/*       HamtNode *new_node = arena_alloc(a, HamtNode); */
 
-      if (!new_node) {
-        LOG_WARN("Arena %#x is out of space", a);
-        return nullptr;
-      }
+/*       if (!new_node) { */
+/*         LOG_WARN("Arena %#x is out of space", a); */
+/*         return nullptr; */
+/*       } */
 
-      // Initialize new node
-      new_node->key   = key;
-      new_node->value = value;
+/*       // Initialize new node */
+/*       new_node->key   = key; */
+/*       new_node->value = value; */
 
-      // TODO: We need to take care of this in the arena level
-      for (int i = 0; i < 4; ++i) {
-        // Zero out the children
-        atomic_store_explicit(&new_node->children[i], nullptr,
-                              memory_order_relaxed);
-      }
+/*       // TODO: We need to take care of this in the arena level */
+/*       for (int i = 0; i < 4; ++i) { */
+/*         // Zero out the children */
+/*         atomic_store_explicit(&new_node->children[i], nullptr, */
+/*                               memory_order_relaxed); */
+/*       } */
 
-      // Publish node atomically (install it if map is still empty)
-      HamtMap *expected = NULL;
-      if (atomic_compare_exchange_weak_explicit(map, &expected, new_node,
-                                                memory_order_release,
-                                                memory_order_acquire)) {
-        // Node inserted
-        return &new_node->value;
-      }
+/*       // Publish node atomically (install it if map is still empty) */
+/*       HamtMap *expected = NULL; */
+/*       if (atomic_compare_exchange_weak_explicit(map, &expected, new_node, */
+/*                                                 memory_order_release, */
+/*                                                 memory_order_acquire)) { */
+/*         // Node inserted */
+/*         return &new_node->value; */
+/*       } */
 
-      // Faild, the node exists probably a conflict or another thread beat us to
-      // it
-      arena_rollback(a, sn);
-      // retry with the winner’s node
-      continue;
-    }
+/*       // Faild, the node exists probably a conflict or another thread beat us
+ * to */
+/*       // it */
+/*       arena_rollback(a, sn); */
+/*       // retry with the winner’s node */
+/*       continue; */
+/*     } */
 
-    // Case B: Key matches this node
-    if (equals(n->key, key)) {
-      return &n->value;
-    }
+/*     // Case B: Key matches this node */
+/*     if (equals(n->key, key)) { */
+/*       return &n->value; */
+/*     } */
 
-    // Case C: Descend into correct child
-    // bottom 2 bits
-    unsigned idx = (unsigned)(h & 3u);
-    // shift hash for next level
-    h >>= 2;
-    // move to child pointer slot
-    map = &n->child[idx];
-  }
-}
+/*     // Case C: Descend into correct child */
+/*     // bottom 2 bits */
+/*     unsigned idx = (unsigned)(h & 3u); */
+/*     // shift hash for next level */
+/*     h >>= 2; */
+/*     // move to child pointer slot */
+/*     map = &n->child[idx]; */
+/*   } */
+/* } */

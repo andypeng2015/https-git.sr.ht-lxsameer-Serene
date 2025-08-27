@@ -40,28 +40,32 @@ SANITIZER ?= 1
 EXTRA_CFLAGS  ?=
 EXTRA_LDFLAGS ?=
 
-SYSROOT        ?= $(CURDIR)/sysroot
-LSCZ_BUILD_DIR ?= $(BUILD_DIR)/stage0/lscz
 LSCZ_DIR        := $(dir $(lastword $(MAKEFILE_LIST)))
 
-# Sources and objects
-SRCS  := $(LSCZ_DIR)/main.c \
-	 $(LSCZ_DIR)/config.c \
-	 $(LSCZ_DIR)/common.c \
-         $(LSCZ_DIR)/readline.c
+SYSROOT        ?= $(CURDIR)/sysroot
+LSCZ_BUILD_DIR ?= $(BUILD_DIR)
+LSCZ_NATIVE_BUILD_DIR ?= $(BUILD_DIR)/native/
 
-OBJS  := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/%.o,$(SRCS))
-OBJS_NATIVE := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/native_%.o,$(SRCS))
+
+# Auto discover any C file except for tests and temporary files
+SRCS := $(shell find $(LSCZ_DIR) -type f -name '*.c' \
+	  ! -iname '.#*' \
+	  ! -iname '#*' \
+          ! -path '*/tests/*')
+
+# Make list of object files out of sources by rewriting their name and path
+OBJS := $(SRCS:%.c=$(LSCZ_BUILD_DIR)/%.o)
+OBJS_NATIVE :=  $(SRCS:%.c=$(LSCZ_NATIVE_BUILD_DIR)/%.o)
 
 TESTS_DIR := $(LSCZ_DIR)/tests/
-TESTS := $(TESTS_DIR)/arena_tests.c
+TESTS := $(shell find $(TESTS_DIR) -type f -name '*.c' \
+	  ! -iname '.#*' \
+	  ! -iname '#*' )
 
-OBJS_NO_MAIN := $(filter-out $(LSCZ_BUILD_DIR)/main.o,$(OBJS))
-TESTS_OBJS  := $(OBJS_NO_MAIN) $(patsubst $(TESTS_DIR)/%.c,$(LSCZ_BUILD_DIR)/tests/%.o,$(TESTS))
-
-OBJS_NO_MAIN_NATIVE := $(filter-out $(LSCZ_BUILD_DIR)/native_main.o,$(OBJS_NATIVE))
-TESTS_OBJS_NATIVE := $(OBJS_NO_MAIN_NATIVE) $(patsubst $(TESTS_DIR)/%.c,$(LSCZ_BUILD_DIR)/tests/native_%.o,$(TESTS))
-
+# We don't want to link main.o to the tests binary since criterion comes with a useful
+# default main implementation
+OBJS_NO_MAIN_NATIVE := $(filter-out $(LSCZ_NATIVE_BUILD_DIR)/stage0/lscz/main.o,$(OBJS_NATIVE))
+TESTS_OBJS_NATIVE := $(OBJS_NO_MAIN_NATIVE) $(TESTS:%.c=$(LSCZ_NATIVE_BUILD_DIR)/%.o)
 # --------------------------------------------------
 # Flags
 # --------------------------------------------------
@@ -92,7 +96,7 @@ NATIVE_CFLAGS := \
 	$(EXTRA_CFLAGS)
 
 NATIVE_LDFLAGS := \
-	-Oz -fuse-ld=lld \
+	-Oz \
 	$(EXTRA_LDFLAGS)
 
 
@@ -118,30 +122,14 @@ stage0: setup $(TARGET_WASI)
 
 $(TARGET_WASI): $(OBJS)
 	$(call linking,"WASI",$<)
+	@mkdir -p $(dir $@)
 	$(CC) $(WASI_LDFLAGS) -o $(LSCZ_BUILD_DIR)/$@ $^
 	@echo ""
 
-$(LSCZ_BUILD_DIR)/%.o: $(LSCZ_DIR)/%.c
+$(LSCZ_BUILD_DIR)/%.o: %.c
 	$(call compiling,"WASI",$<)
+	@mkdir -p $(dir $@)
 	$(CC) $(WASI_CFLAGS) -c $< -o $@
-	@echo ""
-
-## --- Tests ---
-stage0-run-tests: stage0-tests
-	@echo -e "\n--- WASI Stage0 Tests ---"
-	$(WASI) $(LSCZ_BUILD_DIR)/tests/$(TEST_TARGET_WASI)
-	@echo ""
-
-stage0-tests: setup $(TEST_TARGET_WASI)
-
-$(TEST_TARGET_WASI): $(TESTS_OBJS)
-	$(call linking,"WASI",$<)
-	$(CC) $(WASI_LDFLAGS) -o $(LSCZ_BUILD_DIR)/tests/$@ $(shell pkg-config criterion --libs) $^
-	@echo ""
-
-$(LSCZ_BUILD_DIR)/tests/%.o: $(TESTS_DIR)/%.c
-	$(call compiling,"WASI",$<)
-	$(CC) $(WASI_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR) $(shell pkg-config criterion --cflags)
 	@echo ""
 
 # --- Native build ---
@@ -149,37 +137,42 @@ stage0-native: setup $(TARGET_NATIVE)
 
 $(TARGET_NATIVE): $(OBJS_NATIVE)
 	$(call linking,"Native",$<)
+	@mkdir -p $(dir $@)
 	$(CC) $(NATIVE_LDFLAGS) -o $(LSCZ_BUILD_DIR)/$@ $^
 	@echo ""
 
-$(LSCZ_BUILD_DIR)/native_%.o: $(LSCZ_DIR)/%.c
+$(LSCZ_NATIVE_BUILD_DIR)/%.o: %.c
 	$(call compiling,"Native",$<)
+	@mkdir -p $(dir $@)
 	$(CC) $(NATIVE_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR)
 	@echo ""
 
 ## --- Tests ---
 stage0-run-tests-native: stage0-tests-native
 	@echo -e "\n--- Native Stage0 Tests ---"
-	$(LSCZ_BUILD_DIR)/tests/$(TEST_TARGET_NATIVE)
-	@echo ""
+	$(LSCZ_NATIVE_BUILD_DIR)/tests/$(TEST_TARGET_NATIVE)
+
 
 stage0-tests-native: setup $(TEST_TARGET_NATIVE)
 
 $(TEST_TARGET_NATIVE): $(TESTS_OBJS_NATIVE)
 	$(call linking,"Native",$<)
+	@mkdir -p $(dir $@)
 	$(CC) $(NATIVE_LDFLAGS) $(NATIVE_TEST_LDFLAGS) -o \
-		$(LSCZ_BUILD_DIR)/tests/$@ $(shell pkg-config criterion --libs) $^
-	@echo ""
+		$(LSCZ_NATIVE_BUILD_DIR)/tests/$@ $(shell pkg-config criterion --libs) $^
 
-$(LSCZ_BUILD_DIR)/tests/native_%.o: $(TESTS_DIR)/%.c
+
+$(LSCZ_NATIVE_BUILD_DIR)/%.o: %.c
 	$(call compiling,"Native",$<)
+	@mkdir -p $(dir $@)
 	$(CC) $(NATIVE_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR) $(shell pkg-config criterion --cflags)
-	@echo ""
+
 
 
 # --- Utility ---
 setup:
 	mkdir -p $(LSCZ_BUILD_DIR)/tests
+	mkdir -p $(LSCZ_BUILD_DIR)/native/tests
 
 clean-stage0:
 	rm -rf $(LSCZ_BUILD_DIR)

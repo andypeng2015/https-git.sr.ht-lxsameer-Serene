@@ -58,4 +58,4 @@ typedef struct ParseResult {
 
 // Parse entire input into a single SSeq node of top-level forms.
 // On error, .root = NULL and error fields are set.
-ParseResult reader_read(Compiler *c, const char *input);
+// ParseResult reader_read(Compiler *c, const char *input);
