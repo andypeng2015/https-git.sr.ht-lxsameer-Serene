@@ -25,8 +25,7 @@ Arena *arena_make(size_t size_factor) {
   Arena *b = (Arena *)malloc((size_t)ARENA_BLOCK_SIZE);
   b->next  = nullptr;
   b->used  = sizeof(Arena);
-  b->cap   = (size_t)ARENA_BLOCK_SIZE * size_factor;
-
+  b->cap   = ((size_t)ARENA_BLOCK_SIZE * size_factor) - sizeof(Arena);
   return b;
 }
 
@@ -66,7 +65,6 @@ void *arena_safe_to_allocate(Arena *a, size_t need, bool zero) {
   assert(aligned + need <= (uintptr_t)a->data + a->cap);
   a->used += padding + need;
 
-  lscz_print_memory("hba", a->data, (int)a->used + 10);
   return a->data + a->used;
 }
 

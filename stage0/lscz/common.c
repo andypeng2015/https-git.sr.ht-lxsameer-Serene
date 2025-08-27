@@ -18,56 +18,14 @@
 
 #include "common.h"
 
-#if DEFAULT_LOG_LEVEL == TRACE
-void lscz_print_memory(const char *desc, void *addr, int len) {
-  LOG_TRACE("===========================");
-  LOG_TRACE("Memory dump for %#x", addr);
-  int i;
-  unsigned char buff[17]  = {0};
-  const unsigned char *pc = (unsigned char *)addr;
-
-  // Output description if given.
-  if (desc != NULL) {
-    printf("%s:\n", desc);
+void lscz_log(log_level_t level, const char *file, int line, const char *fmt,
+              ...) {
+  if (level >= DEFAULT_LOG_LEVEL) {
+    va_list args;
+    va_start(args, fmt);
+    printf("[%s][%s:%d] ", log_level_to_string(level), file, line);
+    vprintf(fmt, args);
+    printf("\n");
+    va_end(args);
   }
-
-  // Process every byte in the data.
-  for (i = 0; i < len; i++) {
-    // Multiple of 16 means new line (with line offset).
-
-    if ((i % 16) == 0) {
-      // Just don't print ASCII for the zeroth line.
-      if (i != 0) {
-        printf("  %s\n", buff);
-      }
-
-      // Output the offset.
-      printf("  %04x ", i);
-    }
-
-    // Now the hex code for the specific character.
-    printf(" %02x", pc[i]);
-
-    // And store a printable ASCII character for later.
-    if ((pc[i] < 0x20) || (pc[i] > 0x7e)) {
-      buff[i % 16] = '.';
-    } else {
-      buff[i % 16] = pc[i];
-    }
-
-    buff[(i % 16) + 1] = '\0';
-  }
-
-  // Pad out last line if not exactly 16 characters.
-  while ((i % 16) != 0) {
-    printf("   ");
-    i++;
-  }
-
-  // And print the final ASCII bit.
-  printf("  %s\n", buff);
-  LOG_TRACE("===========================");
 }
-#else
-void lscz_print_memory(const char *desc, void *addr, int len) {}
-#endif

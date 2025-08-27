@@ -102,6 +102,8 @@ NATIVE_LDFLAGS := \
 
 NATIVE_TEST_LDFLAGS = -Wl,--no-gc-sections # Otherwise, tests we get removed
 
+DEPFLAGS = -MMD -MP
+
 # Sanitizers only make sense on native builds
 ifeq ($(SANITIZER),1)
   NATIVE_CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer -g
@@ -129,7 +131,7 @@ $(TARGET_WASI): $(OBJS)
 $(LSCZ_BUILD_DIR)/%.o: %.c
 	$(call compiling,"WASI",$<)
 	@mkdir -p $(dir $@)
-	$(CC) $(WASI_CFLAGS) -c $< -o $@
+	$(CC) $(WASI_CFLAGS) $(DEPFLAGS) -c $< -o $@
 	@echo ""
 
 # --- Native build ---
@@ -144,7 +146,7 @@ $(TARGET_NATIVE): $(OBJS_NATIVE)
 $(LSCZ_NATIVE_BUILD_DIR)/%.o: %.c
 	$(call compiling,"Native",$<)
 	@mkdir -p $(dir $@)
-	$(CC) $(NATIVE_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR)
+	$(CC) $(NATIVE_CFLAGS) $(DEPFLAGS) -c $< -o $@ -I$(LSCZ_DIR)
 	@echo ""
 
 ## --- Tests ---
@@ -165,9 +167,9 @@ $(TEST_TARGET_NATIVE): $(TESTS_OBJS_NATIVE)
 $(LSCZ_NATIVE_BUILD_DIR)/%.o: %.c
 	$(call compiling,"Native",$<)
 	@mkdir -p $(dir $@)
-	$(CC) $(NATIVE_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR) $(shell pkg-config criterion --cflags)
+	$(CC) $(NATIVE_CFLAGS) $(DEPFLAGS) -c $< -o $@ -I$(LSCZ_DIR) $(shell pkg-config criterion --cflags)
 
-
+-include $(OBJS:.o=.d) $(OBJS_NATIVE:.o=.d)
 
 # --- Utility ---
 setup:

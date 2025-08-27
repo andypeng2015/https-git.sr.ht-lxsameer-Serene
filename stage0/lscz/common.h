@@ -41,19 +41,10 @@
 typedef struct Compiler Compiler;
 void compiler_shutdown(Compiler *c);
 
-static inline void lscz_log(log_level_t level, const char *file, int line, const char *fmt, ...) {
-  if (level >= DEFAULT_LOG_LEVEL) {
-    va_list args;
-    va_start(args, fmt);
-    printf("[%s][%s:%d] ", log_level_to_string(level), file, line);
-    vprintf(fmt, args);
-    printf("\n");
-    va_end(args);
-  }
-}
+void lscz_log(log_level_t level, const char *file, int line, const char *fmt, ...);
 
 // TODO: Make these macros noop depending on the DEFAULT_LOG_LEVEL at compile time
-void lscz_print_memory(const char *desc, void *addr, int len);
+
 #if DEFAULT_LOG_LEVEL == TRACE
 #define LOG_TRACE(...) lscz_log(TRACE, __FILE__, __LINE__, __VA_ARGS__)
 #else

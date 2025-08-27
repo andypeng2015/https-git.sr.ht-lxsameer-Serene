@@ -16,7 +16,6 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "common.h"
 #include "config.h"
 #include "memory/arena.h"
 
@@ -26,8 +25,10 @@ static inline void check_area_state(Arena *target, Arena *next, size_t used,
                                     size_t cap) {
   cr_expect(target->next == next);
   cr_expect(target->used == used, "Used field is not correct: %d != %d",
-            (int)target->used, 4);
-  cr_expect(target->cap == cap);
+            (int)target->used, (int)used);
+
+  cr_expect(target->cap == cap, "Used field is not correct: %d != %d",
+            (int)target->cap, (int)cap);
 }
 
 Test(memory_arena, arena_lifecycle) {
@@ -37,15 +38,12 @@ Test(memory_arena, arena_lifecycle) {
                    (size_t)ARENA_BLOCK_SIZE * 2);
 
   arena_destroy(a);
-  check_area_state(a, nullptr, 0, 0);
 }
 
 Test(memory_arena, allocation) {
   Arena *a  = arena_make(1);
-  void *ptr = allocate(a, 20, 0);
+  char *ptr = (char *)allocate(a, sizeof(char) * 18, 0);
 
-  check_area_state(a, nullptr, sizeof(Arena *) + (sizeof(size_t) * 2),
-                   (size_t)ARENA_BLOCK_SIZE * 2);
-
-  UNUSED(ptr);
+  memcpy(ptr, "1234567890aeoishnt", sizeof(char) * 18);
+  check_area_state(a, nullptr, 42, ARENA_BLOCK_SIZE * 2);
 }
