@@ -36,22 +36,26 @@
 #define PERM_ALLOCATOR_NUMBER_OF_PAGES 4
 #define SCRATCH_ALLOCATOR_NUMBER_OF_PAGES 2
 
-#define LOG_LEVEL_LIST                                                                             \
-  X(TRACE)                                                                                         \
-  X(DEBUG)                                                                                         \
-  X(INFO)                                                                                          \
-  X(WARN)                                                                                          \
-  X(ERR)                                                                                           \
-  X(FATAL)
+#define LOG_LEVEL_TRACE 0
+#define LOG_LEVEL_DEBUG 1
+#define LOG_LEVEL_INFO 2
+#define LOG_LEVEL_WARN 3
+#define LOG_LEVEL_ERR 4
+#define LOG_LEVEL_FATAL 5
 
 enum log_level : uint8_t {
-#define X(name) name,
-  LOG_LEVEL_LIST
-#undef X
+  TRACE = LOG_LEVEL_TRACE,
+  DEBUG = LOG_LEVEL_DEBUG,
+  INFO = LOG_LEVEL_INFO,
+  WARN = LOG_LEVEL_WARN,
+  ERR = LOG_LEVEL_ERR,
+  FATAL = LOG_LEVEL_FATAL,
 };
 
 const char *log_level_to_string(enum log_level l);
 
 typedef enum log_level log_level_t;
 
-#define DEFAULT_LOG_LEVEL DEBUG
+#ifndef DEFAULT_LOG_LEVEL
+#error "DEFAULT_LOG_LEVEL is not defined"
+#endif

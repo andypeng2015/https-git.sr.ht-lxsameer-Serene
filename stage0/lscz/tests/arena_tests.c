@@ -34,6 +34,7 @@ static inline void check_area_state(Arena *target, Arena *next, size_t used,
 Test(memory_arena, arena_lifecycle) {
   Arena *a = arena_make(2);
 
+  LOG_WARN("%d", (ARENA_BLOCK_SIZE));
   check_area_state(a, nullptr, sizeof(Arena *) + (sizeof(size_t) * 2),
                    (size_t)ARENA_BLOCK_SIZE * 2);
 

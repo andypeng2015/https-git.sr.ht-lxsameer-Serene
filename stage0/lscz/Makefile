@@ -36,7 +36,7 @@ WASI ?= iwasm
 
 VERSION   ?= 0.0.0.
 SANITIZER ?= 1
-
+DEFAULT_LOG_LEVEL := LOG_LEVEL_DEBUG
 EXTRA_CFLAGS  ?=
 EXTRA_LDFLAGS ?=
 
@@ -71,6 +71,7 @@ TESTS_OBJS_NATIVE := $(OBJS_NO_MAIN_NATIVE) $(TESTS:%.c=$(LSCZ_NATIVE_BUILD_DIR)
 # --------------------------------------------------
 COMMON_CFLAGS := -std=c23 -Wall -Wextra -Wpedantic -Werror -O2 \
 		-D _FILE_OFFSET_BITS=64 \
+		-DDEFAULT_LOG_LEVEL=$(DEFAULT_LOG_LEVEL) \
 		-I$(LSCZ_DIR)
 
 WASI_CFLAGS := \
@@ -90,10 +91,7 @@ WASI_LDFLAGS := \
 	-Wl,--gc-sections -Wl,--no-entry \
 	$(EXTRA_LDFLAGS)
 
-NATIVE_CFLAGS := \
-	-std=c23 -Wall -Wextra -Wpedantic -Werror -O2 \
-	-D _FILE_OFFSET_BITS=64 \
-	$(EXTRA_CFLAGS)
+NATIVE_CFLAGS := $(COMMON_CFLAGS) $(EXTRA_CFLAGS)
 
 NATIVE_LDFLAGS := \
 	-Oz \

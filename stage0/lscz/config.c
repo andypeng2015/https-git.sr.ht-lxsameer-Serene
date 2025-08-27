@@ -20,11 +20,18 @@
 
 const char *log_level_to_string(enum log_level l) {
   switch (l) {
-#define X(name) \
-  case name:    \
-    return #name;
-    LOG_LEVEL_LIST
-#undef X
+    case TRACE:
+      return "TRACE";
+    case DEBUG:
+      return "DEBUG";
+    case INFO:
+      return "INFO";
+    case WARN:
+      return "WARN";
+    case ERR:
+      return "ERROR";
+    case FATAL:
+      return "FATAL";
     default:
       return "UNKNOWN";
   }
