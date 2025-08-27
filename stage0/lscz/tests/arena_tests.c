@@ -16,16 +16,36 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "common.h"
+#include "config.h"
 #include "memory/arena.h"
 
 #include <criterion/criterion.h>
 
-#ifndef TARGET_WASI
+static inline void check_area_state(Arena *target, Arena *next, size_t used,
+                                    size_t cap) {
+  cr_expect(target->next == next);
+  cr_expect(target->used == used, "Used field is not correct: %d != %d",
+            (int)target->used, 4);
+  cr_expect(target->cap == cap);
+}
 
-Test(suite_name, test_name) { cr_expect(2 == 4, "hnth"); }
+Test(memory_arena, arena_lifecycle) {
+  Arena *a = arena_make(2);
 
-#else
+  check_area_state(a, nullptr, sizeof(Arena *) + (sizeof(size_t) * 2),
+                   (size_t)ARENA_BLOCK_SIZE * 2);
 
-Test(suite_name, test_name) { cr_expect(2 == 4, "hnth"); }
+  arena_destroy(a);
+  check_area_state(a, nullptr, 0, 0);
+}
 
-#endif
+Test(memory_arena, allocation) {
+  Arena *a  = arena_make(1);
+  void *ptr = allocate(a, 20, 0);
+
+  check_area_state(a, nullptr, sizeof(Arena *) + (sizeof(size_t) * 2),
+                   (size_t)ARENA_BLOCK_SIZE * 2);
+
+  UNUSED(ptr);
+}

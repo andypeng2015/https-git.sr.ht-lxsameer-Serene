@@ -53,11 +53,36 @@ static inline void lscz_log(log_level_t level, const char *file, int line, const
 }
 
 // TODO: Make these macros noop depending on the DEFAULT_LOG_LEVEL at compile time
+void lscz_print_memory(const char *desc, void *addr, int len);
+#if DEFAULT_LOG_LEVEL == TRACE
 #define LOG_TRACE(...) lscz_log(TRACE, __FILE__, __LINE__, __VA_ARGS__)
+#else
+#define LOG_TRACE(...)
+#endif
+
+#if DEFAULT_LOG_LEVEL <= DEBUG
 #define LOG_DEBUG(...) lscz_log(DEBUG, __FILE__, __LINE__, __VA_ARGS__)
+#else
+#define LOG_DEBUG(...)
+#endif
+
+#if DEFAULT_LOG_LEVEL <= INFO
 #define LOG_INFO(...) lscz_log(INFO, __FILE__, __LINE__, __VA_ARGS__)
+#else
+#define LOG_INFO(...)
+#endif
+#if DEFAULT_LOG_LEVEL <= WARN
 #define LOG_WARN(...) lscz_log(WARN, __FILE__, __LINE__, __VA_ARGS__)
+#else
+#define LOG_WARN(...)
+#endif
+
+#if DEFAULT_LOG_LEVEL <= ERR
 #define LOG_ERROR(...) lscz_log(ERR, __FILE__, __LINE__, __VA_ARGS__)
+#else
+#define LOG_ERROR(...)
+#endif
+
 #define LOG_FATAL(...) lscz_log(FATAL, __FILE__, __LINE__, __VA_ARGS__)
 // /TODO
 

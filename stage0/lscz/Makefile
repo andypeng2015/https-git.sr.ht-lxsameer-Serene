@@ -47,6 +47,7 @@ LSCZ_DIR        := $(dir $(lastword $(MAKEFILE_LIST)))
 # Sources and objects
 SRCS  := $(LSCZ_DIR)/main.c \
 	 $(LSCZ_DIR)/config.c \
+	 $(LSCZ_DIR)/common.c \
          $(LSCZ_DIR)/readline.c
 
 OBJS  := $(patsubst $(LSCZ_DIR)/%.c,$(LSCZ_BUILD_DIR)/%.o,$(SRCS))
@@ -94,6 +95,9 @@ NATIVE_LDFLAGS := \
 	-Oz -fuse-ld=lld \
 	$(EXTRA_LDFLAGS)
 
+
+NATIVE_TEST_LDFLAGS = -Wl,--no-gc-sections # Otherwise, tests we get removed
+
 # Sanitizers only make sense on native builds
 ifeq ($(SANITIZER),1)
   NATIVE_CFLAGS  += -fsanitize=address,undefined -fno-omit-frame-pointer -g
@@ -113,12 +117,12 @@ TEST_TARGET_NATIVE := tests
 stage0: setup $(TARGET_WASI)
 
 $(TARGET_WASI): $(OBJS)
-	@echo -e "\n--- Linking WASI Stage0 $^ ---"
+	$(call linking,"WASI",$<)
 	$(CC) $(WASI_LDFLAGS) -o $(LSCZ_BUILD_DIR)/$@ $^
 	@echo ""
 
 $(LSCZ_BUILD_DIR)/%.o: $(LSCZ_DIR)/%.c
-	@echo -e "\n--- Compiling WASI Stage0 $< ---"
+	$(call compiling,"WASI",$<)
 	$(CC) $(WASI_CFLAGS) -c $< -o $@
 	@echo ""
 
@@ -131,12 +135,12 @@ stage0-run-tests: stage0-tests
 stage0-tests: setup $(TEST_TARGET_WASI)
 
 $(TEST_TARGET_WASI): $(TESTS_OBJS)
-	@echo -e "\n--- Linking WASI Stage0 Tests $^ ---"
+	$(call linking,"WASI",$<)
 	$(CC) $(WASI_LDFLAGS) -o $(LSCZ_BUILD_DIR)/tests/$@ $(shell pkg-config criterion --libs) $^
 	@echo ""
 
 $(LSCZ_BUILD_DIR)/tests/%.o: $(TESTS_DIR)/%.c
-	@echo -e "\n--- Compiling WASI Stage0 Tests $< ---"
+	$(call compiling,"WASI",$<)
 	$(CC) $(WASI_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR) $(shell pkg-config criterion --cflags)
 	@echo ""
 
@@ -144,12 +148,12 @@ $(LSCZ_BUILD_DIR)/tests/%.o: $(TESTS_DIR)/%.c
 stage0-native: setup $(TARGET_NATIVE)
 
 $(TARGET_NATIVE): $(OBJS_NATIVE)
-	@echo -e "\n--- Linking Native $^ ---"
+	$(call linking,"Native",$<)
 	$(CC) $(NATIVE_LDFLAGS) -o $(LSCZ_BUILD_DIR)/$@ $^
 	@echo ""
 
 $(LSCZ_BUILD_DIR)/native_%.o: $(LSCZ_DIR)/%.c
-	@echo -e "\n--- Compiling Native Stage0 $< ---"
+	$(call compiling,"Native",$<)
 	$(CC) $(NATIVE_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR)
 	@echo ""
 
@@ -162,12 +166,13 @@ stage0-run-tests-native: stage0-tests-native
 stage0-tests-native: setup $(TEST_TARGET_NATIVE)
 
 $(TEST_TARGET_NATIVE): $(TESTS_OBJS_NATIVE)
-	@echo -e "\n--- Linking Native Stage0 Tests $^ ---"
-	$(CC) $(NATIVE_LDFLAGS) -o $(LSCZ_BUILD_DIR)/tests/$@ $(shell pkg-config criterion --libs) $^
+	$(call linking,"Native",$<)
+	$(CC) $(NATIVE_LDFLAGS) $(NATIVE_TEST_LDFLAGS) -o \
+		$(LSCZ_BUILD_DIR)/tests/$@ $(shell pkg-config criterion --libs) $^
 	@echo ""
 
 $(LSCZ_BUILD_DIR)/tests/native_%.o: $(TESTS_DIR)/%.c
-	@echo -e "\n--- Compiling Native Stage0 Tests $< ---"
+	$(call compiling,"Native",$<)
 	$(CC) $(NATIVE_CFLAGS) -c $< -o $@ -I$(LSCZ_DIR) $(shell pkg-config criterion --cflags)
 	@echo ""
 

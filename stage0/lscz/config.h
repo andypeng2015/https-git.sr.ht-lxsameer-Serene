@@ -54,4 +54,4 @@ const char *log_level_to_string(enum log_level l);
 
 typedef enum log_level log_level_t;
 
-#define DEFAULT_LOG_LEVEL TRACE
+#define DEFAULT_LOG_LEVEL DEBUG

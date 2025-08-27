@@ -45,10 +45,10 @@ static inline Arena *arena_make(size_t size_factor) {
   // Since we're targeting wasm and wasi's memory grows in chunks of 64kb
   // We allocate pages that are multiples of 64kb
   LOG_TRACE("Creating an arena with size factor of: %d", size_factor);
-  Arena *b = (Arena *)malloc(ARENA_BLOCK_SIZE);
+  Arena *b = (Arena *)malloc((size_t)ARENA_BLOCK_SIZE);
   b->next = nullptr;
   b->used = sizeof(Arena);
-  b->cap = ARENA_BLOCK_SIZE * size_factor;
+  b->cap = (size_t)ARENA_BLOCK_SIZE * size_factor;
 
   return b;
 }
@@ -87,7 +87,9 @@ static inline void *arena_safe_to_allocate(Arena *a, size_t need, bool zero) {
   LOG_TRACE("Align: %d, Base: %d, Aligned: %d, Padding: %d", align, base, aligned, padding);
   assert(aligned + need <= (uintptr_t)a->data + a->cap);
   a->used += padding + need;
-  return (void *)aligned;
+
+  lscz_print_memory("hba", a->data, (int)a->used + 10);
+  return a->data + a->used;
 }
 
 // TODO: Write another version to set the alignment instead of using `max_align_t`
