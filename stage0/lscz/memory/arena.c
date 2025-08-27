@@ -18,14 +18,21 @@
 
 #include "arena.h"
 
+size_t arena_header_size() {
+  // We have 3 fields, pointer to next, used, cap all the same size
+  return sizeof(size_t) * 3;
+}
+
 Arena *arena_make(size_t size_factor) {
   // Since we're targeting wasm and wasi's memory grows in chunks of 64kb
   // We allocate pages that are multiples of 64kb
-  LOG_TRACE("Creating an arena with size factor of: %d", size_factor);
-  Arena *b = (Arena *)malloc((size_t)ARENA_BLOCK_SIZE);
+  LOG_TRACE("Creating an arena with size factor of: %u", size_factor);
+  Arena *b = (Arena *)malloc((size_t)ARENA_BLOCK_SIZE * size_factor);
   b->next  = nullptr;
-  b->used  = sizeof(Arena);
-  b->cap   = ((size_t)ARENA_BLOCK_SIZE * size_factor) - sizeof(Arena);
+  // Size of the Arena header before data
+  b->used = sizeof(void *) + (sizeof(size_t) * 2);
+  // Size of allocation - used
+  b->cap = ((size_t)ARENA_BLOCK_SIZE * size_factor) - b->used;
   return b;
 }
 
@@ -53,24 +60,28 @@ void arena_destroy(Arena *a) {
 void *arena_safe_to_allocate(Arena *a, size_t need, bool zero) {
   UNUSED(zero);
   CHECK_PTR(a);
-  LOG_TRACE("Allocating %d bytes on arena %#x", need, a);
-  LOG_TRACE("Arena: used: %d, cap: %d", a->used, a->cap);
+  LOG_TRACE("Allocating %u bytes on arena %#x", need, a);
+  LOG_TRACE("Arena: %#x, used: %u, cap: %u", a, a->used, a->cap);
   size_t align      = sizeof(max_align_t);
+  void *beginning   = a->data + (a->used - arena_header_size());
   uintptr_t base    = (uintptr_t)a->data + a->used;
   uintptr_t aligned = (base + (align - 1)) & ~(uintptr_t)(align - 1);
   size_t padding    = (size_t)(aligned - base);
 
-  LOG_TRACE("Align: %d, Base: %d, Aligned: %d, Padding: %d", align, base,
+  LOG_TRACE("Align: %u, Base: %u, Aligned: %u, Padding: %u", align, base,
             aligned, padding);
   assert(aligned + need <= (uintptr_t)a->data + a->cap);
-  a->used += padding + need;
 
-  return a->data + a->used;
+  // adjust the state
+  a->used += padding + need;
+  a->cap -= padding + need;
+
+  return beginning;
 }
 
 [[gnu::malloc]] void *allocate(Arena *a, size_t need, bool zero) {
   CHECK_PTR(a);
-  LOG_TRACE("Try allocating %d bytes on %#x arena", need, a);
+  LOG_TRACE("Try allocating %u bytes on %#x arena", need, a);
   size_t actual = need + alignof(max_align_t);
 
   if (actual < a->cap) {

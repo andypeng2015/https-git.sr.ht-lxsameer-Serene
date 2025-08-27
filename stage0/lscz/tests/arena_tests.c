@@ -21,30 +21,100 @@
 
 #include <criterion/criterion.h>
 
-static inline void check_area_state(Arena *target, Arena *next, size_t used,
-                                    size_t cap) {
-  cr_expect(target->next == next);
-  cr_expect(target->used == used, "Used field is not correct: %d != %d",
-            (int)target->used, (int)used);
+#define TWO_BLOCKS  (unsigned int)(ARENA_BLOCK_SIZE * 2)
+#define HEADER_SIZE (unsigned int)(sizeof(void *) + (sizeof(size_t) * 2))
 
-  cr_expect(target->cap == cap, "Used field is not correct: %d != %d",
-            (int)target->cap, (int)cap);
+void hexdump_grouped(const void *buf, size_t len, size_t group_size) {
+  const unsigned char *p = buf;
+
+  // Header: size markers
+  printf("Offset    ");
+  for (size_t i = 0; i < 16; i++) {
+    if (i % group_size == 0) {
+      printf("|");
+    }
+    printf("%2zu ", i);
+  }
+  printf("  ASCII\n");
+
+  // Data rows
+  for (size_t i = 0; i < len; i += 16) {
+    printf("%08zx  ", i); // offset
+    for (size_t j = 0; j < 16; j++) {
+      if ((i + j) < len) {
+        if (j % group_size == 0) {
+          printf("|");
+        }
+        printf("%02X ", p[i + j]);
+      } else {
+        if (j % group_size == 0) {
+          printf("|");
+        }
+        printf("  ");
+      }
+    }
+    printf("  ");
+    for (size_t j = 0; j < 16 && (i + j) < len; j++) {
+      unsigned char c = p[i + j];
+      printf("%c", (c >= 32 && c <= 126) ? c : '.');
+    }
+    printf("\n");
+  }
+}
+
+void hexdump(const void *buf, size_t len) {
+  const unsigned char *p = buf;
+  for (size_t i = 0; i < len; i += 16) {
+    printf("%08zx  ", i); // offset
+    for (size_t j = 0; j < 16; j++) {
+      if (i + j < len) {
+        printf("%02X ", p[i + j]);
+      } else {
+        printf("   ");
+      }
+    }
+    printf(" ");
+    for (size_t j = 0; j < 16 && i + j < len; j++) {
+      unsigned char c = p[i + j];
+      printf("%c", (c >= 32 && c <= 126) ? c : '.');
+    }
+    printf("\n");
+  }
 }
 
 Test(memory_arena, arena_lifecycle) {
   Arena *a = arena_make(2);
 
-  LOG_WARN("%d", (ARENA_BLOCK_SIZE));
-  check_area_state(a, nullptr, sizeof(Arena *) + (sizeof(size_t) * 2),
-                   (size_t)ARENA_BLOCK_SIZE * 2);
+  cr_expect(a->next == nullptr);
+
+  cr_expect(a->used == HEADER_SIZE, "Used field is not correct: %u != %u",
+            (unsigned int)a->used, HEADER_SIZE);
+
+  cr_expect(a->cap == (size_t)TWO_BLOCKS - HEADER_SIZE,
+            "Cap field is not correct: %u != %u", (unsigned int)a->cap,
+            (unsigned int)(TWO_BLOCKS - HEADER_SIZE));
 
   arena_destroy(a);
 }
 
 Test(memory_arena, allocation) {
-  Arena *a  = arena_make(1);
+  Arena *a  = arena_make(2);
   char *ptr = (char *)allocate(a, sizeof(char) * 18, 0);
 
-  memcpy(ptr, "1234567890aeoishnt", sizeof(char) * 18);
-  check_area_state(a, nullptr, 42, ARENA_BLOCK_SIZE * 2);
+  memcpy(ptr, "1234567890aeoishnt", (size_t)18);
+
+  printf(">> %s\n", ptr);
+  cr_expect(a->next == nullptr);
+
+  auto expected_used = HEADER_SIZE + 18;
+  cr_expect(a->used == expected_used, "Used field is not correct: %u != %u",
+            (int)a->used, expected_used);
+
+  auto expected_cap = (size_t)TWO_BLOCKS - HEADER_SIZE - 18;
+  cr_expect(a->cap == expected_cap, "Cap field is not correct: %u != %u",
+            (unsigned int)a->cap, (unsigned int)expected_cap);
+
+  char *buf = (char *)calloc(100, 1);
+  memcpy(buf, a, 100);
+  hexdump_grouped((void *)buf, 100, 8);
 }

@@ -27,10 +27,19 @@
 #include <stdlib.h>
 #include <string.h>
 
+// NOTE: If you're changing this struct, make sure to adjust the size of
+// the header in `arena_header_size` function
 typedef struct Arena {
   // Pointer to the next possible page
   struct Arena *next;
-  size_t used, cap;
+
+  // Used counts from the beginning of the arena, so frome (Arena *)
+  size_t used;
+
+  // Cap counts the remaining size which would be:
+  // Allocation size - used (including the header size) - possible padding
+  size_t cap;
+
   unsigned char data[];
 } Arena;
 
@@ -38,6 +47,10 @@ typedef struct Snapshot {
   Arena *next;
   size_t used, cap;
 } Snapshot;
+
+// returns the header size of Arena (instead of embedding a header struct)
+// this is just simpler
+size_t arena_header_size(void);
 
 /** Create a new arena returning a pointer to it's head
  * Each arena may have multiple pages.
