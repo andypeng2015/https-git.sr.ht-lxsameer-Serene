@@ -41,8 +41,8 @@ typedef struct HamtObject {
 
 typedef struct HamtNode {
   struct HamtNode *children[4]; // our fan out is 4
-  HamtObject key;
-  HamtObject Value;
+  HamtObject *key;
+  HamtObject *value;
 } HamtNode;
 
 typedef struct HamtMap {
@@ -52,6 +52,6 @@ typedef struct HamtMap {
 
 typedef HamtObject *(*HamtUpdateFn)(const HamtObject *old_v, int possible_error);
 
-/* HamtObject *hamt_lookup(HamtMap **map, HamtObject *k); */
-/* int hamt_insert(HamtMap **map, HamtObject *k, HamtObject *v); */
-/* int hamt_update(HamtMap **map, HamtObject *k, HamtUpdateFn); */
+HamtObject *hamt_lookup(HamtMap **map, HamtObject *k);
+int hamt_insert(HamtMap **map, HamtObject *k, HamtObject *v);
+int hamt_update(HamtMap **map, HamtObject *k, HamtUpdateFn);
