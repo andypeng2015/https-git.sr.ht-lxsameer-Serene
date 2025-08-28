@@ -18,69 +18,12 @@
 
 #include "config.h"
 #include "memory/arena.h"
+#include "utils/debugging.h"
 
 #include <criterion/criterion.h>
 
 #define TWO_BLOCKS  (unsigned int)(ARENA_BLOCK_SIZE * 2)
 #define HEADER_SIZE (unsigned int)(sizeof(void *) + (sizeof(size_t) * 2))
-
-void hexdump_grouped(const void *buf, size_t len, size_t group_size) {
-  const unsigned char *p = buf;
-
-  // Header: size markers
-  printf("Offset    ");
-  for (size_t i = 0; i < 16; i++) {
-    if (i % group_size == 0) {
-      printf("|");
-    }
-    printf("%2zu ", i);
-  }
-  printf("  ASCII\n");
-
-  // Data rows
-  for (size_t i = 0; i < len; i += 16) {
-    printf("%08zx  ", i); // offset
-    for (size_t j = 0; j < 16; j++) {
-      if ((i + j) < len) {
-        if (j % group_size == 0) {
-          printf("|");
-        }
-        printf("%02X ", p[i + j]);
-      } else {
-        if (j % group_size == 0) {
-          printf("|");
-        }
-        printf("  ");
-      }
-    }
-    printf("  ");
-    for (size_t j = 0; j < 16 && (i + j) < len; j++) {
-      unsigned char c = p[i + j];
-      printf("%c", (c >= 32 && c <= 126) ? c : '.');
-    }
-    printf("\n");
-  }
-}
-
-void hexdump(const void *buf, size_t len) {
-  const unsigned char *p = buf;
-  for (size_t i = 0; i < len; i += 16) {
-    printf("%08zx  ", i); // offset
-    for (size_t j = 0; j < 16; j++) {
-      if (i + j < len) {
-        printf("%02X ", p[i + j]);
-      } else {
-        printf("   ");
-      }
-    }
-    printf(" ");
-    for (size_t j = 0; j < 16 && i + j < len; j++) {
-      unsigned char c = p[i + j];
-      printf("%c", (c >= 32 && c <= 126) ? c : '.');
-    }
-    printf("\n");
-  }
-}
 
 Test(memory_arena, arena_lifecycle) {
   Arena *a = arena_make(2);
