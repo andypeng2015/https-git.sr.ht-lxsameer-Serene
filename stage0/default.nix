@@ -27,11 +27,11 @@
 , wamr
 , writeScriptBin
 , writeText
-, zig
+, zig_0_14
 }:
 let
   llvm-major = lib.versions.major llvmPackages_latest.clang-unwrapped.version;
-
+  zig = zig_0_14;
   wasi-libc = stdenv.mkDerivation (final: {
     pname = "wasi-libc";
     version = "wasi-sdk-27";
@@ -99,6 +99,7 @@ let
 
   extra-cflags = [
     "-isystem ${llvmPackages_latest.clang-unwrapped.lib}/lib/clang/${llvm-major}/include"
+    "-g"
   ];
 
   # The compile db and bear have trouble with compilers that need subcommands like `zig cc`
@@ -114,6 +115,14 @@ let
     ${compiledb}/bin/compiledb make -j 30 LD='zig-cc' CC='zig-cc' \
          SYSROOT=${wasi-libc}/sysroot \
          EXTRA_CFLAGS="${lib.strings.concatStringsSep " " extra-cflags}" "$@"
+  '';
+
+  run-tests = writeScriptBin "run-tests" ''
+    #! ${stdenv.shell}
+    set -ex
+
+    ${mocked-make}/bin/m stage0-tests-native
+    ./build/native/tests/tests "$@"
   '';
 
   make-lscz = writeScriptBin "make-lscz" ''
@@ -150,6 +159,7 @@ let
     lscz-wasi
     criterion
     pkg-config
+    run-tests
   ];
 in
 { inherit wasi-libc nativeBuildInputs mocked-make; }

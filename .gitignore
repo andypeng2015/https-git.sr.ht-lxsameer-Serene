@@ -57,3 +57,5 @@ _minted
 \.#*
 stage0/lscz/build/
 lscz.wasm
+zig-out/
+.zig*
