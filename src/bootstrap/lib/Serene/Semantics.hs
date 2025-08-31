@@ -69,8 +69,33 @@ lambdaExpr m elems
     pairup _ = $absurd m
 
 
+readAtomAsNumber :: Text -> Maybe Number
+readAtomAsNumber t =
+  case (readMaybe . T.unpack) t :: Maybe Integer of
+    Just n -> Just $ NI n
+    Nothing ->
+      case (readMaybe . T.unpack) t :: Maybe Double of
+        Nothing -> Nothing
+        Just x -> Just $ NF x
+
+
 syntaxToExpr :: Syntax -> Result Expr
-syntaxToExpr (R.Atom m atom) = splitTheAtom m atom
+syntaxToExpr (R.Atom m atom) = do
+  case firstChar atom of
+    Nothing -> $(absurd) m
+    Just x ->
+      if x `elem` ['-', '+'] || isDigit x
+        then do
+          case readAtomAsNumber atom of
+            Just n -> ok $ ENumber m n
+            Nothing -> splitTheAtom m atom
+        else splitTheAtom m atom
+  where
+    firstChar :: Text -> Maybe Char
+    firstChar txt =
+      if T.null txt
+        then Nothing
+        else Just (T.head txt)
 syntaxToExpr (R.String m s) = ok $ EString m s
 syntaxToExpr (R.Quote m expr) = do
   expr' <- syntaxToExpr expr

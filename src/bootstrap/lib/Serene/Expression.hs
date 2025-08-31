@@ -182,6 +182,15 @@ instance Printable Atom where
 
 
 -------------------------------------------------------------------------------
+--- Number
+-------------------------------------------------------------------------------
+
+data Number = NI Integer | NF Double
+  deriving stock (Eq, Show, Generic, Ord)
+  deriving anyclass (NFData)
+
+
+-------------------------------------------------------------------------------
 --- Functions
 -------------------------------------------------------------------------------
 
@@ -205,6 +214,8 @@ instance Printable Fn where
 
 data Type
   = TAtom
+  | TInteger
+  | TDouble
   | TList
   | TUniverse Natural
   | TString
@@ -266,6 +277,7 @@ data Expr
   | EList Metadata [Expr]
   | ESeq Metadata [Expr]
   | EString Metadata Text
+  | ENumber Metadata Number
   | -- Internal nodes
     EDef Metadata Expr Expr
   | ELambda Metadata [(Expr, Expr)]
@@ -282,6 +294,8 @@ instance HasMetadata Expr where
   metadata (EString m _) = m
   metadata (ESeq m _) = m
   metadata (EDef m _ _) = m
+  metadata (ELambda m _) = m
+  metadata (ENumber m _) = m
 
 
 instance HasType Expr where
@@ -292,20 +306,28 @@ instance HasType Expr where
   typeOf (EString _ _) = TString
   typeOf (ESeq _ _) = TVector
   typeOf (EDef _ _ e) = typeOf e
+  typeOf (ENumber _ (NI _)) = TInteger
+  typeOf (ENumber _ (NF _)) = TDouble
+  typeOf (ELambda _ defs) = undefined
 
 
 instance Printable Expr where
   print (EAtom _ sym) = print sym
-  print (EList _ exprs) = Str $ "(" <> intercalate " " (map (strToText . print) exprs) <> ")"
-    where
-      strToText (Str s) = s
-  print (ESeq _ exprs) = Str $ "[" <> intercalate " " (map (strToText . print) exprs) <> "]"
-    where
-      strToText (Str s) = s
+  print (EList _ exprs) = Str $ "(" <> unwords (map (toText . print) exprs) <> ")"
+  print (ESeq _ exprs) = Str $ "[" <> unwords (map (toText . print) exprs) <> "]"
   print (EQuote _ e) = "'" <> print e
   print (EQuasiQuote _ e) = "`" <> print e
   print (EString _ content) = "\"" <> Str content <> "\""
   print (EDef _ name expr) = "(def " <> print name <> " " <> print expr <> ")"
+  print (ENumber _ (NI n)) = Str $ show @Text n
+  print (ENumber _ (NF f)) = Str $ show @Text f
+  print (ELambda _ defs) = "(λ " <> printdefs (map printdef defs) <> ")"
+    where
+      printdef :: (Expr, Expr) -> Str
+      printdef (e, e') = print e <> print e'
+
+      printdefs :: [Str] -> Str
+      printdefs = Str . unwords . map toText
 
 
 data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation)
@@ -324,6 +346,7 @@ instance Eq BuiltinFn where
 
 data Value
   = VAtom Metadata Atom
+  | VNumber Metadata Number
   | VFn Metadata Fn
   | VBuiltinFn Metadata BuiltinFn
   | VQuote Metadata Expr
@@ -355,6 +378,8 @@ instance Printable Value where
   print (VBuiltinFn _ (BuiltinFn name _)) = Str name
   print (VNil _) = "nil"
   print (VString _ content) = content
+  print (VList _ vs) = Str $ "(" <> unwords (map (toText . print) vs) <> ")"
+  print (VSeq _ vs) = Str $ "[" <> unwords (map (toText . print) vs) <> "]"
 
 
 instance HasType Value where
@@ -365,6 +390,8 @@ instance HasType Value where
   typeOf (VBuiltinFn _ _) = TPlaceholder
   typeOf (VFn {}) = TPlaceholder
   typeOf (VType _ t) = typeOf t
+  typeOf (VNumber _ (NI _)) = TInteger
+  typeOf (VNumber _ (NF _)) = TDouble
 
 
 -------------------------------------------------------------------------------
@@ -404,14 +431,14 @@ eval env (EAtom m (Atom sym)) = do
   case lookup env sym of
     Nothing -> failure m Can'tResolveSymbol sym
     Just v -> ok (env, v)
-
+eval env (ENumber m n) = ok (env, VNumber m n)
 -- Definitions
 eval env (EDef _ (EAtom m' at@(Atom name)) expr) = do
   (env', value) <- eval env expr
   ok (define env' name value, VAtom m' at)
 eval _ (EDef m _ _) = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
 -- /Definitions
--- Lambda
+-- Lambad
 eval env (ELambda m defs) = do
   definitions <- transform $ patternizeDef defs
   ok (env, VFn m $ Fn env definitions)
