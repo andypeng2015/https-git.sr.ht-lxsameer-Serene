@@ -17,12 +17,18 @@ module Serene.Expression where
 
 import Control.Monad
 import Data.List qualified as L
-import Data.Text (intercalate)
 import Serene.Metadata
 import Serene.Result
 import Text.Show qualified as S
 import Prelude hiding (Type, absurd, first, intercalate, print, universe)
 
+
+-- The original idea was to support patterns on the bootstrap version as well
+-- but with the change of bootstrapping strategy the goal is not to have a
+-- fullFledged Serene implementation. We just need to start hosting the compiler
+-- in Serene itself as soon as possible. And complete it incrementally.
+-- With that in mind, we will stick to a dynamic simple Serene'ish lisp for
+-- stage zero
 
 {- $header
 Since the only user of the bootstrap version of Serene is only us, we make
@@ -73,23 +79,13 @@ instance Monoid Env where
   mempty = Env {bindings = [], depth = 0}
 
 
--------------------------------------------------------------------------------
---- Helpers
--------------------------------------------------------------------------------
-
--- TODO: Remove this function in favor of `Patterns`
--- This Function is in charge of expanding the environment
--- with the given bindings. Based on the pattern of each
--- binding it will decide whether to evaluate the argument
--- or not.
-expand :: Env -> [(Expr, Expr)] -> ResultIO Env
+expand :: Env -> [(Value, Value)] -> ResultIO Env
 expand env [] = ok env
 expand env ((param, v) : rest) =
   case param of
-    EAtom _ (Atom name) -> do
+    VAtom _ (Atom name) -> do
       -- Evaluate the arguments
-      (env', arg) <- eval env v
-      expand (define env' name arg) rest
+      expand (define env name v) rest
     _otherwise -> todo (metadata param) $ "Make pattern matching possible for " <> show param
 
 
@@ -131,6 +127,8 @@ class (Show a) => Printable a where
 -------------------------------------------------------------------------------
 --- Patterns
 -------------------------------------------------------------------------------
+-- Due to the bootstrapping changes we don't use patterns anymore, we keep it
+-- here for reference only
 data Pattern
   = PName Metadata Identifier
   | PList Metadata [Pattern]
@@ -194,18 +192,15 @@ data Number = NI Integer | NF Double
 --- Functions
 -------------------------------------------------------------------------------
 
-data Fn = Fn Env [(Pattern, Expr)]
+-- Fn Env Params Body
+-- Params has to be a VSeq
+data Fn = Fn Env Expr Expr
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
 
 instance Printable Fn where
-  print (Fn _ []) = "(λ)"
-  print (Fn _ defs) = "(λ [" <> printdefs defs <> "])"
-    where
-      printdefs :: (IsString a, Semigroup a) => [(Pattern, Expr)] -> a
-      printdefs [] = ""
-      printdefs ((params, body) : ps) = show params <> " " <> show body <> " " <> printdefs ps
+  print (Fn _ params body) = "(λ " <> print params <> print body <> ")"
 
 
 -------------------------------------------------------------------------------
@@ -280,7 +275,7 @@ data Expr
   | ENumber Metadata Number
   | -- Internal nodes
     EDef Metadata Expr Expr
-  | ELambda Metadata [(Expr, Expr)]
+  | ELambda Metadata Expr Expr
   -- \| ESyntax Metadata Syntax
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -294,7 +289,7 @@ instance HasMetadata Expr where
   metadata (EString m _) = m
   metadata (ESeq m _) = m
   metadata (EDef m _ _) = m
-  metadata (ELambda m _) = m
+  metadata (ELambda m _ _) = m
   metadata (ENumber m _) = m
 
 
@@ -308,7 +303,7 @@ instance HasType Expr where
   typeOf (EDef _ _ e) = typeOf e
   typeOf (ENumber _ (NI _)) = TInteger
   typeOf (ENumber _ (NF _)) = TDouble
-  typeOf (ELambda _ defs) = undefined
+  typeOf (ELambda _ params body) = TFn [typeOf params] (typeOf body)
 
 
 instance Printable Expr where
@@ -321,13 +316,7 @@ instance Printable Expr where
   print (EDef _ name expr) = "(def " <> print name <> " " <> print expr <> ")"
   print (ENumber _ (NI n)) = Str $ show @Text n
   print (ENumber _ (NF f)) = Str $ show @Text f
-  print (ELambda _ defs) = "(λ " <> printdefs (map printdef defs) <> ")"
-    where
-      printdef :: (Expr, Expr) -> Str
-      printdef (e, e') = print e <> print e'
-
-      printdefs :: [Str] -> Str
-      printdefs = Str . unwords . map toText
+  print (ELambda _ params body) = "(λ " <> print params <> print body <> ")"
 
 
 data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation)
@@ -409,21 +398,48 @@ infixl 9 .>
 -------------------------------------------------------------------------------
 --- Main evaluation logic
 -------------------------------------------------------------------------------
+
+-- Due to bootstrapping changes we won't do it this way
+-- evaluateFn :: Env -> Metadata -> Fn -> [Value] -> Evaluation
+-- evaluateFn _ m (Fn _ []) _ = $absurd m
+-- evaluateFn env m (Fn defenv definitions) vs = evalBody definitions
+--   where
+--     evalBody [] = failure m NoMatchFound "Couldn't match the arguments and parameters"
+--     -- Since the match function will not use the top ESeq form's metadata
+--     -- and only use metadata from individual elements
+--     evalBody ((params, body) : defs) = case match params $ VSeq absurdMetadata vs of
+--       Nothing -> evalBody defs
+--       Just bs -> do
+--         let env' = defenv <> mempty {bindings = bs}
+--         -- When calling the body, and returning from the function,
+--         -- we use the call site's env rather than function's env.
+--         (_, value) <- eval env' body
+--         ok (env, value)
 evaluateFn :: Env -> Metadata -> Fn -> [Value] -> Evaluation
-evaluateFn _ m (Fn _ []) _ = $absurd m
-evaluateFn env m (Fn defenv definitions) vs = evalBody definitions
+evaluateFn env m (Fn defSite (ESeq _ params) body) args =
+  case compare (length params) (length args) of
+    LT -> failure m ArityMismatch $ "Expected " <> show (length params) <> " got " <> show (length args)
+    GT -> do
+      -- too few args: capture the provided ones and return a new (curried) function
+      let (toBind, restParams) = splitAt (length args) params
+      defSite' <- foldM expandEnv defSite (zip toBind args)
+      case viaNonEmpty head restParams of
+        Nothing -> $(absurd) m
+        Just x -> ok (env, VFn m (Fn defSite' (ESeq (metadata x) restParams) body))
+    EQ -> do
+      let bindings = zip params args
+      -- Populate the env for body
+      defSite' <- foldM expandEnv defSite bindings
+      -- execute the body
+      (_, retVal) <- eval defSite' body
+      -- We want to return the call site env rather than defsite env
+      ok (env, retVal)
   where
-    evalBody [] = failure m NoMatchFound "Couldn't match the arguments and parameters"
-    -- Since the match function will not use the top ESeq form's metadata
-    -- and only use metadata from individual elements
-    evalBody ((params, body) : defs) = case match params $ VSeq absurdMetadata vs of
-      Nothing -> evalBody defs
-      Just bs -> do
-        let env' = defenv <> mempty {bindings = bs}
-        -- When calling the body, and returning from the function,
-        -- we use the call site's env rather than function's env.
-        (_, value) <- eval env' body
-        ok (env, value)
+    expandEnv :: Env -> (Expr, Value) -> ResultIO Env
+    expandEnv e (p, a) = case p of
+      EAtom _ (Atom name) -> ok (define e name a)
+      _otherwise -> todo (metadata p) $ "Make pattern matching possible for " <> show p
+evaluateFn _ m _ _ = failure m MalformedSpecialForm "Function parameters should be a Seq"
 
 
 eval :: Env -> Expr -> Evaluation
@@ -439,24 +455,16 @@ eval env (EDef _ (EAtom m' at@(Atom name)) expr) = do
 eval _ (EDef m _ _) = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
 -- /Definitions
 -- Lambad
-eval env (ELambda m defs) = do
-  definitions <- transform $ patternizeDef defs
-  ok (env, VFn m $ Fn env definitions)
-  where
-    patternizeDef ::
-      -- [(arg-expr, body-expr)]
-      [(Expr, Expr)] ->
-      -- [(arg-pattern, body-expr)]
-      Result [(Pattern, Expr)]
-    patternizeDef [] = ok []
-    patternizeDef ((arg, body) : defs_) = do
-      pat <- toPattern arg
-      continuation <- patternizeDef defs_
-      ok $ (pat, body) : continuation
-
+eval env (ELambda m p@(ESeq _ _) body) = do
+  ok (env, VFn m $ Fn env p body)
+eval _ (ELambda m _ _) = failure m MalformedSpecialForm "Parameters of a function has to be a Seq"
 -- /Lambda
 eval env (EQuote m expr) = ok (env, VQuote m expr)
 eval env (EString m str) = ok (env, VString m $ Str str)
+eval env (ESeq m exprs) = do
+  (env', vs) <- mapEval env exprs
+  ok (env', VSeq m vs)
+
 -- Application
 eval env (EList m elements) =
   case first elements of

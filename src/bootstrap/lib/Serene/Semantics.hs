@@ -53,20 +53,28 @@ defExpr m [R.Atom m' name, stx] = do
 defExpr m _ = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
 
 
+-- Since we chose to change the bootstrapping process, we will stick to simple
+-- lambda representation. Will keep it here for reference.
+-- lambdaExpr :: Metadata -> [Syntax] -> Result Expr
+-- lambdaExpr m elems
+--   | odd (length elems) = failure m ArityMismatch "'λ' expects even number of arguments"
+--   | otherwise = do
+--       exprs <- toExprs elems
+--       defs <- pairup (chunksOf 2 exprs)
+--       ok $ ELambda m defs
+--   where
+--     pairup :: [[Expr]] -> Result [(Expr, Expr)]
+--     pairup [] = ok []
+--     pairup ([e, b] : defs) = do
+--       rest <- pairup defs
+--       ok $ (e, b) : rest
+--     pairup _ = $absurd m
 lambdaExpr :: Metadata -> [Syntax] -> Result Expr
-lambdaExpr m elems
-  | odd (length elems) = failure m ArityMismatch "'λ' expects even number of arguments"
-  | otherwise = do
-      exprs <- toExprs elems
-      defs <- pairup (chunksOf 2 exprs)
-      ok $ ELambda m defs
-  where
-    pairup :: [[Expr]] -> Result [(Expr, Expr)]
-    pairup [] = ok []
-    pairup ([e, b] : defs) = do
-      rest <- pairup defs
-      ok $ (e, b) : rest
-    pairup _ = $absurd m
+lambdaExpr m [params, body] = do
+  params' <- syntaxToExpr params
+  body' <- syntaxToExpr body
+  ok $ ELambda m params' body'
+lambdaExpr m _ = failure m ArityMismatch "'λ' expects exactly two arguments"
 
 
 readAtomAsNumber :: Text -> Maybe Number
