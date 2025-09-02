@@ -55,12 +55,13 @@ evalPass exprs = StateT $ \st -> evaluate st
       ok (res, compilerState)
 
 
-analysisPipeline :: CompilerState -> Text -> Result ([Expr], CompilerState)
+analysisPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
 analysisPipeline compilerState input =
   runStateT
     ( do
-        stxs <- readStringPass input
-        analyzePass stxs
+        stxs <- mapStateT transform $ readStringPass input
+        exprs <- mapStateT transform $ analyzePass stxs
+        withStateT id $ printerPass exprs
     )
     compilerState
 

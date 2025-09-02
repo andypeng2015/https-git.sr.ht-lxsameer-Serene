@@ -11,7 +11,7 @@ module Main where
 
 import Options.Applicative
 import Serene.Compiler
-import Serene.Repl qualified as R (main)
+import Serene.Repl qualified as R
 
 
 data CommonOpts = CommonOpts
@@ -40,6 +40,8 @@ commonOptsParser =
       ( long "pipeline"
           <> metavar "PIPELINE"
           <> value "serene"
+          <> showDefault
+          <> value "evaluation"
           <> help "What pipeline to use (default 'serene)"
       )
 
@@ -54,14 +56,20 @@ buildParser = pure Build
 
 commandParser :: Parser Command
 commandParser =
-  subparser
+  hsubparser
     ( command "repl" (info replParser (progDesc "Spawn a Serene Repl."))
         <> command "bulid" (info buildParser (progDesc "Nothing for now."))
     )
 
 
 opts :: ParserInfo Command
-opts = info (commandParser <**> helper) idm
+opts =
+  info
+    (commandParser <**> helper)
+    ( fullDesc
+        <> progDesc "Stage0 interpreter/compiler for Serene"
+        <> header "Lxsameer's Serene Compiler Stage 0 (lsc0)"
+    )
 
 
 main :: IO ()
@@ -69,5 +77,8 @@ main = execParser opts >>= run
 
 
 run :: Command -> IO ()
-run (Repl copts) = R.main makeCompilerState
+run (Repl (CommonOpts {verbosity = _, pipeline = p}))
+  | p == "analysis" = R.analysisMain makeCompilerState
+  | p == "evaluation" = R.evalMain makeCompilerState
+  | otherwise = putTextLn "Error: The give pipeline does not exist"
 run Build = do putTextLn "Build"

@@ -37,8 +37,11 @@ printError :: (Show a) => Text -> a -> IO ()
 printError _ = putTextLn . show @Text
 
 
-main :: CompilerState -> IO ()
-main compiler = do
+type TextPipeline = CompilerState -> Text -> ResultIO (Text, CompilerState)
+
+
+main :: TextPipeline -> CompilerState -> IO ()
+main pipeline compiler = do
   home <- getEnv "HOME"
   let settings :: Settings IO = mkSettings $ home </> ".serene.history"
   runInputT settings $ loop compiler
@@ -51,7 +54,7 @@ main compiler = do
         Nothing -> return ()
         Just ":quit" -> return ()
         Just input -> do
-          res <- lift $ runResultIO $ P.run s evalPipeline (toText input)
+          res <- lift $ runResultIO $ P.run s pipeline (toText input)
           case res of
             Left err -> do
               lift $ printError (toText input) err
@@ -59,3 +62,11 @@ main compiler = do
             Right (output, compilerState) -> do
               lift $ putTextLn output
               loop compilerState
+
+
+evalMain :: CompilerState -> IO ()
+evalMain = main evalPipeline
+
+
+analysisMain :: CompilerState -> IO ()
+analysisMain = main analysisPipeline
