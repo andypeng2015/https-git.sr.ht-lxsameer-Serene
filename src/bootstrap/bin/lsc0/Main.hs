@@ -80,5 +80,6 @@ run :: Command -> IO ()
 run (Repl (CommonOpts {verbosity = _, pipeline = p}))
   | p == "analysis" = R.analysisMain makeCompilerState
   | p == "evaluation" = R.evalMain makeCompilerState
+  | p == "debug" = R.debugMain makeCompilerState
   | otherwise = putTextLn "Error: The give pipeline does not exist"
 run Build = do putTextLn "Build"

@@ -331,6 +331,10 @@ instance HasType Expr where
   typeOf _ = TPlaceholder
 
 
+instance Printable [Expr] where
+  print es = Str $ unwords (map (toText . print) es)
+
+
 instance Printable Expr where
   print (EAtom _ sym) = print sym
   print (EList _ exprs) = Str $ "(" <> unwords (map (toText . print) exprs) <> ")"
@@ -393,6 +397,10 @@ instance HasMetadata Value where
   metadata (VMacro m _) = m
   metadata (VNumber m _) = m
   metadata (VCtor m) = m
+
+
+instance Printable [Value] where
+  print vs = Str $ unwords (map (toText . print) vs)
 
 
 instance Printable Value where

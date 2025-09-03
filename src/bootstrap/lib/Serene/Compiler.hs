@@ -76,3 +76,15 @@ evalPipeline compilerState input =
         withStateT (\cstate -> cstate {root = env}) $ printerPass values
     )
     compilerState
+
+
+debugEvalPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
+debugEvalPipeline compilerState input =
+  runStateT
+    ( do
+        stxs <- mapStateT transform $ readStringPass input
+        exprs <- mapStateT transform $ analyzePass stxs
+        (env, values) <- evalPass exprs
+        withStateT (\cstate -> cstate {root = env}) $ debugPrinterPass values
+    )
+    compilerState

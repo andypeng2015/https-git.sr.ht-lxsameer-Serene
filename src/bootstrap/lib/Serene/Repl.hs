@@ -70,3 +70,7 @@ evalMain = main evalPipeline
 
 analysisMain :: CompilerState -> IO ()
 analysisMain = main analysisPipeline
+
+
+debugMain :: CompilerState -> IO ()
+debugMain = main debugEvalPipeline
