@@ -204,6 +204,20 @@ instance Printable Fn where
 
 
 -------------------------------------------------------------------------------
+--- Macros
+-------------------------------------------------------------------------------
+
+-- Macro Env Params Body   (Params must be an ESeq)
+data Macro = Macro Env Expr Expr
+  deriving stock (Eq, Show, Generic)
+  deriving anyclass (NFData)
+
+
+instance Printable Macro where
+  print (Macro _ params body) = "(μ " <> print params <> print body <> ")"
+
+
+-------------------------------------------------------------------------------
 --- Type stuff
 -------------------------------------------------------------------------------
 
@@ -231,6 +245,8 @@ class HasType a where
 
 instance HasType Type where
   typeOf TAtom = TUniverse 0
+  typeOf TInteger = TUniverse 0
+  typeOf TDouble = TUniverse 0
   typeOf TList = TUniverse 0
   typeOf (TUniverse n) = TUniverse $ n + 1
   typeOf TString = TUniverse 0
@@ -269,6 +285,8 @@ data Expr
   = EAtom Metadata Atom
   | EQuote Metadata Expr
   | EQuasiQuote Metadata Expr
+  | EUnquote Metadata Expr
+  | EUnquoteSplice Metadata Expr
   | EList Metadata [Expr]
   | ESeq Metadata [Expr]
   | EString Metadata Text
@@ -276,7 +294,9 @@ data Expr
   | -- Internal nodes
     EDef Metadata Expr Expr
   | ELambda Metadata Expr Expr
-  -- \| ESyntax Metadata Syntax
+  | EMu Metadata Expr Expr
+  | -- We use ESplice only when trying to evaluate UnquoteSplice
+    ESplice Metadata [Expr]
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -285,12 +305,16 @@ instance HasMetadata Expr where
   metadata (EAtom m _) = m
   metadata (EQuote m _) = m
   metadata (EQuasiQuote m _) = m
+  metadata (EUnquote m _) = m
+  metadata (EUnquoteSplice m _) = m
   metadata (EList m _) = m
   metadata (EString m _) = m
   metadata (ESeq m _) = m
   metadata (EDef m _ _) = m
   metadata (ELambda m _ _) = m
   metadata (ENumber m _) = m
+  metadata (EMu m _ _) = m
+  metadata (ESplice m _) = m
 
 
 instance HasType Expr where
@@ -304,6 +328,7 @@ instance HasType Expr where
   typeOf (ENumber _ (NI _)) = TInteger
   typeOf (ENumber _ (NF _)) = TDouble
   typeOf (ELambda _ params body) = TFn [typeOf params] (typeOf body)
+  typeOf _ = TPlaceholder
 
 
 instance Printable Expr where
@@ -312,11 +337,15 @@ instance Printable Expr where
   print (ESeq _ exprs) = Str $ "[" <> unwords (map (toText . print) exprs) <> "]"
   print (EQuote _ e) = "'" <> print e
   print (EQuasiQuote _ e) = "`" <> print e
+  print (EUnquote _ e) = "," <> print e
+  print (EUnquoteSplice _ e) = ",@" <> print e
   print (EString _ content) = "\"" <> Str content <> "\""
   print (EDef _ name expr) = "(def " <> print name <> " " <> print expr <> ")"
-  print (ENumber _ (NI n)) = Str $ show @Text n
-  print (ENumber _ (NF f)) = Str $ show @Text f
+  print (ENumber _ (NI n)) = show n
+  print (ENumber _ (NF f)) = show f
   print (ELambda _ params body) = "(λ " <> print params <> print body <> ")"
+  print (EMu _ params body) = "(μ " <> print params <> print body <> ")"
+  print (ESplice _ es) = Str $ unwords $ map (toText . print) es
 
 
 data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation)
@@ -345,6 +374,8 @@ data Value
   | VNil Metadata
   | VSeq Metadata [Value]
   | VList Metadata [Value]
+  | VMacro Metadata Macro
+  -- \| VSyntax Metadata Expr
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
 
@@ -357,6 +388,11 @@ instance HasMetadata Value where
   metadata (VBuiltinFn m _) = m
   metadata (VNil m) = m
   metadata (VString m _) = m
+  metadata (VSeq m _) = m
+  metadata (VList m _) = m
+  metadata (VMacro m _) = m
+  metadata (VNumber m _) = m
+  metadata (VCtor m) = m
 
 
 instance Printable Value where
@@ -369,6 +405,10 @@ instance Printable Value where
   print (VString _ content) = content
   print (VList _ vs) = Str $ "(" <> unwords (map (toText . print) vs) <> ")"
   print (VSeq _ vs) = Str $ "[" <> unwords (map (toText . print) vs) <> "]"
+  print (VNumber _ (NI i)) = Str $ show i
+  print (VNumber _ (NF d)) = Str $ show d
+  print (VCtor _) = Str "not yet"
+  print (VMacro _ macro) = print macro
 
 
 instance HasType Value where
@@ -381,6 +421,7 @@ instance HasType Value where
   typeOf (VType _ t) = typeOf t
   typeOf (VNumber _ (NI _)) = TInteger
   typeOf (VNumber _ (NF _)) = TDouble
+  typeOf _ = TPlaceholder
 
 
 -------------------------------------------------------------------------------
@@ -432,6 +473,11 @@ evaluateFn env m (Fn defSite (ESeq _ params) body) args =
       defSite' <- foldM expandEnv defSite bindings
       -- execute the body
       (_, retVal) <- eval defSite' body
+      _ <- case retVal of
+        -- Ideally, in the final implementation we need to verify the return
+        -- type before evaluating the body.
+        VQuote m' _ -> todo m' "syntax unpack"
+        _otherwise -> failure m TypeMismatch "Macro has to return a Syntax or a QuasiQuote"
       -- We want to return the call site env rather than defsite env
       ok (env, retVal)
   where
@@ -442,12 +488,102 @@ evaluateFn env m (Fn defSite (ESeq _ params) body) args =
 evaluateFn _ m _ _ = failure m MalformedSpecialForm "Function parameters should be a Seq"
 
 
+expandMacro :: Env -> Metadata -> Macro -> [Expr] -> Evaluation
+expandMacro env m (Macro defSite (ESeq _ params) body) args =
+  case compare (length params) (length args) of
+    LT -> failure m ArityMismatch $ "Expected " <> show (length params) <> " got " <> show (length args)
+    GT -> do
+      -- too few args: capture the provided ones and return a new (curried) macro
+      let (toBind, restParams) = splitAt (length args) params
+      defSite' <- foldM expandEnv defSite (zip toBind args)
+      case viaNonEmpty head restParams of
+        Nothing -> $(absurd) m
+        Just x -> ok (env, VMacro m (Macro defSite' (ESeq (metadata x) restParams) body))
+    EQ -> do
+      let bindings = zip params args
+      -- Populate the env for body
+      defSite' <- foldM expandEnv defSite bindings
+      -- execute the body
+      (_, retVal) <- eval defSite' body
+      -- We want to return the call site env rather than defsite env
+      ok (env, retVal)
+  where
+    expandEnv :: Env -> (Expr, Expr) -> ResultIO Env
+    expandEnv e (p, a) = case p of
+      EAtom meta (Atom name) -> ok (define e name (VQuote meta a))
+      _otherwise -> todo (metadata p) $ "Make pattern matching possible for " <> show p
+expandMacro _ m _ _ = failure m MalformedSpecialForm "Macro parameters should be a Seq"
+
+
+-------------------------------------------------------------------------------
+--- QuasiQuote/Unquote
+-------------------------------------------------------------------------------
+
+spliceExprs :: [Expr] -> [Expr]
+spliceExprs = foldr reducer []
+  where
+    reducer (ESplice _ es) acc = es ++ acc
+    reducer e acc = e : acc
+
+
+-- QuasiQuote evaluation Rules:
+-- Every expression will be replaced by it self except for:
+--   A) Unquote: The expression will be evaluated and the value of evaluation will replace the
+--               unquote expression.
+--               Note: We need to convert the value to an expression.
+--   B) UnquoteSplice: Which is the same as unquote but obviously the result will be spliced.
+-- Note: The environment of evaluated unquote and unquote-splice will NOT carry over.
+-- So, In `(list ,(define a 4) ,@(list a)) `a` would be undefined.
+evalQQ :: Env -> Metadata -> Expr -> ResultIO Expr
+evalQQ env m (EList m' es) = do
+  exprs <- mapM (evalQQ env m) es
+  ok $ EList m' $ spliceExprs exprs
+evalQQ env m (ESeq m' es) = do
+  exprs <- mapM (evalQQ env m) es
+  ok $ ESeq m' $ spliceExprs exprs
+evalQQ env _ (EUnquote _ e) = do
+  (_, value) <- eval env e
+  expr <- transform $ valueToExpr value
+  ok expr
+evalQQ env m (EUnquoteSplice _ e) = do
+  (_, value) <- eval env e
+  expr <- transform $ valueToExpr value
+  case expr of
+    ESeq _ es -> ok $ ESplice m es
+    EList _ es -> ok $ ESplice m es
+    _otherwise -> ok $ ESplice m [expr]
+evalQQ _ _ expr = ok expr
+
+
+valueToExpr :: Value -> Result Expr
+valueToExpr (VAtom m atom) = ok $ EAtom m atom
+valueToExpr (VNumber m num) = ok $ ENumber m num
+valueToExpr (VBuiltinFn m _) = todo m "When we support types we have to deal with this"
+valueToExpr (VQuote m e) = ok $ EQuote m e
+valueToExpr (VType m _) = todo m "When we support types we have to deal with this"
+valueToExpr (VString m (Str s)) = ok $ EString m s
+valueToExpr (VCtor m) = todo m "When we support types we have to deal with this"
+valueToExpr (VNil m) = ok $ EList m []
+valueToExpr (VSeq m vs) = do
+  exprs <- mapM valueToExpr vs
+  ok $ ESeq m exprs
+valueToExpr (VList m vs) = do
+  exprs <- mapM valueToExpr vs
+  ok $ EList m exprs
+-- NOTE: We're using the Function and Macro def site env here.
+valueToExpr (VFn m (Fn _ params body)) = ok $ ELambda m params body
+valueToExpr (VMacro m (Macro _ params body)) = ok $ EMu m params body
+
+
 eval :: Env -> Expr -> Evaluation
 eval env (EAtom m (Atom sym)) = do
   case lookup env sym of
     Nothing -> failure m Can'tResolveSymbol sym
     Just v -> ok (env, v)
 eval env (ENumber m n) = ok (env, VNumber m n)
+eval env (EQuasiQuote m e) = do
+  expr <- evalQQ env m e
+  ok (env, VQuote m expr)
 -- Definitions
 eval env (EDef _ (EAtom m' at@(Atom name)) expr) = do
   (env', value) <- eval env expr
@@ -478,6 +614,8 @@ eval env (EList m elements) =
         VFn _ f -> do
           (env'', vals) <- mapEval env' rest_
           evaluateFn env'' m f vals
+        VMacro m' macro ->
+          expandMacro env' m' macro rest_
         VBuiltinFn m' (BuiltinFn _ f) -> f m' env' rest_
         _anyOtherValue -> failure m Can'tCall $ toText $ print func
   where
@@ -488,6 +626,8 @@ eval env (EList m elements) =
     first :: [a] -> Maybe a
     first [] = Nothing
     first (x : _) = Just x
+eval _ (EUnquote m _) = failure m Absurd "'unquote' form outside of a quasiquote is aburd"
+eval _ (EUnquoteSplice m _) = failure m Absurd "'unquote-splice' form outside of a quasiquote is aburd"
 eval _ x = todo (metadata x) "Fix the evaluation"
 
 

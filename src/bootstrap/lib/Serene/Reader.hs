@@ -45,6 +45,8 @@ data Syntax
   | List Metadata [Syntax]
   | Quote Metadata Syntax
   | QuasiQuote Metadata Syntax
+  | Unquote Metadata Syntax
+  | UnquoteSplice Metadata Syntax
   | Vector Metadata [Syntax]
   | String Metadata Text
   deriving stock (Eq, Show, Generic)
@@ -97,7 +99,7 @@ atom = lexeme $ do
   where
     parts = (<>) <$> firstChar <*> readRest
     firstChar :: Parser Text
-    firstChar = toText <$> ((: []) <$> satisfy (`notElem` terminators))
+    firstChar = toText . (: []) <$> satisfy (`notElem` terminators)
     readRest :: Parser Text
     readRest = takeWhileP (Just "legal Symbol char") isValid
     isValid t = isPrint t && notElem t terminators && not (isSpace t)
@@ -117,6 +119,22 @@ quasiquote = lexeme $ do
   env <- ask
   let at = locator env
   QuasiQuote (at offset 1) <$> (char '`' *> expr)
+
+
+unquote :: Parser Syntax
+unquote = lexeme $ do
+  offset <- getOffset
+  env <- ask
+  let at = locator env
+  Unquote (at offset 1) <$> (char ',' *> expr)
+
+
+unquoteSplice :: Parser Syntax
+unquoteSplice = lexeme $ do
+  offset <- getOffset
+  env <- ask
+  let at = locator env
+  UnquoteSplice (at offset 2) <$> (string ",@" *> expr)
 
 
 parens :: Parser a -> Parser a
@@ -148,10 +166,12 @@ expr =
   lexeme $
     choice
       [ stringLiteral,
-        atom,
-        vector,
+        unquoteSplice,
+        unquote,
         quote,
         quasiquote,
+        atom,
+        vector,
         list
       ]
 

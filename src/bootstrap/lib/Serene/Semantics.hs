@@ -126,8 +126,12 @@ syntaxToExpr (R.List m (R.Atom _ "λ" : xs)) = lambdaExpr m xs
 syntaxToExpr (R.List m syntaxes) = do
   elems <- toExprs syntaxes
   ok $ EList m elems
-
-
+syntaxToExpr (R.Unquote m stx) = do
+  e <- syntaxToExpr stx
+  ok $ EUnquote m e
+syntaxToExpr (R.UnquoteSplice m stx) = do
+  e <- syntaxToExpr stx
+  ok $ EUnquoteSplice m e
 toExprs :: [Syntax] -> Result [Expr]
 toExprs = mapM syntaxToExpr
 
