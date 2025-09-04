@@ -567,7 +567,8 @@ valueToExpr :: Value -> Result Expr
 valueToExpr (VAtom m atom) = ok $ EAtom m atom
 valueToExpr (VNumber m num) = ok $ ENumber m num
 valueToExpr (VBuiltinFn m _) = todo m "When we support types we have to deal with this"
-valueToExpr (VQuote m e) = ok $ EQuote m e
+valueToExpr (VQuote m (ESplice _ _)) = $(absurd) m
+valueToExpr (VQuote _ e) = ok e
 valueToExpr (VType m _) = todo m "When we support types we have to deal with this"
 valueToExpr (VString m (Str s)) = ok $ EString m s
 valueToExpr (VCtor m) = todo m "When we support types we have to deal with this"
@@ -591,7 +592,9 @@ eval env (EAtom m (Atom sym)) = do
 eval env (ENumber m n) = ok (env, VNumber m n)
 eval env (EQuasiQuote m e) = do
   expr <- evalQQ env m e
-  ok (env, VQuote m expr)
+  case expr of
+    ESplice _ _ -> failure m Absurd "'splice' form outside of a list or seq is aburd"
+    _otherwise -> ok (env, VQuote m expr)
 -- Definitions
 eval env (EDef _ (EAtom m' at@(Atom name)) expr) = do
   (env', value) <- eval env expr
@@ -603,6 +606,7 @@ eval env (ELambda m p@(ESeq _ _) body) = do
   ok (env, VFn m $ Fn env p body)
 eval _ (ELambda m _ _) = failure m MalformedSpecialForm "Parameters of a function has to be a Seq"
 -- /Lambda
+eval _ (EQuote m (ESplice _ _)) = $(absurd) m
 eval env (EQuote m expr) = ok (env, VQuote m expr)
 eval env (EString m str) = ok (env, VString m $ Str str)
 eval env (ESeq m exprs) = do
@@ -636,6 +640,7 @@ eval env (EList m elements) =
     first (x : _) = Just x
 eval _ (EUnquote m _) = failure m Absurd "'unquote' form outside of a quasiquote is aburd"
 eval _ (EUnquoteSplice m _) = failure m Absurd "'unquote-splice' form outside of a quasiquote is aburd"
+eval _ (ESplice m _) = failure m Absurd "'splice' form outside of a quasiquote is aburd"
 eval _ x = todo (metadata x) "Fix the evaluation"
 
 
