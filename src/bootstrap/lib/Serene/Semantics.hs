@@ -77,6 +77,14 @@ lambdaExpr m [params, body] = do
 lambdaExpr m _ = failure m ArityMismatch "'λ' expects exactly two arguments"
 
 
+muExpr :: Metadata -> [Syntax] -> Result Expr
+muExpr m [params, body] = do
+  params' <- syntaxToExpr params
+  body' <- syntaxToExpr body
+  ok $ EMu m params' body'
+muExpr m _ = failure m ArityMismatch "'μ' expects exactly two arguments"
+
+
 readAtomAsNumber :: Text -> Maybe Number
 readAtomAsNumber t =
   case (readMaybe . T.unpack) t :: Maybe Integer of
@@ -122,6 +130,7 @@ syntaxToExpr (R.Vector m es) = do
 -- with that
 syntaxToExpr (R.List m (R.Atom _ "def" : xs)) = defExpr m xs
 syntaxToExpr (R.List m (R.Atom _ "λ" : xs)) = lambdaExpr m xs
+syntaxToExpr (R.List m (R.Atom _ "μ" : xs)) = muExpr m xs
 -- Now, just a function application
 syntaxToExpr (R.List m syntaxes) = do
   elems <- toExprs syntaxes

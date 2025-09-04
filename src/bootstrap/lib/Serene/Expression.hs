@@ -200,7 +200,7 @@ data Fn = Fn Env Expr Expr
 
 
 instance Printable Fn where
-  print (Fn _ params body) = "(λ " <> print params <> print body <> ")"
+  print (Fn _ params body) = "(λ " <> print params <> " " <> print body <> ")"
 
 
 -------------------------------------------------------------------------------
@@ -214,7 +214,7 @@ data Macro = Macro Env Expr Expr
 
 
 instance Printable Macro where
-  print (Macro _ params body) = "(μ " <> print params <> print body <> ")"
+  print (Macro _ params body) = "(μ " <> print params <> " " <> print body <> ")"
 
 
 -------------------------------------------------------------------------------
@@ -481,11 +481,8 @@ evaluateFn env m (Fn defSite (ESeq _ params) body) args =
       defSite' <- foldM expandEnv defSite bindings
       -- execute the body
       (_, retVal) <- eval defSite' body
-      _ <- case retVal of
-        -- Ideally, in the final implementation we need to verify the return
-        -- type before evaluating the body.
-        VQuote m' _ -> todo m' "syntax unpack"
-        _otherwise -> failure m TypeMismatch "Macro has to return a Syntax or a QuasiQuote"
+      -- Ideally, in the final implementation we need to verify the return
+      -- type before evaluating the body.
       -- We want to return the call site env rather than defsite env
       ok (env, retVal)
   where
@@ -514,7 +511,9 @@ expandMacro env m (Macro defSite (ESeq _ params) body) args =
       -- execute the body
       (_, retVal) <- eval defSite' body
       -- We want to return the call site env rather than defsite env
-      ok (env, retVal)
+      expr <- transform $ valueToExpr retVal
+      (env', retVal') <- eval env expr
+      ok (env', retVal')
   where
     expandEnv :: Env -> (Expr, Expr) -> ResultIO Env
     expandEnv e (p, a) = case p of
@@ -606,6 +605,11 @@ eval env (ELambda m p@(ESeq _ _) body) = do
   ok (env, VFn m $ Fn env p body)
 eval _ (ELambda m _ _) = failure m MalformedSpecialForm "Parameters of a function has to be a Seq"
 -- /Lambda
+-- Macro
+eval env (EMu m p@(ESeq _ _) body) = do
+  ok (env, VMacro m $ Macro env p body)
+eval _ (EMu m _ _) = failure m MalformedSpecialForm "Parameters of a macro has to be a Seq"
+-- /Macro
 eval _ (EQuote m (ESplice _ _)) = $(absurd) m
 eval env (EQuote m expr) = ok (env, VQuote m expr)
 eval env (EString m str) = ok (env, VString m $ Str str)
