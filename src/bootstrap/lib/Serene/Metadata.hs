@@ -15,6 +15,7 @@ Portability :  portable
 module Serene.Metadata where
 
 import Control.Lens hiding (Context, List)
+import Text.Show qualified
 
 
 class HasLocation a where
@@ -36,8 +37,13 @@ data Location
 -- TODO: Add a unique id to each metadata. Unique id should be node/leaf
 -- in a binary tree of unique ids
 data Metadata = Metadata !Text !Location
-  deriving stock (Eq, Show, Ord, Generic)
+  deriving stock (Eq, Ord, Generic)
   deriving anyclass (NFData)
+
+
+instance Show Metadata where
+  show :: Metadata -> String
+  show (Metadata _ (At l c)) = show l <> ":" <> show c
 
 
 $(makeLenses ''Metadata)

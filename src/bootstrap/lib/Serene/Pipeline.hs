@@ -37,7 +37,7 @@ debugPrinterPass :: (Printable a) => a -> PassT IO Text
 debugPrinterPass x = StateT $ \st -> printInput st
   where
     printEntry :: (Printable a) => a -> Text
-    printEntry e = "Repr: \n" <> show @Text e <> "\n\n" <> (toText . print) e
+    printEntry e = "Repr: \n" <> show e <> "\n\n" <> (toText . print) e
     printInput :: CompilerState -> ResultIO (Text, CompilerState)
     printInput compilerState = ok (printEntry x, compilerState)
 

@@ -85,6 +85,9 @@ debugEvalPipeline compilerState input =
         stxs <- mapStateT transform $ readStringPass input
         exprs <- mapStateT transform $ analyzePass stxs
         (env, values) <- evalPass exprs
-        withStateT (\cstate -> cstate {root = env}) $ debugPrinterPass values
+        withStateT (\cstate -> cstate {root = env}) $
+          case viaNonEmpty last values of
+            Just v -> debugPrinterPass v
+            Nothing -> pure ""
     )
     compilerState
