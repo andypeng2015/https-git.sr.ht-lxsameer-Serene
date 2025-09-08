@@ -32,11 +32,6 @@ mkSettings home = do
     }
 
 
--- TODO: Print diagnostics.
-printError :: (Show a) => Text -> a -> IO ()
-printError _ = putTextLn . show @Text
-
-
 type TextPipeline = CompilerState -> Text -> ResultIO (Text, CompilerState)
 
 

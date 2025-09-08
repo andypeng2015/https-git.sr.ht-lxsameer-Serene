@@ -21,7 +21,7 @@ data CommonOpts = CommonOpts
   deriving stock (Eq, Ord, Show)
 
 
-data Command = Repl CommonOpts | Build
+data Command = Repl CommonOpts | Run FilePath
   deriving stock (Eq, Ord, Show)
 
 
@@ -50,15 +50,21 @@ replParser :: Parser Command
 replParser = Repl <$> commonOptsParser
 
 
-buildParser :: Parser Command
-buildParser = pure Build
+runParser :: Parser Command
+runParser =
+  Run
+    <$> argument
+      str
+      ( metavar "FILEPATH"
+          <> help "The file to run"
+      )
 
 
 commandParser :: Parser Command
 commandParser =
   hsubparser
     ( command "repl" (info replParser (progDesc "Spawn a Serene Repl."))
-        <> command "bulid" (info buildParser (progDesc "Nothing for now."))
+        <> command "run" (info runParser (progDesc "Run the main file"))
     )
 
 
@@ -77,9 +83,9 @@ main = execParser opts >>= run
 
 
 run :: Command -> IO ()
-run (Repl (CommonOpts {verbosity = _, pipeline = p}))
+run (Repl (CommonOpts {pipeline = p}))
   | p == "analysis" = R.analysisMain makeCompilerState
   | p == "evaluation" = R.evalMain makeCompilerState
   | p == "debug" = R.debugMain makeCompilerState
   | otherwise = putTextLn "Error: The give pipeline does not exist"
-run Build = do putTextLn "Build"
+run (Run file) = runMain file makeCompilerState

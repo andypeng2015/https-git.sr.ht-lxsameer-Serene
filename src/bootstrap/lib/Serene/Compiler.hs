@@ -11,9 +11,7 @@
 module Serene.Compiler where
 
 import Control.Monad.State.Strict (mapStateT, withStateT)
-import Serene.Compiler.Core
 import Serene.Compiler.State
-import Serene.Core
 import Serene.Expression
 import Serene.Pipeline
 import Serene.Reader
@@ -91,3 +89,24 @@ debugEvalPipeline compilerState input =
             Nothing -> pure ""
     )
     compilerState
+
+
+printError :: (Show a) => Text -> a -> IO ()
+printError _ = putTextLn . show @Text
+
+
+-- Load the given file and runs the main function in it.
+runMain :: FilePath -> CompilerState -> IO ()
+runMain file state_ = do
+  content <- readFileBS file
+  code <- wrapper content
+  result <- runResultIO $ run state_ evalPipeline code
+  case result of
+    Left err -> printError (decodeUtf8 content) err
+    Right (output, _) -> putTextLn output
+  where
+    wrapper :: ByteString -> IO Text
+    wrapper cnt = do
+      args <- getArgs
+      let ts = map toText args
+      return $ decodeUtf8 cnt <> "(main " <> unwords ts <> ")"
