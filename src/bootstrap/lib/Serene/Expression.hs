@@ -17,6 +17,7 @@ module Serene.Expression where
 
 import Control.Monad
 import Data.List qualified as L
+import Data.List.Split
 import Serene.Metadata
 import Serene.Result
 import Text.Show qualified as S
@@ -295,6 +296,7 @@ data Expr
     EDef Metadata Expr Expr
   | ELambda Metadata Expr Expr
   | EMu Metadata Expr Expr
+  | ELet Metadata Expr Expr
   | -- We use ESplice only when trying to evaluate UnquoteSplice
     ESplice Metadata [Expr]
   deriving stock (Eq, Show, Generic)
@@ -315,6 +317,7 @@ instance HasMetadata Expr where
   metadata (ENumber m _) = m
   metadata (EMu m _ _) = m
   metadata (ESplice m _) = m
+  metadata (ELet m _ _) = m
 
 
 instance HasType Expr where
@@ -350,6 +353,7 @@ instance Printable Expr where
   print (ELambda _ params body) = "(λ " <> print params <> print body <> ")"
   print (EMu _ params body) = "(μ " <> print params <> print body <> ")"
   print (ESplice _ es) = Str $ unwords $ map (toText . print) es
+  print (ELet _ bindings body) = "(let " <> print bindings <> print body <> ")"
 
 
 data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation)
@@ -445,7 +449,7 @@ infixl 9 .>
 
 
 -------------------------------------------------------------------------------
---- Main evaluation logic
+--- Macro Expansion
 -------------------------------------------------------------------------------
 
 -- Due to bootstrapping changes we won't do it this way
@@ -583,6 +587,10 @@ valueToExpr (VFn m (Fn _ params body)) = ok $ ELambda m params body
 valueToExpr (VMacro m (Macro _ params body)) = ok $ EMu m params body
 
 
+-------------------------------------------------------------------------------
+--- Main evaluation logic
+-------------------------------------------------------------------------------
+
 eval :: Env -> Expr -> Evaluation
 eval env (EAtom m (Atom sym)) = do
   case lookup env sym of
@@ -616,7 +624,32 @@ eval env (EString m str) = ok (env, VString m $ Str str)
 eval env (ESeq m exprs) = do
   (env', vs) <- mapEval env exprs
   ok (env', VSeq m vs)
+eval _ (EUnquote m _) = failure m Absurd "'unquote' form outside of a quasiquote is aburd"
+eval _ (EUnquoteSplice m _) = failure m Absurd "'unquote-splice' form outside of a quasiquote is aburd"
+eval _ (ESplice m _) = failure m Absurd "'splice' form outside of a quasiquote is aburd"
+-- Let
+eval env (ELet m (ESeq _ bs) body) = do
+  bindings <- transform $ pairup (chunksOf 2 bs)
+  finalEnv <- defBindings env bindings
+  eval finalEnv body
+  where
+    pairup :: [[Expr]] -> Result [(Expr, Expr)]
+    pairup [] = ok []
+    pairup ([sym, expr] : es) = do
+      rest <- pairup es
+      ok $ (sym, expr) : rest
+    pairup _ = $absurd m
 
+    expandEnv :: Env -> (Expr, Expr) -> ResultIO Env
+    expandEnv env_ (sym, expr) = case sym of
+      EAtom _ (Atom name) -> do
+        (env', v) <- eval env_ expr
+        ok (define env' name v)
+      _otherwise -> todo (metadata sym) $ "'let': Make pattern matching possible for " <> show sym
+
+    defBindings :: Env -> [(Expr, Expr)] -> ResultIO Env
+    defBindings = foldlM expandEnv
+eval _ (ELet m _ _) = failure m MalformedSpecialForm "'let' has the form '(let [BINDINGS] BODY)"
 -- Application
 eval env (EList m elements) =
   case first elements of
@@ -642,9 +675,6 @@ eval env (EList m elements) =
     first :: [a] -> Maybe a
     first [] = Nothing
     first (x : _) = Just x
-eval _ (EUnquote m _) = failure m Absurd "'unquote' form outside of a quasiquote is aburd"
-eval _ (EUnquoteSplice m _) = failure m Absurd "'unquote-splice' form outside of a quasiquote is aburd"
-eval _ (ESplice m _) = failure m Absurd "'splice' form outside of a quasiquote is aburd"
 eval _ x = todo (metadata x) "Fix the evaluation"
 
 
