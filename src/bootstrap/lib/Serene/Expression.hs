@@ -230,11 +230,11 @@ data Type
   | TUniverse Natural
   | TString
   | TFn [Type] Type
+  | TPi [Type] Type
   | TUnit
   | TQuote
   | TQuasiQuote
-  | TVector
-  | TConstructor Type
+  | TSeq
   | TPlaceholder
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -255,16 +255,20 @@ instance HasType Type where
   typeOf TUnit = TUniverse 0
   typeOf TQuote = TUniverse 0
   typeOf TQuasiQuote = TUniverse 0
-  typeOf TVector = TUniverse 0
+  typeOf TSeq = TUniverse 0
+  typeOf (TPi _ _) = TUniverse 0 -- TODO: it has to be in the level of max(args levels, return level)
   typeOf TPlaceholder = TUniverse 0
 
 
 instance Printable Type where
   print TAtom = "Atom"
+  print TInteger = "Integer"
+  print TDouble = "Double"
   print TList = "List"
-  print TVector = "Vector"
+  print TSeq = "Seq"
   print (TUniverse n) = "Universe" <> show n
-  print (TFn param ret) = "(-> " <> show param <> " " <> show ret <> ")"
+  print (TFn param ret) = "(-> " <> print param <> " " <> print ret <> ")"
+  print (TPi args ret) = "(Π " <> print args <> " " <> print ret <> ")"
   print TString = "String"
   print TUnit = "Unit"
   print TQuote = "Quote"
@@ -314,6 +318,7 @@ instance HasMetadata Expr where
   metadata (ESeq m _) = m
   metadata (EDef m _ _) = m
   metadata (ELambda m _ _) = m
+  metadata (EPi m _ _) = m
   metadata (ENumber m _) = m
   metadata (EMu m _ _) = m
   metadata (ESplice m _) = m
@@ -326,7 +331,7 @@ instance HasType Expr where
   typeOf (EQuasiQuote _ _) = TQuote
   typeOf (EList _ _) = TList
   typeOf (EString _ _) = TString
-  typeOf (ESeq _ _) = TVector
+  typeOf (ESeq _ _) = TSeq
   typeOf (EDef _ _ e) = typeOf e
   typeOf (ENumber _ (NI _)) = TInteger
   typeOf (ENumber _ (NF _)) = TDouble
