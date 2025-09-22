@@ -29,6 +29,12 @@ import Serene.Result
 import Prelude hiding (absurd)
 
 
+{-
+General Notes:
+- The output of the semantic analysis should be a valid Serene code. E.g. Expr should
+  have the correct form and no need for validation
+-}
+
 pattern (:>) :: Char -> Text -> Text
 pattern x :> xs <- (T.uncons -> Just (x, xs))
 
@@ -69,6 +75,7 @@ defExpr m _ = failure m MalformedSpecialForm "'def' has the following form: '(de
 --       rest <- pairup defs
 --       ok $ (e, b) : rest
 --     pairup _ = $absurd m
+
 lambdaExpr :: Metadata -> [Syntax] -> Result Expr
 lambdaExpr m [params, body] = do
   params' <- syntaxToExpr params

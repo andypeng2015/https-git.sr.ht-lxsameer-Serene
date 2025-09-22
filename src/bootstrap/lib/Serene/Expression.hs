@@ -84,7 +84,7 @@ expand :: Env -> [(Value, Value)] -> ResultIO Env
 expand env [] = ok env
 expand env ((param, v) : rest) =
   case param of
-    VAtom _ (Atom name) -> do
+    VAtom _ _ (Atom name) -> do
       -- Evaluate the arguments
       expand (define env name v) rest
     _otherwise -> todo (metadata param) $ "Make pattern matching possible for " <> show param
@@ -235,6 +235,7 @@ data Type
   | TQuote
   | TQuasiQuote
   | TSeq
+  | TUnknown
   | TPlaceholder
   deriving stock (Eq, Show, Generic)
   deriving anyclass (NFData)
@@ -258,6 +259,7 @@ instance HasType Type where
   typeOf TSeq = TUniverse 0
   typeOf (TPi _ _) = TUniverse 0 -- TODO: it has to be in the level of max(args levels, return level)
   typeOf TPlaceholder = TUniverse 0
+  typeOf TUnknown = TUniverse 0
 
 
 instance Printable Type where
@@ -274,7 +276,14 @@ instance Printable Type where
   print TQuote = "Quote"
   print TQuasiQuote = "QuasiQuote"
   print TPlaceholder = "It's type placeholder. If you're seeing this report it as a bug"
+  print TUnknown = "Unknown"
 
+
+-- getTypeCtorAtom :: Metadata -> Type -> Expr
+-- getTypeCtorAtom m = EAtom m $ Atom $ typeName
+--   where
+--     typeName :: Type -> Identifier
+--     typeName
 
 -- typeCheck :: (HasType expected, HasType got) => Env -> expected -> got -> Result ()
 -- typeCheck env expected got = do
@@ -288,6 +297,7 @@ instance Printable Type where
 
 data Expr
   = EAtom Metadata Atom
+  | EAnn Metadata Atom Expr
   | EQuote Metadata Expr
   | EQuasiQuote Metadata Expr
   | EUnquote Metadata Expr
@@ -318,15 +328,16 @@ instance HasMetadata Expr where
   metadata (ESeq m _) = m
   metadata (EDef m _ _) = m
   metadata (ELambda m _ _) = m
-  metadata (EPi m _ _) = m
   metadata (ENumber m _) = m
   metadata (EMu m _ _) = m
   metadata (ESplice m _) = m
   metadata (ELet m _ _) = m
+  metadata (EAnn m _ _) = m
 
 
 instance HasType Expr where
   typeOf (EAtom _ _) = TAtom
+  typeOf (EAnn _ t _) = t
   typeOf (EQuote _ _) = TQuote
   typeOf (EQuasiQuote _ _) = TQuote
   typeOf (EList _ _) = TList
@@ -359,6 +370,7 @@ instance Printable Expr where
   print (EMu _ params body) = "(μ " <> print params <> print body <> ")"
   print (ESplice _ es) = Str $ unwords $ map (toText . print) es
   print (ELet _ bindings body) = "(let " <> print bindings <> print body <> ")"
+  print (EAnn _ b v) = "(: " <> print b <> print v <> ")"
 
 
 data BuiltinFn = BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation)
@@ -376,7 +388,7 @@ instance Eq BuiltinFn where
 
 
 data Value
-  = VAtom Metadata Atom
+  = VAtom Metadata Type Atom
   | VNumber Metadata Number
   | VFn Metadata Fn
   | VBuiltinFn Metadata BuiltinFn
@@ -394,7 +406,7 @@ data Value
 
 
 instance HasMetadata Value where
-  metadata (VAtom m _) = m
+  metadata (VAtom m _ _) = m
   metadata (VFn m _) = m
   metadata (VQuote m _) = m
   metadata (VType m _) = m
@@ -413,7 +425,8 @@ instance Printable [Value] where
 
 
 instance Printable Value where
-  print (VAtom _ sym) = print sym
+  print (VAtom _ TUnknown sym) = print sym
+  print (VAtom _ t sym) = "(: " <> print sym <> " " <> print t <> ")"
   print (VFn _ fn) = print fn
   print (VQuote _ e) = "'" <> print e
   print (VType _ t) = "'" <> print t
@@ -429,7 +442,7 @@ instance Printable Value where
 
 
 instance HasType Value where
-  typeOf (VAtom _ _) = TAtom
+  typeOf (VAtom _ t _) = t
   typeOf (VQuote _ _) = TQuote
   typeOf (VString _ _) = TString
   typeOf (VNil _) = TUnit
@@ -572,7 +585,8 @@ evalQQ _ _ expr = ok expr
 
 
 valueToExpr :: Value -> Result Expr
-valueToExpr (VAtom m atom) = ok $ EAtom m atom
+valueToExpr (VAtom m _ atom) = ok $ EAtom m atom
+-- valueToExpr (VAtom m t atom) = ok $ EAnn m atom $ getTypeCtorAtom t
 valueToExpr (VNumber m num) = ok $ ENumber m num
 valueToExpr (VBuiltinFn m _) = todo m "When we support types we have to deal with this"
 valueToExpr (VQuote m (ESplice _ _)) = $(absurd) m

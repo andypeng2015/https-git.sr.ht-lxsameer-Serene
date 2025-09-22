@@ -36,6 +36,7 @@ library
       Serene.Errors
       Serene.Evaluation
       Serene.Expression
+      Serene.Kernel
       Serene.Metadata
       Serene.Pipeline
       Serene.Reader
@@ -59,6 +60,7 @@ library
       DeriveTraversable
       DerivingStrategies
       ImportQualifiedPost
+      StrictData
   ghc-options: -threaded -rtsopts -with-rtsopts=-N -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wmissing-local-signature -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds -Wmissing-local-signatures -Wmonomorphism-restriction
   build-depends:
       async
@@ -102,6 +104,7 @@ executable lsc0
       DeriveTraversable
       DerivingStrategies
       ImportQualifiedPost
+      StrictData
   ghc-options: -threaded -rtsopts -with-rtsopts=-N -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wmissing-local-signature -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds -Wmissing-local-signatures -Wmonomorphism-restriction
   build-depends:
       async
@@ -141,6 +144,7 @@ test-suite bootstrap-tests
       Serene.Errors
       Serene.Evaluation
       Serene.Expression
+      Serene.Kernel
       Serene.Metadata
       Serene.Pipeline
       Serene.Reader
@@ -166,6 +170,7 @@ test-suite bootstrap-tests
       DeriveTraversable
       DerivingStrategies
       ImportQualifiedPost
+      StrictData
   ghc-options: -threaded -rtsopts -with-rtsopts=-N -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns -Wmissing-deriving-strategies -Wmissing-local-signature -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds -Wmissing-local-signatures -Wmonomorphism-restriction
   build-depends:
       async

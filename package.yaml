@@ -49,6 +49,7 @@ default-extensions:
   - DeriveTraversable
   - DerivingStrategies
   - ImportQualifiedPost
+  - StrictData
 ghc-options:
   - -threaded
   - -rtsopts
