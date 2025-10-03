@@ -33,7 +33,7 @@
 
       imports = [
         inputs.treefmt-nix.flakeModule
-        ./src/nix/haskell.nix
+        ./src/nix/ocaml.nix
       ];
 
       perSystem = { config, pkgs, self', system, ... }:
@@ -54,15 +54,12 @@
                 enable = true;
                 settings.flags = "--exclude-link-local --verbose --exclude gnu.org";
               };
-
-              # override a package with a different version
-              fourmolu.enable = true;
             };
           };
 
         in
         {
-          devShells.default = self'.devShells.haskell.overrideAttrs (drv: {
+          devShells.default = self'.devShells.ocaml.overrideAttrs (drv: {
             shellHook = ''
               ${pre-commit-check.shellHook}
             '';
@@ -70,6 +67,14 @@
             buildInputs = pre-commit-check.enabledPackages;
           });
 
+          treefmt.config = {
+            projectRootFile = "flake.nix";
+            programs.yamlfmt.enable = true;
+            programs.shellcheck.enable = true;
+            programs.jsonfmt.enable = true;
+            programs.ocamlformat.enable = true;
+            programs.nixpkgs-fmt.enable = true;
+          };
           packages.docs = docs;
           apps = {
             # This may need wrangler login

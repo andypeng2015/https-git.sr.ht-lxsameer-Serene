@@ -1,8 +1,0 @@
-cradle:
-  cabal:
-    - path: "./src/bootstrap/bin/"
-      component: "exe:lsc0"
-    - path: "./src/bootstrap/lib/"
-      component: "lib:serene"
-    - path: "./test/bootstrap/lib/"
-      component: "test:bootstrap-tests"
