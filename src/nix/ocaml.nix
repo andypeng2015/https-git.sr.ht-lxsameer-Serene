@@ -18,6 +18,7 @@
   perSystem = { pkgs, lib, inputs', system, ... }:
     {
       devShells.ocaml = pkgs.mkShell {
+        UTOP_COMMAND = "${pkgs.ocamlPackages.utop}/bin/utop -emacs";
         buildInputs = (with pkgs;[
           ocamlPackages.ocaml
           ocamlPackages.dune_3
@@ -27,6 +28,7 @@
           ocamlPackages.odoc
           ocamlPackages.ocaml-lsp
           ocamlformat
+          rlwrap
         ]);
       };
     };
