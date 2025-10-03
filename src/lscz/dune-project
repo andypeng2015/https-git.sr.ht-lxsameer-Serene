@@ -1,0 +1,18 @@
+(lang dune 3.19)
+
+(name lscz)
+
+(generate_opam_files true)
+
+(authors "Sameer Rahmani <lxsameer@lxsameer.com>")
+(maintainers "Sameer Rahmani <lxsameer@lxsameer.com>")
+
+(package
+ (name lscz)
+ (synopsis "A short synopsis")
+ (description "A longer description")
+ (depends ocaml)
+ (tags
+  ("add topics" "to describe" your project)))
+
+; See the complete stanza docs at https://dune.readthedocs.io/en/stable/reference/dune-project/index.html

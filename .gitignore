@@ -35,13 +35,7 @@ docs/overall_picture.png
 .direnv/
 .pre-commit-config.yaml
 .envrc
-dist-newstyle/
 
-# cabal
-dist
-dist-*
-cabal.project.local
-cabal.project.local~
 
 # nix
 result
@@ -56,3 +50,4 @@ _minted
 *.tex
 *.pdf
 \.#*
+lscz.opam

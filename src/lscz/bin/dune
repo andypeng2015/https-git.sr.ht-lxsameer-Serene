@@ -1,0 +1,4 @@
+(executable
+ (public_name lscz)
+ (name main)
+ (libraries lscz))

@@ -64,7 +64,7 @@
               ${pre-commit-check.shellHook}
             '';
 
-            buildInputs = pre-commit-check.enabledPackages;
+            buildInputs = pre-commit-check.enabledPackages ++ drv.buildInputs;
           });
 
           treefmt.config = {
