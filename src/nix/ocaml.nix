@@ -27,6 +27,8 @@
           ocamlPackages.utop
           ocamlPackages.odoc
           ocamlPackages.ocaml-lsp
+          ocamlPackages.ppx_stable
+          ocamlPackages.ppx_deriving
           ocamlformat
           rlwrap
         ]);

@@ -1,8 +1,10 @@
 (* exception SyntaxError of string;; *)
+open Lscz.Metadata
 
 type syntax =
-  | Number of int
-  | Boolean of bool
+  | Number of metadata * int
+  | Boolean of metadata * bool
+  (* | Symbol of string *)
 ;;
 
 type stream =
@@ -38,6 +40,10 @@ let is_whitespace c =
 ;;
 
 
+(* let is_terminator c = *)
+(*   c = '(' || c = ')' || c = '[' || c= ']' || c = '\'' || c = '"' || c = '#' || c = '`' *)
+(* ;; *)
+
 let rec skip_whitespace stm =
   let c = read_char stm in
   if is_whitespace c then
@@ -60,8 +66,16 @@ let rec read_number stm acc =
     read_number stm (acc ^ (Char.escaped nc))
   else
     let _ = unread_char stm nc in
-    Number (int_of_string acc)
+    Number (at 0l 0l 0l 0l, int_of_string acc)
 ;;
+
+
+(* let rec read_symbol stm acc = *)
+(*   let c = read_char stm in *)
+(*   if (not @@ is_digit c) && (not @@ is_terminator c) && (not @@ is_whitespace c) then *)
+(*     read_symbol stm (acc ^ (Char.escaped c)) *)
+(*   else acc *)
+
 
 let read_expr stm =
   skip_whitespace stm;
@@ -69,7 +83,7 @@ let read_expr stm =
   if is_digit c then
     read_number stm (Char.escaped c)
   else
-    if c = 't' then Boolean true else Boolean false
+    if c = 't' then Boolean (at 0l 0l 0l 0l, true) else Boolean (at 0l 0l 0l 0l, false)
 ;;
 
 let rec repl stm =
@@ -78,8 +92,8 @@ let rec repl stm =
   let expr = read_expr stm in
   print_string ":: ";
   match expr with
-  | Number v -> print_int v;
-  | Boolean b -> print_string @@ if b then "true" else "false";
+  | Number (_,v) -> print_int v;
+  | Boolean (_,b) -> print_string @@ if b then "true" else "false";
   print_newline ();
   repl stm;;
 
