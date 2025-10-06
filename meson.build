@@ -131,7 +131,7 @@ deps = [
 ]
 
 
-subdir('src/bootstrap')
+subdir('src/lscz')
 summary({
   'C standard'        : get_option('c_std'),
   'Build type'        : get_option('buildtype'),
