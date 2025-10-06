@@ -24,187 +24,162 @@ import Prelude hiding (Type, absurd, first, intercalate, print, universe)
 type Index = Int
 type Level = Int
 
+-- type Env = [Value]
 
-type Env = [Value]
+-- type Context = [(Name, Type)]
 
+-- type Type = Value
 
-type Context = [(Name, Type)]
+-- -- data Type
+-- --   = TFree Name
+-- --   | TFn Type Type
+-- --   deriving stock (Show, Eq)
 
-
-type Type = Value
-
-
--- data Type
---   = TFree Name
---   | TFn Type Type
+-- data Name
+--   = Global Text
+--   | Local Index
+--   | Quote Index
 --   deriving stock (Show, Eq)
 
-data Name
-  = Global Text
-  | Local Index
-  | Quote Index
-  deriving stock (Show, Eq)
+-- data ChkTerm -- Down
+--   = Inf InfTerm
+--   | Lambda Metadata ChkTerm
+--   deriving stock (Show)
 
+-- instance HasMetadata ChkTerm where
+--   metadata (Inf e) = metadata e
+--   metadata (Lambda m _) = m
 
-data ChkTerm -- Down
-  = Inf InfTerm
-  | Lambda Metadata ChkTerm
-  deriving stock (Show)
+-- data InfTerm -- Up
+--   = Ann Metadata ChkTerm ChkTerm
+--   | Star Metadata
+--   | Pi Metadata ChkTerm ChkTerm
+--   | Bound Metadata Index
+--   | Free Metadata Name
+--   | App Metadata InfTerm ChkTerm
+--   deriving stock (Show)
 
+-- instance HasMetadata InfTerm where
+--   metadata (Ann m _ _) = m
+--   metadata (Bound m _) = m
+--   metadata (Free m _) = m
+--   metadata (App m _ _) = m
 
-instance HasMetadata ChkTerm where
-  metadata (Inf e) = metadata e
-  metadata (Lambda m _) = m
+-- data Neutral
+--   = NFree Name
+--   | NApp Neutral Value
+--   deriving stock (Show)
 
+-- data Value
+--   = VLambda Metadata (Value -> Result Value)
+--   | VStar Metadata
+--   | VPi (Value -> Result Value)
+--   | VNeutral Metadata Neutral
 
-data InfTerm -- Up
-  = Ann Metadata ChkTerm ChkTerm
-  | Star Metadata
-  | Pi Metadata ChkTerm ChkTerm
-  | Bound Metadata Index
-  | Free Metadata Name
-  | App Metadata InfTerm ChkTerm
-  deriving stock (Show)
+-- instance Show Value where
+--   show :: Value -> String
+--   show (VLambda _ _) = "VLambda"
+--   show (VNeutral _ t) = show t
 
+-- vfree :: Metadata -> Name -> Value
+-- vfree m n = VNeutral m $ NFree n
 
-instance HasMetadata InfTerm where
-  metadata (Ann m _ _) = m
-  metadata (Bound m _) = m
-  metadata (Free m _) = m
-  metadata (App m _ _) = m
+-- vapp :: Value -> Value -> Result Value
+-- vapp (VLambda _ f) v = f v
+-- vapp (VNeutral m n) v = ok $ VNeutral m (NApp n v)
 
+-- evalCheck :: Env -> ChkTerm -> Result Value
+-- evalCheck env (Inf t) = evalInf env t
+-- evalCheck env (Lambda m chkterm) = ok $ VLambda m (\x -> evalCheck (x : env) chkterm)
 
-data Neutral
-  = NFree Name
-  | NApp Neutral Value
-  deriving stock (Show)
+-- evalInf :: Env -> InfTerm -> Result Value
+-- evalInf env (Ann _ e _) = evalCheck env e
+-- evalInf _ (Free m x) = ok $ vfree m x
+-- evalInf env (Bound m i) = case env !!? i of
+--   Nothing -> failure m Can'tResolveSymbol ""
+--   Just x -> ok x
+-- evalInf env (App _ f arg) = do
+--   f' <- evalInf env f
+--   arg' <- evalCheck env arg
+--   vapp f' arg'
 
+-- kindCheck :: Metadata -> Context -> Type -> Kind -> Result ()
+-- kindCheck m gamma (TFree x) Star =
+--   case L.lookup x gamma of
+--     Nothing -> failure m Can'tResolveSymbol ""
+--     Just (HasKind Star) -> ok ()
+--     _otherwise -> $absurd m
+-- kindCheck m gamma (TFn k k') Star = do
+--   kindCheck m gamma k Star
+--   kindCheck m gamma k' Star
 
-data Value
-  = VLambda Metadata (Value -> Result Value)
-  | VStar Metadata
-  | VPi (Value -> Result Value)
-  | VNeutral Metadata Neutral
+-- infType0 :: Context -> InfTerm -> Result Type
+-- infType0 = infType 0
 
+-- infType :: Index -> Context -> InfTerm -> Result Type
+-- infType i gamma (Ann m e t) = do
+--   kindCheck m gamma t Star
+--   typeCheck i gamma e t
+--   ok t
+-- infType _ gamma (Free m x) = case L.lookup x gamma of
+--   Nothing -> failure m Can'tResolveSymbol ""
+--   Just (HasType t) -> ok t
+--   _otherwise -> $absurd m
+-- -- We then add `Local i` to the context 0, when checking the body.
+-- -- However, because we are turning a bound variable into a free variable, we have
+-- -- to perform the corresponding substitution on the body. The type checker will
+-- -- never encounter a `Bound` variable
+-- infType _ _ (Bound m _) = $absurd m
+-- infType i gamma (App m f arg) = do
+--   fType <- infType i gamma f
+--   case fType of
+--     TFn t t' -> do
+--       typeCheck i gamma arg t
+--       ok t'
+--     _otherwise -> failure m MalformedSpecialForm "illegal application"
 
-instance Show Value where
-  show :: Value -> String
-  show (VLambda _ _) = "VLambda"
-  show (VNeutral _ t) = show t
+-- typeCheck :: Index -> Context -> ChkTerm -> Type -> Result ()
+-- typeCheck i gamma (Inf e) t = do
+--   t' <- infType i gamma e
+--   if t /= t'
+--     then failure (metadata e) TypeMismatch $ "Expected: " <> show t <> " got: " <> show t'
+--     else ok ()
+-- typeCheck i gamma (Lambda m e) (TFn t t') =
+--   typeCheck (i + 1) ((Local i, HasType t) : gamma) (substCheck 0 (Free m (Local i)) e) t'
+-- typeCheck _ _ e _ = failure (metadata e) TypeMismatch ""
 
+-- substInfer :: Int -> InfTerm -> InfTerm -> InfTerm
+-- substInfer i r (Ann m e t) = Ann m (substCheck i r e) t
+-- substInfer i r (Bound m j) = if i == j then r else Bound m j
+-- substInfer _ _ fr@(Free {}) = fr
+-- substInfer i r (App m f arg) = App m (substInfer i r f) (substCheck i r arg)
 
-vfree :: Metadata -> Name -> Value
-vfree m n = VNeutral m $ NFree n
+-- substCheck :: Int -> InfTerm -> ChkTerm -> ChkTerm
+-- substCheck i r (Inf e) = Inf (substInfer i r e)
+-- substCheck i r (Lambda m e) = Lambda m (substCheck (i + 1) r e)
 
+-- quote0 :: Value -> Result ChkTerm
+-- quote0 = quote 0
 
-vapp :: Value -> Value -> Result Value
-vapp (VLambda _ f) v = f v
-vapp (VNeutral m n) v = ok $ VNeutral m (NApp n v)
+-- quote :: Int -> Value -> Result ChkTerm
+-- quote i (VLambda m f) = do
+--   appliedF <- f (vfree m (Quote i))
+--   appliedFQ <- quote (i + 1) appliedF
+--   ok $ Lambda m appliedFQ
+-- quote i (VNeutral m n) = do
+--   vq <- neutralQuote m i n
+--   ok $ Inf vq
 
+-- neutralQuote :: Metadata -> Int -> Neutral -> Result InfTerm
+-- neutralQuote m i (NFree x) = ok $ boundfree m i x
+-- neutralQuote m i (NApp n v) = do
+--   vq <- quote i v
+--   fq <- neutralQuote m i n
+--   ok $ App m fq vq
 
-evalCheck :: Env -> ChkTerm -> Result Value
-evalCheck env (Inf t) = evalInf env t
-evalCheck env (Lambda m chkterm) = ok $ VLambda m (\x -> evalCheck (x : env) chkterm)
-
-
-evalInf :: Env -> InfTerm -> Result Value
-evalInf env (Ann _ e _) = evalCheck env e
-evalInf _ (Free m x) = ok $ vfree m x
-evalInf env (Bound m i) = case env !!? i of
-  Nothing -> failure m Can'tResolveSymbol ""
-  Just x -> ok x
-evalInf env (App _ f arg) = do
-  f' <- evalInf env f
-  arg' <- evalCheck env arg
-  vapp f' arg'
-
-
-kindCheck :: Metadata -> Context -> Type -> Kind -> Result ()
-kindCheck m gamma (TFree x) Star =
-  case L.lookup x gamma of
-    Nothing -> failure m Can'tResolveSymbol ""
-    Just (HasKind Star) -> ok ()
-    _otherwise -> $absurd m
-kindCheck m gamma (TFn k k') Star = do
-  kindCheck m gamma k Star
-  kindCheck m gamma k' Star
-
-
-infType0 :: Context -> InfTerm -> Result Type
-infType0 = infType 0
-
-
-infType :: Index -> Context -> InfTerm -> Result Type
-infType i gamma (Ann m e t) = do
-  kindCheck m gamma t Star
-  typeCheck i gamma e t
-  ok t
-infType _ gamma (Free m x) = case L.lookup x gamma of
-  Nothing -> failure m Can'tResolveSymbol ""
-  Just (HasType t) -> ok t
-  _otherwise -> $absurd m
--- We then add `Local i` to the context 0, when checking the body.
--- However, because we are turning a bound variable into a free variable, we have
--- to perform the corresponding substitution on the body. The type checker will
--- never encounter a `Bound` variable
-infType _ _ (Bound m _) = $absurd m
-infType i gamma (App m f arg) = do
-  fType <- infType i gamma f
-  case fType of
-    TFn t t' -> do
-      typeCheck i gamma arg t
-      ok t'
-    _otherwise -> failure m MalformedSpecialForm "illegal application"
-
-
-typeCheck :: Index -> Context -> ChkTerm -> Type -> Result ()
-typeCheck i gamma (Inf e) t = do
-  t' <- infType i gamma e
-  if t /= t'
-    then failure (metadata e) TypeMismatch $ "Expected: " <> show t <> " got: " <> show t'
-    else ok ()
-typeCheck i gamma (Lambda m e) (TFn t t') =
-  typeCheck (i + 1) ((Local i, HasType t) : gamma) (substCheck 0 (Free m (Local i)) e) t'
-typeCheck _ _ e _ = failure (metadata e) TypeMismatch ""
-
-
-substInfer :: Int -> InfTerm -> InfTerm -> InfTerm
-substInfer i r (Ann m e t) = Ann m (substCheck i r e) t
-substInfer i r (Bound m j) = if i == j then r else Bound m j
-substInfer _ _ fr@(Free {}) = fr
-substInfer i r (App m f arg) = App m (substInfer i r f) (substCheck i r arg)
-
-
-substCheck :: Int -> InfTerm -> ChkTerm -> ChkTerm
-substCheck i r (Inf e) = Inf (substInfer i r e)
-substCheck i r (Lambda m e) = Lambda m (substCheck (i + 1) r e)
-
-
-quote0 :: Value -> Result ChkTerm
-quote0 = quote 0
-
-
-quote :: Int -> Value -> Result ChkTerm
-quote i (VLambda m f) = do
-  appliedF <- f (vfree m (Quote i))
-  appliedFQ <- quote (i + 1) appliedF
-  ok $ Lambda m appliedFQ
-quote i (VNeutral m n) = do
-  vq <- neutralQuote m i n
-  ok $ Inf vq
-
-
-neutralQuote :: Metadata -> Int -> Neutral -> Result InfTerm
-neutralQuote m i (NFree x) = ok $ boundfree m i x
-neutralQuote m i (NApp n v) = do
-  vq <- quote i v
-  fq <- neutralQuote m i n
-  ok $ App m fq vq
-
-
-boundfree :: Metadata -> Int -> Name -> InfTerm
-boundfree m i (Quote k) = Bound m (i - k - 1)
-boundfree m _ x = Free m x
+-- boundfree :: Metadata -> Int -> Name -> InfTerm
+-- boundfree m i (Quote k) = Bound m (i - k - 1)
+-- boundfree m _ x = Free m x
 
 -- =========================
 -- 1) Index shifting (↑^d_c)

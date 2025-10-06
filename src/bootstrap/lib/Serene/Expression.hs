@@ -279,6 +279,11 @@ instance Printable Type where
   print TUnknown = "Unknown"
 
 
+instance Printable [Type] where
+  print [] = ""
+  print (t : ts) = print t <> " " <> print ts
+
+
 -- getTypeCtorAtom :: Metadata -> Type -> Expr
 -- getTypeCtorAtom m = EAtom m $ Atom $ typeName
 --   where
@@ -337,7 +342,7 @@ instance HasMetadata Expr where
 
 instance HasType Expr where
   typeOf (EAtom _ _) = TAtom
-  typeOf (EAnn _ t _) = t
+  typeOf (EAnn _ _ t) = typeOf t
   typeOf (EQuote _ _) = TQuote
   typeOf (EQuasiQuote _ _) = TQuote
   typeOf (EList _ _) = TList
@@ -624,7 +629,7 @@ eval env (EQuasiQuote m e) = do
 -- Definitions
 eval env (EDef _ (EAtom m' at@(Atom name)) expr) = do
   (env', value) <- eval env expr
-  ok (define env' name value, VAtom m' at)
+  ok (define env' name value, VAtom m' (typeOf value) at)
 eval _ (EDef m _ _) = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
 -- /Definitions
 -- Lambad
