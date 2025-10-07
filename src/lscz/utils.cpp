@@ -24,9 +24,9 @@
 #include <exception>
 
 void panic(llvm::StringRef msg, std::source_location location) {
-  llvm::errs() << llvm::formatv("[Panic][{0}:{1}][{2}]: {3}\n",
-                                location.file_name(), location.line(),
-                                location.function_name(), msg);
+  llvm::errs() << llvm::formatv(
+      "[Panic]: {3}\n  At {0}:{1}\n  In function: {2}\n", location.file_name(),
+      location.line(), location.function_name(), msg);
 
   std::terminate();
 }

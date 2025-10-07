@@ -41,6 +41,7 @@
 #include <llvm/TargetParser/Triple.h>    // for Triple
 
 #include "options.h" // for Options
+#include "utils.h"
 
 namespace serene::jit {
 
@@ -234,6 +235,7 @@ MaybeJIT JIT::make(llvm::orc::JITTargetMachineBuilder &&jtmb,
                              llvm::orc::ThreadSafeModule tsm) {
     auto syms = r.getRequestedSymbols();
     tsm.withModuleDo([&](llvm::Module &m) {
+      UNUSED(m);
       JIT_LOG("Compiled " << syms
                           << " for the module: " << m.getModuleIdentifier());
     });

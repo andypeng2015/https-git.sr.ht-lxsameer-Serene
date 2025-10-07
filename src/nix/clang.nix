@@ -58,15 +58,15 @@
 
         ${setup}/bin/setup -Dbuildtype=release -Dprefer_static=true\
                            -Dstrip=true -Db_pgo=generate -Db_pie=true \
-                           -Duthash-prefix=${pkgs.uthash} build/release
+                           -Duthash-prefix=${pkgs.uthash} build
       '';
 
-      lsc0 = pkgs.writeScriptBin "lsc0" ''
+      lscz = pkgs.writeScriptBin "lscz" ''
         #! ${pkgs.stdenv.shell}
 
         set -ex
 
-        ./build/src/bootstrap/lsc0 "$@"
+        ./build/src/lscz/lscz "$@"
       '';
 
       gc = pkgs.callPackage ./derivations/boehmgc.nix { };
@@ -102,8 +102,7 @@
           pkg-config
           criterion
           pkgsStatic.libuv
-          lsc0
-          framac
+          lscz
           readline
           mimalloc'
         ];
