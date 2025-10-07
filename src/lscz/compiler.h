@@ -34,7 +34,7 @@ class Compiler {
   std::unique_ptr<const Options> options;
 
 public:
-  Compiler(const Options &options);
+  Compiler(std::unique_ptr<Options> options);
 };
 
 }; // namespace serene

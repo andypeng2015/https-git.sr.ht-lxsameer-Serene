@@ -18,15 +18,21 @@
 
 #include "compiler.h"
 
+#include <llvm/Support/FormatAdapters.h>
+
 #include "jit.h"
 #include "utils.h"
 
 namespace serene {
-Compiler::Compiler(const Options &options) {
-  this->options.reset(&options);
+Compiler::Compiler(std::unique_ptr<Options> options)
+    : options(std::move(options)) {
+
   auto engine = jit::makeJIT(*this->options);
   if (!engine) {
-    panic("Can't initialize the just in time compiler");
+    panic(llvm::formatv(
+              "Can't initialize the just in time compiler\n  Error: '{0}'",
+              llvm::fmt_consume(engine.takeError()))
+              .str());
   }
   this->engine = std::move(*engine);
 }

@@ -24,9 +24,18 @@
 int main(int argc, const char *argv[]) {
   UNUSED(argc);
   UNUSED(argv);
+  try {
+    auto opt = std::make_unique<serene::Options>();
 
-  serene::Options opt;
-  auto compiler = std::make_unique<serene::Compiler>(opt);
+    llvm::Triple machine("x86_64-unknown-linux");
+    opt->hostTriple   = machine;
+    opt->targetTriple = machine;
 
+    auto compiler = std::make_unique<serene::Compiler>(std::move(opt));
+
+  } catch (const std::exception &) {
+    // We use cpp exception only for panics so any exception would be a panic
+    return EXIT_FAILURE;
+  }
   return 0;
 }

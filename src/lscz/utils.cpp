@@ -21,12 +21,14 @@
 #include <llvm/Support/FormatVariadic.h>
 #include <llvm/Support/raw_ostream.h>
 
+#include <cstdlib>
 #include <exception>
 
 void panic(llvm::StringRef msg, std::source_location location) {
   llvm::errs() << llvm::formatv(
-      "[Panic]: {3}\n  At {0}:{1}\n  In function: {2}\n", location.file_name(),
+      "[Panic]: {3}\n  At: {0}:{1}\n  In function: {2}\n", location.file_name(),
       location.line(), location.function_name(), msg);
 
-  std::terminate();
+  // We use cpp exception for panics. So this is ok
+  throw std::exception();
 }
