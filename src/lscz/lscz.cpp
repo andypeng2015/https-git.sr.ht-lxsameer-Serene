@@ -16,10 +16,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <memory>
+
+#include "compiler.h"
 #include "utils.h"
 
 int main(int argc, const char *argv[]) {
   UNUSED(argc);
   UNUSED(argv);
+
+  serene::Options opt;
+  auto compiler = std::make_unique<serene::Compiler>(opt);
+
   return 0;
 }

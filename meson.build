@@ -18,6 +18,7 @@ project('serene', 'c', 'cpp',
   meson_version : '>=1.1',
   default_options: [
     'c_std=c23',
+    'cpp_std=c++20',
     # do a release (optimised) build by default
     'buildtype=debugoptimized',
     # turn off asserts etc. in release mode
@@ -88,7 +89,7 @@ llvm_dep = dependency(
   static :  true,
   method : 'config-tool',
   version : '>=20.0',
-  modules : ['support', 'core']
+  modules : ['support', 'core', 'orcjit']
 )
 
 xml_dep = dependency(

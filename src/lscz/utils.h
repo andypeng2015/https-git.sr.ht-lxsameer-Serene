@@ -16,18 +16,13 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef SRN_UTILS_H
-#define SRN_UTILS_H
+#pragma once
+#include <source_location>
 
-#include <assert.h>
+#include <llvm/ADT/StringRef.h>
 
 #define UNUSED(x) (void)(x)
 
-static inline void ensure_nonnull(const void *p, const char *name,
-                                  const char *msg, const char *file, int line);
-
-#define CHECK_PTR(ptr) CHECK_PTR_MSG(ptr, "Panic: Null pointer")
-#define CHECK_PTR_MSG(ptr, msg) \
-  ensure_nonnull((ptr), #ptr, msg, __FILE__, __LINE__)
-
-#endif
+[[noreturn]] void
+panic(llvm::StringRef msg,
+      std::source_location location = std::source_location::current());

@@ -17,7 +17,9 @@
 executable(
   'lscz',
   'lscz.cpp',
-
+  'jit.cpp',
+  'compiler.cpp',
+  'utils.cpp',
   dependencies : deps,
   install : true
 )
