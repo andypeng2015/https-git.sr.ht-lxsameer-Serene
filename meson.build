@@ -58,6 +58,7 @@ c_args = [
   # The use of ad hoc "inheritance" in the libuv API may not be safe in the
   # presence of compiler optimizations that depend on strict aliasing.
   '-fno-strict-aliasing',
+  '-v',
 ]
 
 cpp_args = [
@@ -67,7 +68,15 @@ cpp_args = [
   # job on dead code elimination
   '-ffunction-sections',
   '-fdata-sections',
+  '-v',
 ]
+linker_args = [
+  '-fuse-ld=lld',
+  '-Wl,--icf=all',
+]
+add_project_link_arguments(linker_args, language: 'c')
+add_project_link_arguments(linker_args, language: 'cpp')
+
 # Add compile arguments
 add_project_arguments(c_args, language : 'c')
 add_project_arguments(cpp_args, language : 'cpp')
@@ -75,7 +84,7 @@ add_project_arguments(cpp_args, language : 'cpp')
 pkg = import('pkgconfig')
 
 # Dependencies
-thread_dep = dependency('threads', static : true)
+thread_dep = dependency('threads', static : false)
 
 gc_dep = dependency(
   'BDWgc',
@@ -86,46 +95,30 @@ gc_dep = dependency(
 )
 llvm_dep = dependency(
   'llvm',
-  static :  true,
+  static :  false,
   method : 'config-tool',
   version : '>=20.0',
-  modules : ['support', 'core', 'orcjit']
+  modules : ['support', 'core', 'orcjit', 'target', 'asmprinter', 'codegen', 'x86']
 )
 
 xml_dep = dependency(
   'libxml-2.0',
   method: 'pkg-config',
-  static : true,
+  static : false,
   required : true
-)
-
-readline_dep = dependency(
-  'readline',
-  # TODO: build a static readline
-  # static : true,
-  include_type: 'system',
-  required : true,
 )
 
 uv_dep = dependency(
   'libuv',
-  static: true,
+  static: false,
   include_type: 'system',
   required : true,
 )
 
-# allocator_dep = dependency(
-#   'mimalloc',
-#   static : true,
-#   include_type: 'system',
-#   required : true,
-# )
 
 # Collect all dependencies
 deps = [
   thread_dep,
-  readline_dep,
-#  allocator_dep,
   gc_dep,
   uv_dep,
   llvm_dep,
@@ -164,5 +157,4 @@ summary({
   'libuv'             : uv_dep.version(),
   # 'Allocator'         : allocator_dep.name(),
   # 'Allocator Version' : allocator_dep.version(),
-  'readline'          : readline_dep,
 }, section: 'Dependencies')

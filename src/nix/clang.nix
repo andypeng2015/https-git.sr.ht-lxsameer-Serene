@@ -23,6 +23,10 @@
           [binaries]
           c = ['ccache', 'clang']
           c_ld = 'lld'
+          cpp = ['ccache', 'clang++']
+          cpp_ld = 'lld'
+          ar = 'llvm-ar'
+          strip = 'llvm-strip'
           llvm-config = '${pkgs.llvmPackages_latest.libllvm.dev}/bin/llvm-config'
         '';
       };
@@ -31,8 +35,7 @@
         #! ${pkgs.stdenv.shell}
 
         set -ex
-
-        ${pkgs.meson}/bin/meson setup --wipe -Duthash-prefix=${pkgs.uthash} --native-file ${nativeFile} "$@"
+        ${pkgs.meson}/bin/meson setup --wipe --native-file ${nativeFile} "$@"
       '';
 
       setup-debug = pkgs.writeScriptBin "setup-debug" ''
@@ -56,9 +59,12 @@
 
         set -ex
 
-        ${setup}/bin/setup -Dbuildtype=release -Dprefer_static=true\
-                           -Dstrip=true -Db_pgo=generate -Db_pie=true \
-                           -Duthash-prefix=${pkgs.uthash} build
+        ${setup}/bin/setup -Dbuildtype=release -Dprefer_static=false\
+                           -Dstrip=true -Db_pie=true \
+                           -Db_sanitize=none -Db_lundef=true \
+                           -Db_coverage=false -Db_pgo=off \
+                           -Db_lto_mode=thin \
+                           build
       '';
 
       lscz = pkgs.writeScriptBin "lscz" ''
@@ -87,12 +93,10 @@
           meson
           ninja
           valgrind
-          pkgsStatic.libxml2
+          libxml2
           gc
           cmake
           libffi
-          libedit
-          uthash
           upx
           setup
           setup-release
@@ -101,9 +105,9 @@
           ccache
           pkg-config
           criterion
-          pkgsStatic.libuv
+          libuv
           lscz
-          readline
+          rlwrap
           mimalloc'
         ];
     in

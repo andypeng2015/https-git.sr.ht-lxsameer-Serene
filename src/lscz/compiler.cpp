@@ -19,6 +19,7 @@
 #include "compiler.h"
 
 #include <llvm/Support/FormatAdapters.h>
+#include <llvm/Support/TargetSelect.h>
 
 #include "jit.h"
 #include "utils.h"
@@ -26,6 +27,9 @@
 namespace serene {
 Compiler::Compiler(std::unique_ptr<Options> options)
     : options(std::move(options)) {
+
+  llvm::InitializeNativeTarget();
+  llvm::InitializeNativeTargetAsmPrinter();
 
   auto engine = jit::makeJIT(*this->options);
   if (!engine) {
