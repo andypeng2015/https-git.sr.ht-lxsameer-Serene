@@ -34,6 +34,7 @@
       imports = [
         inputs.treefmt-nix.flakeModule
         ./src/nix/clang.nix
+        ./docs/spec
       ];
 
       perSystem = { config, pkgs, self', system, ... }:
