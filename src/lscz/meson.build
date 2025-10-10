@@ -21,7 +21,7 @@ executable(
   'compiler.cpp',
   'utils.cpp',
   dependencies : deps,
-  link_args: ['-v'],
+  link_args: [],
   install : true
 )
 

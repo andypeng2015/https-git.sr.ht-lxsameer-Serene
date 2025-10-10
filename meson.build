@@ -58,7 +58,6 @@ c_args = [
   # The use of ad hoc "inheritance" in the libuv API may not be safe in the
   # presence of compiler optimizations that depend on strict aliasing.
   '-fno-strict-aliasing',
-  '-v',
 ]
 
 cpp_args = [
@@ -126,6 +125,8 @@ deps = [
 
 
 subdir('src/lscz')
+subdir('src/runtime')
+subdir('src/jit')
 summary({
   'C standard'        : get_option('c_std'),
   'Build type'        : get_option('buildtype'),
