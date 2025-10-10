@@ -21,6 +21,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+typedef struct srn_jit_t srn_jit_t;
+typedef struct srn_gc_t srn_gc_t;
+
 typedef struct srn_context_t {
   bool initialized;
+  srn_jit_t *engine;
+  const srn_gc_t *gc;
 } srn_context_t;

@@ -61,7 +61,7 @@ int srn_init_jit(srn_jit_t *jit) {
     }
   }
   jit->engine = engine;
-  return 1;
+  return 0;
 }
 
 int shutdown(srn_jit_t *jit) {
@@ -69,5 +69,5 @@ int shutdown(srn_jit_t *jit) {
   if (err) {
     return handle_error(err);
   }
-  return 1;
+  return 0;
 }
