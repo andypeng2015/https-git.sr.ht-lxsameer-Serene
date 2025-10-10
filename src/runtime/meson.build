@@ -20,9 +20,9 @@ runtime = static_library(
   'value.c',
   'abi.c',
   'expressions.c',
+  'jit.c'
   link_args: [],
   install : true
-
 )
 
 include_directories('.')

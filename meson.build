@@ -126,7 +126,7 @@ deps = [
 
 subdir('src/lscz')
 subdir('src/runtime')
-subdir('src/jit')
+
 summary({
   'C standard'        : get_option('c_std'),
   'Build type'        : get_option('buildtype'),

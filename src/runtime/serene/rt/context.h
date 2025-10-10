@@ -1,33 +1,26 @@
+/* -*- C -*-
+ * Serene programming language
+ * Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
 #pragma once
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
-typedef uint64_t Value;
-
-typedef struct Heap Heap;
-typedef struct SymTable SymTable;
-typedef struct JitLink
-    JitLink; // optional: helpers to resolve symbols during JIT
-typedef struct Gc Gc;
-
-typedef struct Ctx {
-  Heap *heap;                // allocator/GC
-  SymTable *syms;            // interning
-  void *dynlib;              // platform dlopen handle(s) if you support dlopen
-  JitLink *jit;              // JIT symbol registration/globals
-  Value truev, falsev, nilv; // canonical singletons
-  // Error/exception state:
-  struct {
-    Value tag;
-    void *jmp;
-  } except; // longjmp/SEH or your own
-  // Threading:
-  void *tls; // per-thread state if you go MT later
-  // Module-level globals (optional simple map):
-  void *globals; // name -> Value
-} Ctx;
-
-// Bootstrap / teardown
-Ctx *lsc_init(void);
-void lsc_shutdown(Ctx *);
+typedef struct srn_context_t {
+  bool initialized;
+} srn_context_t;
