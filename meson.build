@@ -126,6 +126,9 @@ deps = [
 
 subdir('src/lscz')
 subdir('src/runtime')
+if get_option('with-tests').enabled()
+  subdir('tests')
+endif
 
 summary({
   'C standard'        : get_option('c_std'),

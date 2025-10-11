@@ -26,6 +26,8 @@
 
 #include <stdio.h>
 
+#include "serene/gc/gc.h"
+#include "serene/rt/context.h"
 #include "utils.h"
 
 static inline int handle_error(LLVMErrorRef err) {
@@ -64,10 +66,17 @@ int srn_init_jit(srn_jit_t *jit) {
   return 0;
 }
 
-int shutdown(srn_jit_t *jit) {
+int srn_shutdown_jit(srn_jit_t *jit) {
   LLVMErrorRef err = LLVMOrcDisposeLLJIT(jit->engine);
   if (err) {
     return handle_error(err);
   }
   return 0;
+}
+
+srn_jit_t *srn_make_engine(srn_context_t *ctx) {
+  srn_jit_t *jit = (srn_jit_t *)ctx->gc->alloc(sizeof(srn_jit_t));
+  jit->init      = &srn_init_jit;
+  jit->shutdown  = &srn_shutdown_jit;
+  return jit;
 }

@@ -75,6 +75,11 @@
         ./build/src/lscz/lscz "$@"
       '';
 
+      tests = pkgs.writeScriptBin "tests" ''
+        #! ${pkgs.stdenv.shell}
+        ./build/tests/runtime/runtime-tests "$@"
+      '';
+
       gc = pkgs.callPackage ./derivations/boehmgc.nix { };
       mimalloc' = pkgs.mimalloc.overrideAttrs (drv: {
         cmakeFlags = drv.cmakeFlags ++ [
@@ -82,6 +87,8 @@
           "-DMI_BUILD_SHARED=OFF"
         ];
       });
+
+
 
 
       deps = with pkgs;
@@ -109,6 +116,7 @@
           lscz
           rlwrap
           mimalloc'
+          tests
         ];
     in
     {

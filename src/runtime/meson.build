@@ -14,15 +14,19 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+runtime_include_path = include_directories('.')
 
 runtime = static_library(
   'serene.runtime',
   'value.c',
   'abi.c',
   'expressions.c',
-  'jit.c'
-  link_args: [],
-  install : true
+  'jit.c',
+  'context.c',
+  'gc.c',
+  install : true,
+  dependencies: [gc_dep, llvm_dep],
+  include_directories: runtime_include_path,
 )
 
 include_directories('.')
@@ -36,4 +40,4 @@ configure_file(
   configuration : conf_data
 )
 
-include_directories('.')
+#runtime_include_path = include_directories('.')

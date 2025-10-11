@@ -25,7 +25,14 @@ typedef struct srn_jit_t srn_jit_t;
 typedef struct srn_gc_t srn_gc_t;
 
 typedef struct srn_context_t {
-  bool initialized;
-  srn_jit_t *engine;
   const srn_gc_t *gc;
+  srn_jit_t *engine;
 } srn_context_t;
+
+srn_context_t *srn_make_context(void);
+int srn_shutdown_context(srn_context_t *ctx);
+
+void srn_allocate(size_t size);
+void srn_atomic_alloc(size_t size);
+void srn_relloc(void *ptr, size_t size);
+void srn_release(void *ptr);

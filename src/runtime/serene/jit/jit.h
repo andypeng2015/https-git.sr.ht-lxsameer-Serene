@@ -20,6 +20,8 @@
 
 #include <llvm-c/LLJIT.h>
 
+typedef struct srn_context_t srn_context_t;
+
 // Why a vtable? it makes it easier to swap some of the bits an pieces
 typedef struct srn_jit_t {
   LLVMOrcLLJITRef engine;
@@ -29,4 +31,4 @@ typedef struct srn_jit_t {
   int (*shutdown)(struct srn_jit_t *jit);
 } srn_jit_t;
 
-srn_jit_t *srn_make_engine(void);
+srn_jit_t *srn_make_engine(srn_context_t *ctx);
