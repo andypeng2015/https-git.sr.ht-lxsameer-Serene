@@ -20,7 +20,6 @@
 
 #include "serene/gc/gc.h"
 #include "serene/jit/jit.h"
-#include "utils.h"
 
 srn_context_t *srn_make_context() {
   // const srn_gc_t *memory_manager =
@@ -44,3 +43,15 @@ int srn_shutdown_context(srn_context_t *ctx) {
   free(ctx);
   return 0;
 }
+
+void *srn_allocate(const srn_context_t *ctx, size_t size) {
+  return ctx->gc->alloc(size);
+}
+
+void *srn_atomic_alloc(const srn_context_t *ctx, size_t size) {
+  return ctx->gc->atomic_alloc(size);
+}
+void *srn_relloc(const srn_context_t *ctx, void *ptr, size_t size) {
+  return ctx->gc->relloc(ptr, size);
+}
+void srn_release(const srn_context_t *ctx, void *ptr) { ctx->gc->release(ptr); }

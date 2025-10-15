@@ -1,0 +1,26 @@
+---
+Checks: >
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  performance-*,
+  -readability-*,
+  portability-*,
+  modernize-*,
+  hicpp-*,
+  misc-*,
+  cert-*,
+  clang-diagnostic-*,
+  clang-misra-*,
+  google-*,
+  llvm-*,
+
+WarningsAsErrors: >
+  clang-analyzer-*,
+  bugprone-*,
+  cert-*
+
+HeaderFilterRegex: 'src/.*'
+FormatStyle: file
+UseColor: true
+SystemHeaders: false

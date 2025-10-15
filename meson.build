@@ -124,7 +124,7 @@ deps = [
 ]
 
 
-subdir('src/lscz')
+#subdir('src/lscz')
 subdir('src/runtime')
 if get_option('with-tests').enabled()
   subdir('tests')

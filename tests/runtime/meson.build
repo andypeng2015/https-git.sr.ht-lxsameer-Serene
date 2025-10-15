@@ -20,6 +20,7 @@ runtime_tests = executable(
   'runtime-tests',
   'context.c',
   'gc.c',
+  'seq.c',
   dependencies: [ criterion_dep ],
   link_with: [runtime],
   link_args: [

@@ -18,14 +18,17 @@
 
 #pragma once
 
-#include <stdio.h>
-#include <stdlib.h>
+#include <stddef.h>
 
-#define PANIC_IF_NULL(ptr)                                             \
-  do {                                                                 \
-    if ((ptr) == NULL) {                                               \
-      fprintf(stderr, "PANIC: Null pointer at %s:%d (%s)\n", __FILE__, \
-              __LINE__, __func__);                                     \
-      abort();                                                         \
-    }                                                                  \
+void srn_panic(const char *msg, const char *file, size_t line, const char *fn);
+
+#define PANIC(msg) srn_panic(msg, __FILE__, __LINE__, __func__)
+
+#define PANIC_IF(cond, msg) \
+  do {                      \
+    if (cond) {             \
+      PANIC(msg);           \
+    }                       \
   } while (0)
+
+#define PANIC_IF_NULL(ptr) PANIC_IF((ptr) == nullptr, "Null pointer")

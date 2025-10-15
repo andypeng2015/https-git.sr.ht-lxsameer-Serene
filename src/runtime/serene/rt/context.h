@@ -32,7 +32,9 @@ typedef struct srn_context_t {
 srn_context_t *srn_make_context(void);
 int srn_shutdown_context(srn_context_t *ctx);
 
-void srn_allocate(size_t size);
-void srn_atomic_alloc(size_t size);
-void srn_relloc(void *ptr, size_t size);
-void srn_release(void *ptr);
+void *srn_allocate(const srn_context_t *ctx, size_t size);
+void *srn_atomic_alloc(const srn_context_t *ctx, size_t size);
+void *srn_relloc(const srn_context_t *ctx, void *ptr, size_t size);
+void srn_release(const srn_context_t *ctx, void *ptr);
+
+#define ALLOC(ctx, T) (T *)srn_allocate(ctx, sizeof(T))

@@ -22,8 +22,10 @@ Checks: >
   -readability-magic-numbers,
   -bugprone-easily-swappable-parameters,
   -readability-identifier-length,
+  -readability-identifier-naming,
   -misc-non-private-*,
   -cppcoreguidelines-*,
+  -misc-no-recursion,
   -llvm-include-order
 
 CheckOptions:
