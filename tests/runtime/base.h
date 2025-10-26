@@ -16,13 +16,16 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <criterion/criterion.h>
-#include <serene/rt/context.h>
+#pragma once
 
-Test(context, make) {
-  srn_context_t *ctx = srn_make_context();
-  cr_assert(ctx != nullptr, "Failed to create the context");
-  cr_assert(ctx->engine != nullptr, "JIT initialization failed");
-  cr_assert(ctx->gc != nullptr, "GC initialization failed");
-  cr_assert(srn_shutdown_context(ctx) == 0, "Failed to shutdown the context");
-}
+#include <serene/utils.h>
+
+#include "acutest.h"
+
+#define ENTRY(name, test) {name, test}
+
+#define ASSERT_NOT_NULL(x) TEST_ASSERT(x != nullptr)
+
+#define MAKE_CONTEXT(x)                  \
+  srn_context_t *x = srn_make_context(); \
+  TEST_ASSERT(x != nullptr);

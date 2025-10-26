@@ -15,7 +15,25 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+
 #pragma once
 
-#define SERENE_VERSION "@SERENE_VERSION@"
-#define UNUSED(x)      (void)(x)
+#include <serene/gc/gc.h>
+#include <serene/rt/context.h>
+
+#include "base.h"
+
+#define GC_TESTS(X) X("gc::allocation", test_gc_allocation)
+
+typedef struct gc_dummy {
+  char *foo;
+  int bar;
+} gc_dummy;
+
+static void test_gc_allocation() {
+  MAKE_CONTEXT(ctx);
+
+  gc_dummy *d = (gc_dummy *)ctx->gc->alloc(sizeof(gc_dummy));
+  TEST_CHECK(d != nullptr);
+  srn_shutdown_context(ctx);
+}

@@ -50,7 +50,7 @@
             hooks = {
               nixpkgs-fmt.enable = true;
               shellcheck.enable = true;
-              yamlfmt.enable = true;
+
               lychee = {
                 enable = true;
                 settings.flags = "--exclude-link-local --verbose --exclude gnu.org";

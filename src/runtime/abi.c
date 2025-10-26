@@ -22,22 +22,18 @@
 #include <stdlib.h>
 
 #include "config.h"
+#include "serene/rt/context.h"
 #include "serene/rt/expressions.h"
-
-void srn_panic(srn_context_t *ctx, const char *msg) {
-  UNUSED(ctx);
-  fprintf(stderr, "%s\n", msg);
-  abort();
-}
+#include "serene/utils.h"
 
 srn_value_t srn_apply_c(srn_context_t *ctx, srn_value_t fn, srn_value_t *argv,
                         uint32_t argc) {
   if (!srn_is_closure(fn)) {
-    srn_panic(ctx, "apply: not a function");
+    PANIC_WITH_CTX(ctx, "apply: not a function");
   }
   srn_closure_t *cl = srn_value_to_closure(fn);
   if (cl == nullptr) {
-    srn_panic(ctx, "Not a closure value");
+    PANIC_WITH_CTX(ctx, "Not a closure value");
   }
   srn_function_t code = cl->codeptr;
   // Internal fn type is (srn_context_t*, srn_value_t*, u32) -> srn_value_t

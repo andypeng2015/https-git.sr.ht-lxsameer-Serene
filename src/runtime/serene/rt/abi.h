@@ -41,8 +41,6 @@ typedef srn_value_t (*srn_cprim_fn_t)(srn_context_t *, srn_value_t *, uint32_t);
 srn_value_t srn_call_cprimitive(srn_context_t *ctx, srn_cprim_fn_t fn,
                                 srn_value_t *argv, uint32_t argc);
 
-[[noreturn]] void srn_panic(srn_context_t *ctx, const char *msg);
-
 srn_value_t srn_call0(srn_context_t *ctx, srn_value_t fun);
 srn_value_t srn_call1(srn_context_t *ctx, srn_value_t fun, srn_value_t a0);
 srn_value_t srn_call2(srn_context_t *ctx, srn_value_t fun, srn_value_t a0,

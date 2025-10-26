@@ -18,16 +18,20 @@
 
 runtime_tests = executable(
   'runtime-tests',
-  'context.c',
-  'gc.c',
-  'seq.c',
-  dependencies: [ criterion_dep ],
+  'main.c',
+  c_args: [
+    '-U_FORTIFY_SOURCE',
+    '-D_FORTIFY_SOURCE=0',
+    '-g3',
+    '-O0',
+    '-fno-omit-frame-pointer',
+  ],
   link_with: [runtime],
   link_args: [
     '-Wl,--no-gc-sections',
     '-Wl,--no-as-needed',
   ],
-  include_directories: runtime_include_path,
+  include_directories: [runtime_include_path, '../include/', '.'],
   install: false,
   override_options: ['b_lto=false'],
 )

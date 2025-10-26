@@ -16,20 +16,17 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <criterion/criterion.h>
-#include <serene/gc/gc.h>
-#include <serene/rt/context.h>
+// Uncomment only if you want to run a debugger on the tests binary
+#define TEST_NO_FORK
 
-typedef struct dummy {
-  char *foo;
-  int bar;
-} dummy;
+#include "base.h"
+#include "context_tests.h"
+#include "gc_tests.h"
+#include "seq_tests.h"
 
-Test(gc, allocation) {
-  srn_context_t *ctx = srn_make_context();
-  cr_assert(ctx != nullptr);
-
-  dummy *d = (dummy *)ctx->gc->alloc(sizeof(dummy));
-  cr_assert(d != nullptr, "Allocation failed");
-  srn_shutdown_context(ctx);
-}
+TEST_LIST = {
+    GC_TESTS(ENTRY),
+    CTX_TESTS(ENTRY),
+    SEQ_TESTS(ENTRY),
+    {NULL, NULL},
+};

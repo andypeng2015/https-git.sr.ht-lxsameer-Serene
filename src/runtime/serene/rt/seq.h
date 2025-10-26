@@ -62,6 +62,11 @@ typedef struct srn_context_t srn_context_t;
 // != 0).
 typedef void *seq_elem_t;
 
+typedef struct seq_lookup_result_t {
+  ERROR_HEADER
+  seq_elem_t data;
+} seq_lookup_result_t;
+
 // -----------------------------------------------------------------------------
 // Node
 // -----------------------------------------------------------------------------
@@ -103,3 +108,6 @@ typedef struct seq_t {
 [[nodiscard]] [[gnu::nonnull(1)]] seq_t seq_empty(const srn_context_t *ctx);
 [[nodiscard]] [[gnu::nonnull(1, 2)]] seq_t
 seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x);
+
+[[nodiscard]] [[gnu::nonnull(1, 2)]] seq_lookup_result_t
+seq_get(const srn_context_t *ctx, const seq_t *seq, size_t n);

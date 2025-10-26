@@ -97,6 +97,7 @@
           llvmPackages_latest.clang-tools
           llvmPackages_latest.libllvm
           llvmPackages_latest.llvm
+          llvmPackages_latest.lldb
           meson
           ninja
           valgrind
@@ -112,22 +113,29 @@
           ccache
           pkg-config
           criterion
+          cmocka
           libuv
           lscz
           rlwrap
           mimalloc'
           tests
         ];
+      shell = (pkgs.mkShell.override { stdenv = pkgs.llvmPackages_latest.stdenv; }) {
+        shellHook = ''
+          echo $PKG_CONFIG_PATH
+        '';
+        hardeningDisable = [ "fortify" ];
+        nativeBuildInputs = deps;
+        buildInputs = deps;
+      };
     in
     {
       packages.gc = gc;
       packages.allocator = mimalloc';
-      devShells.clang = (pkgs.mkShell.override { stdenv = pkgs.llvmPackages_latest.stdenv; }) {
-        shellHook = ''
-          echo $PKG_CONFIG_PATH
-        '';
-        nativeBuildInputs = deps;
-        buildInputs = deps;
-      };
+      devShells.clang = shell;
+      devShells.clang-tests = shell.overrideAttrs (drv: {
+        hardeningDisable = [ "fortify" ];
+      });
     };
+
 }

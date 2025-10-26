@@ -16,12 +16,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "serene/rt/utils.h"
+#include "serene/utils.h"
 
 #include <stdio.h>
 #include <stdlib.h>
 
+#include "config.h"
+
 void srn_panic(const char *msg, const char *file, size_t line, const char *fn) {
   (void)fprintf(stderr, "PANIC: %s %s:%zu (%s)\n", msg, file, line, fn);
+  (void)fflush(nullptr);
+#if SERENE_DEBUG
+  __builtin_debugtrap();
+  __builtin_unreachable();
+#else
   abort();
+#endif
 }

@@ -37,6 +37,8 @@ typedef struct srn_context_t srn_context_t;
 typedef enum srn_error_tag_t {
   ABSURD,
   SEQ_LIMIT_REACHED,
+  INDEX_OUT_OF_BOUND,
+  CORRUPTED_SEQ, // When the memory layout of a seq is incorrect
 } srn_error_tag_t;
 
 typedef struct srn_error_t {

@@ -15,22 +15,25 @@ AlignEscapedNewlines: Left
 AlwaysBreakTemplateDeclarations: Yes
 IncludeBlocks: Regroup
 IncludeCategories:
+  - Regex: '<std.*\.h>'
+    Priority: 5
+    SortPriority: 5
   - Regex: '^"'
-    Priority: 6
-    SortPriority: 6
-    CaseSensitive: true
-  - Regex: '^<(readline)/'
-    Priority: 2
-    SortPriority: 2
+    Priority: 7
+    SortPriority: 7
     CaseSensitive: true
   - Regex: '^<(llvm|llvm-c|clang|clang-c|mlir)/'
     Priority: 3
     SortPriority: 3
     CaseSensitive: true
-  - Regex: '<[[:alnum:].]+>'
-    Priority: 5
+  - Regex: '^<serene/'
+    Priority: 6
+    SortPriority: 6
+    CaseSensitive: true
+
   - Regex: '.*'
-    Priority: 1
-    SortPriority: 1
+    Priority: 100
+    SortPriority: 100
 SortIncludes: true
 SortUsingDeclarations: true
+IndentPPDirectives: AfterHash

@@ -37,4 +37,5 @@ void *srn_atomic_alloc(const srn_context_t *ctx, size_t size);
 void *srn_relloc(const srn_context_t *ctx, void *ptr, size_t size);
 void srn_release(const srn_context_t *ctx, void *ptr);
 
-#define ALLOC(ctx, T) (T *)srn_allocate(ctx, sizeof(T))
+#define ALLOC(ctx, T)     (T *)srn_allocate(ctx, sizeof(T))
+#define ALLOCN(ctx, T, N) (T *)srn_allocate(ctx, sizeof(T) * N)

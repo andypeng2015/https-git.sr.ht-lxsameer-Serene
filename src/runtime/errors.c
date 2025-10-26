@@ -19,7 +19,7 @@
 #include "serene/rt/errors.h"
 
 #include "serene/rt/context.h"
-#include "serene/rt/utils.h"
+#include "serene/utils.h"
 
 srn_error_t *srn_make_error(const srn_context_t *ctx, srn_error_tag_t tag,
                             const char *msg) {

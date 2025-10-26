@@ -18,17 +18,16 @@
 
 #pragma once
 
-#include <stddef.h>
+#include <serene/rt/context.h>
 
-void srn_panic(const char *msg, const char *file, size_t line, const char *fn);
+#include "base.h"
 
-#define PANIC(msg) srn_panic(msg, __FILE__, __LINE__, __func__)
+#define CTX_TESTS(X) X("context::make", test_context_make)
 
-#define PANIC_IF(cond, msg) \
-  do {                      \
-    if (cond) {             \
-      PANIC(msg);           \
-    }                       \
-  } while (0)
-
-#define PANIC_IF_NULL(ptr) PANIC_IF((ptr) == nullptr, "Null pointer")
+static void test_context_make() {
+  srn_context_t *ctx = srn_make_context();
+  ASSERT_NOT_NULL(ctx);
+  ASSERT_NOT_NULL(ctx->engine);
+  ASSERT_NOT_NULL(ctx->gc);
+  TEST_CHECK(srn_shutdown_context(ctx) == 0);
+}

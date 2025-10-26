@@ -35,12 +35,10 @@ runtime = static_library(
 include_directories('.')
 
 conf_data = configuration_data()
-conf_data.set('SERENE_VERSION', '@0@'.format(meson.project_version()))
+conf_data.set('SERENE_VERSION', '"@0@"'.format(meson.project_version()))
+
 
 configure_file(
-  input : 'config.h.in',
   output : 'config.h',
   configuration : conf_data
 )
-
-#runtime_include_path = include_directories('.')

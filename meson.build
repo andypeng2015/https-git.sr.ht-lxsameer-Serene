@@ -80,6 +80,12 @@ add_project_link_arguments(linker_args, language: 'cpp')
 add_project_arguments(c_args, language : 'c')
 add_project_arguments(cpp_args, language : 'cpp')
 
+buildtype = get_option('buildtype')
+if buildtype in ['debug', 'debugoptimized']
+  add_project_arguments('-DSERENE_DEBUG=1', language : 'c')
+  add_project_arguments('-DSERENE_DEBUG=1', language : 'cpp')
+endif
+
 pkg = import('pkgconfig')
 
 # Dependencies

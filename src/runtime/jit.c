@@ -28,7 +28,7 @@
 
 #include "serene/gc/gc.h"
 #include "serene/rt/context.h"
-#include "serene/rt/utils.h"
+#include "serene/utils.h"
 
 static inline int handle_error(LLVMErrorRef err) {
 
