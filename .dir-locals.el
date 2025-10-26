@@ -4,4 +4,8 @@
 ((c++-ts-mode .
               ((eval .
                      (progn
+                           (setq compile-command (format "meson compile -C %s/build" (project-root (project-current))))))))
+ (c-ts-mode .
+              ((eval .
+                     (progn
                            (setq compile-command (format "meson compile -C %s/build" (project-root (project-current)))))))))
