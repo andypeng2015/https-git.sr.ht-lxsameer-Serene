@@ -16,12 +16,12 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include <memory>
-
 #include "compiler.h"
 #include "utils.h"
 
-int main(int argc, const char *argv[]) {
+#include <memory>
+
+auto main(int argc, const char *argv[]) -> int {
   UNUSED(argc);
   UNUSED(argv);
   try {
