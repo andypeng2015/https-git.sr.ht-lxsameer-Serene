@@ -1,1 +1,2 @@
 option('with-tests', type : 'feature', value : 'enabled')
+option('with-benchmarks', type : 'feature', value : 'disabled')

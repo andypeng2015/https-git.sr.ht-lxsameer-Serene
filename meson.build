@@ -82,7 +82,7 @@ add_project_arguments(cpp_args, language : 'cpp')
 
 buildtype = get_option('buildtype')
 if buildtype in ['debug', 'debugoptimized']
-  add_project_arguments('-DSERENE_DEBUG=1', language : 'c')
+  add_project_arguments('-DSERENE_DEBUG=0', language : 'c')
   add_project_arguments('-DSERENE_DEBUG=1', language : 'cpp')
 endif
 
@@ -134,6 +134,10 @@ deps = [
 subdir('src/runtime')
 if get_option('with-tests').enabled()
   subdir('tests')
+endif
+
+if get_option('with-benchmarks').enabled()
+  subdir('benchmarks')
 endif
 
 summary({

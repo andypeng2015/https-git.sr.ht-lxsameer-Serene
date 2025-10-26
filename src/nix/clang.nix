@@ -119,6 +119,7 @@
           rlwrap
           mimalloc'
           tests
+          linuxPackages.perf
         ];
       shell = (pkgs.mkShell.override { stdenv = pkgs.llvmPackages_latest.stdenv; }) {
         shellHook = ''
