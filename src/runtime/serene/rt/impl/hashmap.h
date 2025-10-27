@@ -1,0 +1,89 @@
+/* -*- C -*-
+ * Serene programming language
+ * Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+// This is an implementation of Compressed Hash-Array Mapped Prefix-tree,
+// which is a bit-partitioned, persistent, immutable Hashed array mapped trie.
+//
+// For more information, have a look at the `Optimizing Hash-Array Mapped Tries
+// for Fast and Lean Immutable JVM Collections` paper.
+//
+//
+// TL;DR:
+//  - Every struct is immutable
+//  - Nodes are persistent and immutable.
+//  - Nodes are heap allocated
+//  - Heads can be stack allocated
+//  - We create a new head for any change and probably will create inner nodes
+//    as well depending on the change
+//  - New heads will share structure with the older version
+//  - This is not a ordered hashmap
+//
+#include <stdint.h>
+
+#include "serene/rt/errors.h"
+
+typedef struct srn_context_t srn_context_t;
+
+// -----------------------------------------------------------------------------
+// Tunables
+// -----------------------------------------------------------------------------
+// branching factor (power of two)
+#define HMAP_BR          32u
+#define HMAP_SHIFT       5u
+#define HMAP_MASK        (HMAP_BR - 1u)
+#define HMAP_HASH_SIZE   32u // By default we use 32bit hashes
+#define HMAP_HASH_TYPE   uint32_t
+#define HMAP_BITMAP_TYPE uint32_t
+
+typedef HMAP_HASH_TYPE hmap_hash_t;
+typedef HMAP_BITMAP_TYPE hmap_bitmap_t;
+typedef void *hmap_key_t;
+typedef void *hmap_value_t;
+typedef void *hmap_data_t;
+
+typedef struct hmap_kv_entry_t {
+  hmap_hash_t hash;
+  hmap_key_t k;
+  hmap_value_t v;
+} hmap_kv_entry_t;
+
+typedef struct hmap_node_t {
+  hmap_bitmap_t datamap;
+  hmap_bitmap_t nodemap;
+  // This is really a (void **) which each entry in the array
+  // will be either (mutually exclusive):
+  // - A pointer to a hmap_kv_entry_t, which mean the actual key/value is in
+  // that slot.
+  // - A pointer to the next hmap_node_t (a child of the current node)
+  // that is determined by the corresponding bit in the `datamap` and `nodemap`
+  // bitmaps.
+  //
+  // For example, if datamap is `0b...110` and nodemap is `0b...001` then
+  // the first entry, is a child node (a pointer to hmap_node_t) and second and
+  // third entries are pointers to `hmap_kv_entry_t` or simply the key/value
+  hmap_data_t *entries;
+} hmap_node_t;
+
+typedef struct hmap_t {
+  ERROR_HEADER
+  // Number of pairs in the map
+  size_t len;
+  hmap_node_t *root;
+} hmap_t;
