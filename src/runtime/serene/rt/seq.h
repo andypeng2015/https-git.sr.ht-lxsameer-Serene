@@ -25,10 +25,77 @@
 //  - Every struct is immutable (from user perspective).
 //  - Nodes are persistent and immutable.
 //  - Nodes are heap allocated
-//  - Roots can be stack allocated
-//  - We create a new root for any change
-//  - Root nodes contain a tail buffer that will be converted to a leaf node
-//  when they are full
+//  - Heads can be stack allocated
+//  - We create a new head for any change
+//  - Heads contain a tail buffer that will be converted to a leaf node
+//    when they are full
+//  - This data structure is NOT effecient for extracting sub sequences
+//  - This data structure is effecient for tail operations,
+//  - If you need a subset of the elments in the sequence, create a list
+//    view out of them instead of extracting them as a new seq.
+//  - Deleting operation is O(N)
+//
+// TODO:
+//   - Create map and filter function or a generic fold
+//   - Create a helper function to help creating list view from the seq
+
+// clang-format off
+/* AI Generated (🤦)
+ ------------------------------------------------------------------------------
+ Example (readable scale): B = 4, SHIFT = 2
+ -------------------------------------------------------------------------------
+ seq state:
+   len      = 11
+   tail_len = 3                         // last 3 elements live in tail
+   depth    = 1                         // one internal level above leaves
+   tree     = elements [0..7]           // first 8 elements in the tree
+   tail     = elements [8, 9, 10]
+
+ High-level view
+ ┌────────────┐           ┌─────────────────────── Tree (0..7) ───────────────────────┐
+ │   seq_t    │           │                                                           │
+ │ len = 11   │           │                (depth = 1, B = 4, SHIFT = 2)              │
+ │ tail_len=3 │           │                                                           │
+ │ depth = 1  │           │  Root                                                     │
+ │ root ──────┼──────────►│  child[0] ─┐       child[1] ─┐       child[2]   child[3]  │
+ │ tail ──┐   │           │            ▼                ▼           (NULL)     (NULL) │
+ └────────┴───┘           │           Node0            Node1                          │
+          │               │          ┌───────┐        ┌───────┐                       │
+          ▼               │          │c[0]   │        │c[0]   │                       │
+   Tail (8..10)           │          │c[1]   │        │c[1]   │                       │
+   [ 8 | 9 | 10 ]         │          │c[2]   │        │c[2]──► Leaf(4..7)             │
+                          │          │c[3]   │        │c[3]   │                       │
+                          │          └──┬────┘        └───────┘                       │
+                          │             │                                     ┌───────┐
+                          │             └────────────► Leaf(0..3)             │4 5 6 7│
+                          │                                                   │^      │
+                          │                Leaves hold up to B elements       └───────┘
+                          └───────────────────────────────────────────────────────────┘
+
+ Concrete leaf contents
+   Leaf(0..3): [0, 1, 2, 3]
+   Leaf(4..7): [4, 5, 6, 7]
+   Tail(8..10): [8, 9, 10]
+
+ Bit-partitioned indexing (tree part)
+   For an index n in [0..7], with SHIFT=2:
+     hi = (n >> 2) & 0b11   // selects Root child[hi]
+     lo =  n       & 0b11   // selects leaf slot within that child’s leaf
+
+   Example: n = 6  (binary 0b0110)
+     hi = 0b01 = 1          → Root.child[1] → Node1
+     lo = 0b10 = 2          → Node1.child[2] → Leaf(4..7)[2] = 6
+
+ Tail indexing
+   For n in [8..10], use tail[n - (len - tail_len)]:
+     n = 9 → tail[9 - (11 - 3)] = tail[1] = 9
+
+ Notes
+   • Only the right spine and tail change on push.
+   • When tail_len hits B (here 4), the tail is promoted to a new leaf and
+     spliced into the tree (cloning nodes along the modified path).
+──────────────────────────────────────────────────────────────────────────────*/
+// clang-format on
 
 #include <stddef.h>
 #include <stdint.h>
