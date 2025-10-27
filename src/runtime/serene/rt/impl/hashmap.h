@@ -35,6 +35,8 @@
 //  - New heads will share structure with the older version
 //  - This is not a ordered hashmap
 //
+
+#include <stddef.h>
 #include <stdint.h>
 
 #include "serene/rt/errors.h"
@@ -87,3 +89,5 @@ typedef struct hmap_t {
   size_t len;
   hmap_node_t *root;
 } hmap_t;
+
+[[nodiscard]] [[gnu::nonnull(1)]] hmap_t hmap_empty(srn_context_t *ctx);

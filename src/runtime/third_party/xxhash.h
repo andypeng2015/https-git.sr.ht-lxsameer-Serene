@@ -1,5 +1,5 @@
 // clang-format off
-// /*
+/*
  * xxHash - Extremely Fast Hash algorithm
  * Header File
  * Copyright (C) 2012-2023 Yann Collet

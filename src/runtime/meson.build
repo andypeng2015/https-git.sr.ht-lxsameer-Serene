@@ -24,9 +24,12 @@ runtime = static_library(
   'rt/context.c',
   'rt/errors.c',
   'rt/impl/seq.c',
+  'rt/impl/hashmap.c',
+
   'jit/jit.c',
   'gc/gc.c',
   'utils.c',
+
   install : true,
   dependencies: [gc_dep, llvm_dep],
   include_directories: runtime_include_path,
