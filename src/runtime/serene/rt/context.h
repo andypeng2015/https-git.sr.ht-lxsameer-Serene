@@ -21,21 +21,42 @@
 #include <stddef.h>
 #include <stdint.h>
 
-typedef struct srn_jit_t srn_jit_t;
-typedef struct srn_gc_t srn_gc_t;
+typedef struct srn_jit_i srn_jit_i;
+typedef struct srn_gc_i srn_gc_i;
+
+typedef struct srn_context_t srn_context_t;
+
+#define SRN_HASH_TYPE uint32_t
+#define SRN_SEED_TYPE uint32_t
+
+typedef SRN_HASH_TYPE srn_hash_t;
+typedef SRN_SEED_TYPE srn_seed_t;
 
 typedef struct srn_context_t {
-  const srn_gc_t *gc;
-  srn_jit_t *engine;
+  const srn_gc_i *gc;
+  srn_jit_i *engine;
+  // We use the seed for hashing and the value will be generated at random
+  // for each new context. There's concern about hashmap collioson DoS attacks
+  // but as far as I can see other compilers are doing a similar thing with
+  // a non-cryptographic hashing function. we use xxHash but others are
+  // using the non-cryptographic version of SipHash with a random seed as
+  // well.
+  srn_seed_t seed;
+
 } srn_context_t;
 
+// Context LifeCycle
 srn_context_t *srn_make_context(void);
 int srn_shutdown_context(srn_context_t *ctx);
 
+// Memory management
 void *srn_allocate(const srn_context_t *ctx, size_t size);
 void *srn_atomic_alloc(const srn_context_t *ctx, size_t size);
 void *srn_relloc(const srn_context_t *ctx, void *ptr, size_t size);
 void srn_release(const srn_context_t *ctx, void *ptr);
 
 #define ALLOC(ctx, T)     (T *)srn_allocate(ctx, sizeof(T))
-#define ALLOCN(ctx, T, N) (T *)srn_allocate(ctx, sizeof(T) * N)
+#define ALLOCN(ctx, T, N) (T *)srn_allocate(ctx, sizeof(T) * (N))
+
+// Hashing
+srn_hash_t srn_hash(const srn_context_t *ctx, const void *data, size_t len);

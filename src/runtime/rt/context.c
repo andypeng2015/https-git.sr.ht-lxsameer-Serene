@@ -20,16 +20,74 @@
 
 #include "serene/gc/gc.h"
 #include "serene/jit/jit.h"
+#include "serene/utils.h"
+
+#define XXH_INLINE_ALL
+#define XXH_STATIC_LINKING_ONLY
+#define XXH_ENABLE_AUTOVECTORIZE
+// Disable invocation of <stdlib.h> functions, notably malloc() and free()
+#define XXH_NO_STDLIB
+// We use xxhash 32bit only, so no need for these
+#define XXH_NO_XXH3
+#define XXH_NO_LONG_LONG
+#define XXH_NO_STREAM
+#define XXH_IMPLEMENTATION
+#include "third_party/xxhash.h"
+
+#if defined(__linux__) || defined(__GLIBC__)
+#  include <sys/random.h>
+#elif defined(__APPLE__)
+#  include <stdlib.h>
+#elif defined(_WIN32)
+#  define NOMINMAX
+#  include <bcrypt.h>
+#  include <windows.h>
+#  pragma comment(lib, "bcrypt.lib")
+#endif
+
+// Allocate a random Seed. This function has to be run every
+// time we allocate a new context
+static inline srn_seed_t srn_generate_seed() {
+  srn_seed_t s = 0;
+
+#if defined(SERENE_TEST_SEEED)
+  printf("here\n");
+  // For testing purposes we keep a fix seed number.
+  // This way we can tests anything related to hashing function
+  s = 0xA5F17C3DU;
+#else
+#  if defined(__linux__)
+  getrandom(&s, sizeof(s), 0);
+#  elif defined(__APPLE__)
+  arc4random_buf(&s, sizeof(s));
+#  elif defined(_WIN32)
+  NTSTATUS st = BCryptGenRandom(NULL, (PUCHAR)&s, sizeof(s),
+                                BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+  if (st != 0) {
+    PANIC("Couldn't allocate a seed");
+  }
+#  else
+  // fallback: /dev/urandom
+  FILE *f = fopen("/dev/urandom", "rb");
+  fread(&s, sizeof(s), 1, f);
+  fclose(f);
+#  endif
+
+  // Avoiding zero seed
+  if (s == 0) {
+    PANIC("Couldn't allocate a seed");
+  }
+#endif
+  return s;
+}
 
 srn_context_t *srn_make_context() {
-  // const srn_gc_t *memory_manager =
-
   srn_context_t *ctx = (srn_context_t *)malloc(sizeof(srn_context_t));
+
   if (ctx == nullptr) {
     return nullptr;
   }
-
-  /* memcpy((void *)ctx, (void *)memory_manager, sizeof(uintptr_t)); */
+  ctx->seed = srn_generate_seed();
 
   ctx->gc     = srn_make_gc();
   ctx->engine = srn_make_engine(ctx);
@@ -55,3 +113,10 @@ void *srn_relloc(const srn_context_t *ctx, void *ptr, size_t size) {
   return ctx->gc->relloc(ptr, size);
 }
 void srn_release(const srn_context_t *ctx, void *ptr) { ctx->gc->release(ptr); }
+
+srn_hash_t srn_hash(const srn_context_t *ctx, const void *data, size_t len) {
+  PANIC_IF_NULL(ctx);
+  // NULL pointers are only valid if the length is zero
+  size_t length = (data == nullptr) ? 0 : len;
+  return XXH32(data, length, ctx->seed);
+}

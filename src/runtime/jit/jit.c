@@ -39,7 +39,7 @@ static inline int handle_error(LLVMErrorRef err) {
   return 1;
 }
 
-int srn_init_jit(srn_jit_t *jit) {
+int srn_init_jit(srn_jit_i *jit) {
   PANIC_IF_NULL(jit);
 
   int result = 0;
@@ -66,7 +66,7 @@ int srn_init_jit(srn_jit_t *jit) {
   return 0;
 }
 
-int srn_shutdown_jit(srn_jit_t *jit) {
+int srn_shutdown_jit(srn_jit_i *jit) {
   LLVMErrorRef err = LLVMOrcDisposeLLJIT(jit->engine);
   if (err) {
     return handle_error(err);
@@ -74,8 +74,8 @@ int srn_shutdown_jit(srn_jit_t *jit) {
   return 0;
 }
 
-srn_jit_t *srn_make_engine(srn_context_t *ctx) {
-  srn_jit_t *jit = (srn_jit_t *)ctx->gc->alloc(sizeof(srn_jit_t));
+srn_jit_i *srn_make_engine(srn_context_t *ctx) {
+  srn_jit_i *jit = (srn_jit_i *)ctx->gc->alloc(sizeof(srn_jit_i));
   jit->init      = &srn_init_jit;
   jit->shutdown  = &srn_shutdown_jit;
   return jit;

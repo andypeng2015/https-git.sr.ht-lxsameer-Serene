@@ -20,7 +20,7 @@
 
 #include <stdlib.h>
 
-typedef struct srn_gc_t {
+typedef struct srn_gc_i {
   int (*init)();
 
   void *(*alloc)(size_t size);
@@ -30,6 +30,6 @@ typedef struct srn_gc_t {
   void (*release)(void *ptr);
 
   int (*shutdown)();
-} srn_gc_t;
+} srn_gc_i;
 
-const srn_gc_t *srn_make_gc(void);
+const srn_gc_i *srn_make_gc(void);

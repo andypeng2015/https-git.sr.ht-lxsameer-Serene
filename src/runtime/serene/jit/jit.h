@@ -23,12 +23,12 @@
 typedef struct srn_context_t srn_context_t;
 
 // Why a vtable? it makes it easier to swap some of the bits an pieces
-typedef struct srn_jit_t {
+typedef struct srn_jit_i {
   LLVMOrcLLJITRef engine;
 
   // This function should set the `engine` from above
-  int (*init)(struct srn_jit_t *jit);
-  int (*shutdown)(struct srn_jit_t *jit);
-} srn_jit_t;
+  int (*init)(struct srn_jit_i *jit);
+  int (*shutdown)(struct srn_jit_i *jit);
+} srn_jit_i;
 
-srn_jit_t *srn_make_engine(srn_context_t *ctx);
+srn_jit_i *srn_make_engine(srn_context_t *ctx);

@@ -18,9 +18,9 @@
 
 #include "serene/gc/gc.h"
 
-#include <gc.h>
-
 #include "gc/gc.h"
+
+#include <gc.h>
 
 static int srn_gc_init() {
   GC_INIT();
@@ -37,7 +37,7 @@ static int srn_gc_shutdown() {
   // Nothing to do for Boehmgc
   return 0;
 }
-static const srn_gc_t bwdgc = {
+static const srn_gc_i bwdgc = {
     .init         = &srn_gc_init,
     .alloc        = &srn_allocate,
     .atomic_alloc = &srn_atomic_allocate,
@@ -45,4 +45,4 @@ static const srn_gc_t bwdgc = {
     .shutdown     = &srn_gc_shutdown,
 };
 
-const srn_gc_t *srn_make_gc(void) { return &bwdgc; }
+const srn_gc_i *srn_make_gc(void) { return &bwdgc; }
