@@ -19,7 +19,7 @@
 #include <stdio.h>
 
 #include <serene/rt/context.h>
-#include <serene/rt/seq.h>
+#include <serene/rt/impl/seq.h>
 
 typedef struct seq_dummy {
   int foo;

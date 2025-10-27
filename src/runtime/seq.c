@@ -16,7 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#include "serene/rt/seq.h"
+#include "serene/rt/impl/seq.h"
 
 #include <stdint.h>
 #include <stdio.h>
