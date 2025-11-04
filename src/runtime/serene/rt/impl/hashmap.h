@@ -56,14 +56,19 @@ typedef struct srn_context_t srn_context_t;
 
 typedef HMAP_HASH_TYPE hmap_hash_t;
 typedef HMAP_BITMAP_TYPE hmap_bitmap_t;
-typedef void *hmap_key_t;
-typedef void *hmap_value_t;
 typedef void *hmap_data_t;
+
+// Note: For key equality we use the memcpy function
+typedef struct hmap_key_t {
+  // len 0 -> data == nullptr
+  const void *data;
+  const size_t len;
+} hmap_key_t;
 
 typedef struct hmap_kv_entry_t {
   hmap_hash_t hash;
-  hmap_key_t k;
-  hmap_value_t v;
+  hmap_key_t *k;
+  void *v;
 } hmap_kv_entry_t;
 
 typedef struct hmap_node_t {
@@ -85,9 +90,11 @@ typedef struct hmap_node_t {
 
 typedef struct hmap_t {
   ERROR_HEADER
-  // Number of pairs in the map
+  // Number of key/value pairs in the map
   size_t len;
   hmap_node_t *root;
 } hmap_t;
 
 [[nodiscard]] [[gnu::nonnull(1)]] hmap_t hmap_empty(srn_context_t *ctx);
+[[nodiscard]] [[gnu::nonnull(1, 2)]] hmap_t
+hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k, void *v);

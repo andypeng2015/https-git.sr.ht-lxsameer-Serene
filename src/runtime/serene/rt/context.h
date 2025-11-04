@@ -17,6 +17,7 @@
  */
 
 #pragma once
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -25,6 +26,7 @@ typedef struct srn_jit_i srn_jit_i;
 typedef struct srn_gc_i srn_gc_i;
 
 typedef struct srn_context_t srn_context_t;
+typedef uintptr_t object_id_t;
 
 #define SRN_HASH_TYPE uint32_t
 #define SRN_SEED_TYPE uint32_t
@@ -33,6 +35,12 @@ typedef SRN_HASH_TYPE srn_hash_t;
 typedef SRN_SEED_TYPE srn_seed_t;
 
 typedef struct srn_context_t {
+  // An unsigned counter to allocate object ids atomically. Any object in Serene
+  // must have a unique id, this id is not guaranteed to be the same on each
+  // run. We use this id as the routing key on the context level to connect
+  // different pieces of information related to the same object together.
+  _Atomic object_id_t id_counter;
+
   const srn_gc_i *gc;
   srn_jit_i *engine;
   // We use the seed for hashing and the value will be generated at random
@@ -47,16 +55,25 @@ typedef struct srn_context_t {
 
 // Context LifeCycle
 srn_context_t *srn_make_context(void);
-int srn_shutdown_context(srn_context_t *ctx);
+[[gnu::nonnull(1)]] int srn_shutdown_context(srn_context_t *ctx);
 
 // Memory management
-void *srn_allocate(const srn_context_t *ctx, size_t size);
-void *srn_atomic_alloc(const srn_context_t *ctx, size_t size);
-void *srn_relloc(const srn_context_t *ctx, void *ptr, size_t size);
-void srn_release(const srn_context_t *ctx, void *ptr);
+[[gnu::nonnull(1)]] void *srn_allocate(const srn_context_t *ctx, size_t size);
+[[gnu::nonnull(1)]] void *srn_atomic_alloc(const srn_context_t *ctx,
+                                           size_t size);
+[[gnu::nonnull(1, 2)]] void *srn_relloc(const srn_context_t *ctx, void *ptr,
+                                        size_t size);
+[[gnu::nonnull(1, 2)]] void srn_release(const srn_context_t *ctx, void *ptr);
 
 #define ALLOC(ctx, T)     (T *)srn_allocate(ctx, sizeof(T))
 #define ALLOCN(ctx, T, N) (T *)srn_allocate(ctx, sizeof(T) * (N))
 
+// IDs
+
+/* [[gnu::nonnull(1)]] object_id_t */
+/* srn_allocate_object_id(const srn_context_t *ctx); */
+
 // Hashing
+
+[[gnu::nonnull(1)]]
 srn_hash_t srn_hash(const srn_context_t *ctx, const void *data, size_t len);

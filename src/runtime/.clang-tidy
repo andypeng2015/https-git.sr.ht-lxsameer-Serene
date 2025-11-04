@@ -23,6 +23,7 @@ Checks: >
   -bugprone-easily-swappable-parameters,
   -readability-identifier-length,
   -readability-identifier-naming,
+  -readability-avoid-const-params-in*,
   -misc-non-private-*,
   -cppcoreguidelines-*,
   -misc-no-recursion,

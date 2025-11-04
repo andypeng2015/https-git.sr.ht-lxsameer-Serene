@@ -50,34 +50,27 @@
 static inline srn_seed_t srn_generate_seed() {
   srn_seed_t s = 0;
 
-#if defined(SERENE_TEST_SEEED)
-  printf("here\n");
-  // For testing purposes we keep a fix seed number.
-  // This way we can tests anything related to hashing function
-  s = 0xA5F17C3DU;
-#else
-#  if defined(__linux__)
+#if defined(__linux__)
   getrandom(&s, sizeof(s), 0);
-#  elif defined(__APPLE__)
+#elif defined(__APPLE__)
   arc4random_buf(&s, sizeof(s));
-#  elif defined(_WIN32)
+#elif defined(_WIN32)
   NTSTATUS st = BCryptGenRandom(NULL, (PUCHAR)&s, sizeof(s),
                                 BCRYPT_USE_SYSTEM_PREFERRED_RNG);
   if (st != 0) {
     PANIC("Couldn't allocate a seed");
   }
-#  else
+#else
   // fallback: /dev/urandom
   FILE *f = fopen("/dev/urandom", "rb");
   fread(&s, sizeof(s), 1, f);
   fclose(f);
-#  endif
+#endif
 
   // Avoiding zero seed
   if (s == 0) {
     PANIC("Couldn't allocate a seed");
   }
-#endif
   return s;
 }
 
@@ -88,9 +81,11 @@ srn_context_t *srn_make_context() {
     return nullptr;
   }
   ctx->seed = srn_generate_seed();
-
+  // Just reserving 0..100 for any unpredicted needs
+  atomic_store(&ctx->id_counter, 100);
   ctx->gc     = srn_make_gc();
   ctx->engine = srn_make_engine(ctx);
+
   return ctx;
 }
 
@@ -120,3 +115,5 @@ srn_hash_t srn_hash(const srn_context_t *ctx, const void *data, size_t len) {
   size_t length = (data == nullptr) ? 0 : len;
   return XXH32(data, length, ctx->seed);
 }
+
+// object_id_t srn_allocate_object_id(const srn_context_t *ctx) {}

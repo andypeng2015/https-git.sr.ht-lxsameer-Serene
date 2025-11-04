@@ -111,25 +111,3 @@ void test_seq_push_more_than_32() {
   };
   srn_shutdown_context(ctx);
 }
-
-/* Test(seq, get_nth) { */
-/*   srn_context_t *ctx = srn_make_context(); */
-/*   TEST_CHECK(ctx != nullptr); */
-
-/*   dummy d = {.foo = 10}; // NOLINT */
-/*   auto s  = seq_empty(ctx); */
-/*   auto s1 = seq_push(ctx, &s, (seq_elem_t)&d); */
-/*   TEST_CHECK(s.len == 0); */
-/*   TEST_CHECK(s.tail_len == 0); */
-/*   TEST_CHECK(s.root == nullptr); */
-/*   TEST_CHECK(s.maybe_error == nullptr); */
-
-/*   TEST_CHECK(s1.len == 1); */
-/*   TEST_CHECK(s1.tail_len == 1); */
-/*   TEST_CHECK(s1.root == nullptr); */
-/*   TEST_CHECK(s1.maybe_error == nullptr); */
-/*   dummy *d1 = (dummy *)s1.tail[0]; */
-/*   TEST_CHECK(d1->foo == 10); */
-
-/*   srn_shutdown_context(ctx); */
-/* } */

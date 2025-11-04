@@ -4,8 +4,9 @@
 ((c++-ts-mode .
               ((eval .
                      (progn
-                           (setq compile-command (format "meson compile -C %s/build" (project-root (project-current))))))))
+                       (setq compile-command (format "meson compile -C %s/build" (project-root (project-current))))))))
  (c-ts-mode .
               ((eval .
                      (progn
-                           (setq compile-command (format "meson compile -C %s/build" (project-root (project-current)))))))))
+                       (define-key c-ts-mode-map (kbd "C-c C-a") #'eglot-code-actions)
+                       (setq compile-command (format "meson compile -C %s/build" (project-root (project-current)))))))))

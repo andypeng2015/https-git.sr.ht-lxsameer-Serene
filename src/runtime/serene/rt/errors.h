@@ -30,6 +30,7 @@
 // Following this convention let you use the error handling helpers from this
 // header uniformly across the runtime library.
 
+#pragma once
 #define ERROR_HEADER srn_error_t *maybe_error;
 
 typedef struct srn_context_t srn_context_t;
