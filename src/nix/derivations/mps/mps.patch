@@ -1,0 +1,32 @@
+diff --git a/code/misc.h b/code/misc.h
+index b434c4acd..40bbb3125 100644
+--- a/code/misc.h
++++ b/code/misc.h
+@@ -41,13 +41,11 @@ typedef const struct SrcIdStruct *SrcId;
+ typedef const struct SrcIdStruct {
+   const char *file;
+   const char *scmid;
+-  const char *build_date;
+-  const char *build_time;
+ } SrcIdStruct;
+ 
+ #define SRCID(id, scmid) \
+   static SrcIdStruct id ## FileSrcIdStruct = \
+-  {__FILE__, (scmid), __DATE__, __TIME__}; \
++  {__FILE__, (scmid)}; \
+   extern SrcId id ## SrcId; \
+   SrcId id ## SrcId = &id ## FileSrcIdStruct
+ 
+diff --git a/code/version.c b/code/version.c
+index ce9dbb619..c4d16754b 100644
+--- a/code/version.c
++++ b/code/version.c
+@@ -65,7 +65,7 @@ extern char MPSVersionString[];
+ char MPSVersionString[] =
+   "@(#)Ravenbrook MPS, "
+   "product." MPS_PROD_STRING ", " MPS_RELEASE ", platform." MPS_PF_STRING
+-  ", variety." MPS_VARIETY_STRING ", compiled on " __DATE__ " " __TIME__;
++  ", variety." MPS_VARIETY_STRING;
+ 
+ char *MPSVersion(void)
+ {

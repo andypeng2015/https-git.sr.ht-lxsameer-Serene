@@ -74,7 +74,6 @@ static inline seq_node_t *seq_next_child(const srn_context_t *ctx,
 }
 
 seq_t seq_empty(const srn_context_t *ctx) {
-  PANIC_IF_NULL(ctx);
   seq_t seq;
   seq.len         = 0;
   seq.tail_len    = 0;
@@ -86,10 +85,7 @@ seq_t seq_empty(const srn_context_t *ctx) {
 }
 
 seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
-  PANIC_IF_NULL(ctx);
-  PANIC_IF_NULL(seq);
-
-  if (seq->len >= SIZE_MAX) [[clang::unlikely]] {
+  if (seq->len >= SIZE_MAX) {
     seq_t failed_seq;
     failed_seq.maybe_error =
         ERR(ctx, SEQ_LIMIT_REACHED, "Can't fit more elements in this sequence");
@@ -178,9 +174,6 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
 // Negative index is not supported
 seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq,
                             size_t n) {
-  PANIC_IF_NULL(ctx);
-  PANIC_IF_NULL(seq);
-
   seq_lookup_result_t result = {.data = nullptr, .maybe_error = nullptr};
 
   if (n >= seq->len) {
@@ -204,7 +197,7 @@ seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq,
   SEQ_LOG("Looking up in trie: TL: %d, L: %zu N: %zu", seq->tail_len, seq->len,
           n);
   seq_node_t *node = seq->root;
-  for (uint8_t d = seq->depth; d >= 0; d--) {
+  for (int16_t d = seq->depth; d >= 0; d--) {
     uint16_t index = seq_depth_index(d, n);
     SEQ_LOG("Looking up in trie: D: %d, I: %hu", d, index);
 

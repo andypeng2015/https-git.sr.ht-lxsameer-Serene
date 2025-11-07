@@ -25,21 +25,12 @@ project('serene', 'c', 'cpp',
     'b_ndebug=if-release',
     'warning_level=3',
     'werror=true',
-
-    # We want static linking only
-    #'default_library=static',
-    #'prefer_static=true',
-    'b_lto=true',
+    'b_lto=false',
     'b_lundef=false',
     'b_sanitize=address,undefined',
   ])
 
-# if we're optimising (eg. release mode) we turn off cast checks and g_asserts
-if get_option('optimization') not in ['0', 'g']
-    add_project_arguments('-DG_DISABLE_CAST_CHECKS', language: ['c'])
-    add_project_arguments('-DG_DISABLE_CHECKS', language: ['c'])
-    add_project_arguments('-DG_DISABLE_ASSERT', language: ['c'])
-endif
+cc = meson.get_compiler('c')
 
 # in debug mode we automatically enable leak checks
 # also true for 'debugoptimized'
@@ -47,18 +38,23 @@ if get_option('debug')
     add_project_arguments('-DDEBUG_LEAK', language: [ 'c'])
 endif
 
-cc = meson.get_compiler('c')
 
 # C11 and general compile flags
 c_args = [
   '-Wno-unused-parameter',
   '-Wwrite-strings',
-  '-Wno-used-but-marked-unused',
-  '-Wtype-safety',
   # The use of ad hoc "inheritance" in the libuv API may not be safe in the
   # presence of compiler optimizations that depend on strict aliasing.
   '-fno-strict-aliasing',
 ]
+
+if cc.has_argument('-Wno-used-but-marked-unused')
+  c_args += ['-Wno-used-but-marked-unused']
+endif
+
+if cc.has_argument('-Wtype-safety')
+  c_args += ['-Wtype-safety']
+endif
 
 cpp_args = [
   '-fno-rtti',
@@ -69,16 +65,27 @@ cpp_args = [
   '-fdata-sections',
   '-v',
 ]
-linker_args = [
-  '-fuse-ld=lld',
-  '-Wl,--icf=all',
-]
+
+linker_args = []
+
+if cc.has_link_argument('-fuse-ld=lld')
+  linker_args += ['-fuse-ld=lld', '-Wl,--icf=all']
+endif
+
+
 add_project_link_arguments(linker_args, language: 'c')
 add_project_link_arguments(linker_args, language: 'cpp')
 
 # Add compile arguments
 add_project_arguments(c_args, language : 'c')
 add_project_arguments(cpp_args, language : 'cpp')
+
+# if we're optimising (eg. release mode) we turn off cast checks and g_asserts
+if get_option('optimization') not in ['0', 'g']
+    add_project_arguments('-DG_DISABLE_CAST_CHECKS', language: ['c'])
+    add_project_arguments('-DG_DISABLE_CHECKS', language: ['c'])
+    add_project_arguments('-DG_DISABLE_ASSERT', language: ['c'])
+endif
 
 buildtype = get_option('buildtype')
 if buildtype in ['debug', 'debugoptimized']
@@ -99,6 +106,14 @@ gc_dep = dependency(
   required : true,
   include_type: 'system',
 )
+
+# gc_dep = dependency(
+#   'mps',
+#   static : true,
+#   required : true,
+#   include_type: 'system',
+# )
+
 llvm_dep = dependency(
   'llvm',
   static :  false,
@@ -107,26 +122,26 @@ llvm_dep = dependency(
   modules : ['support', 'core', 'orcjit', 'target', 'asmprinter', 'codegen', 'x86']
 )
 
-xml_dep = dependency(
-  'libxml-2.0',
-  method: 'pkg-config',
-  static : false,
-  required : true
-)
+# xml_dep = dependency(
+#   'libxml-2.0',
+#   method: 'pkg-config',
+#   static : false,
+#   required : true
+# )
 
-uv_dep = dependency(
-  'libuv',
-  static: false,
-  include_type: 'system',
-  required : true,
-)
+# uv_dep = dependency(
+#   'libuv',
+#   static: false,
+#   include_type: 'system',
+#   required : true,
+# )
 
 
 # Collect all dependencies
 deps = [
   thread_dep,
   gc_dep,
-  uv_dep,
+  #uv_dep,
   llvm_dep,
 ]
 
@@ -169,7 +184,7 @@ summary({
   'GC version'        : gc_dep.version(),
   'LLVM'              : llvm_dep.name(),
   'LLVM version'      : llvm_dep.version(),
-  'libuv'             : uv_dep.version(),
+  #'libuv'             : uv_dep.version(),
   # 'Allocator'         : allocator_dep.name(),
   # 'Allocator Version' : allocator_dep.version(),
 }, section: 'Dependencies')

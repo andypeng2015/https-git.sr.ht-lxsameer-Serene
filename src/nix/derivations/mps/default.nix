@@ -14,6 +14,12 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 { stdenv, pkg-config, mps }:
+let
+  mps' = mps.overrideAttrs
+    (drv: {
+      patches = [ ./mps.patch ];
+    });
+in
 stdenv.mkDerivation {
   name = "mps-pkgconfig";
   version = "1.118";
@@ -25,9 +31,9 @@ stdenv.mkDerivation {
   buildPhase = ''
     mkdir -p $out/
     mkdir -p $dev/lib/pkgconfig/
-    cp -rv ${mps}/lib* $out/lib/
-    cp -rv ${mps}/bin $out/
-    cp -rv ${mps}/include $dev/
+    cp -rv ${mps'}/lib* $out/lib/
+    cp -rv ${mps'}/bin $out/
+    cp -rv ${mps'}/include $dev/
   '';
 
   installPhase = ''

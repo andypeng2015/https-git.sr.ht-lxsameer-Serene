@@ -20,10 +20,10 @@ runtime_tests = executable(
   'runtime-tests',
   'main.c',
   c_args: [
-    '-U_FORTIFY_SOURCE',
-    '-D_FORTIFY_SOURCE=0',
+    # '-U_FORTIFY_SOURCE',
+    # '-D_FORTIFY_SOURCE=0',
     '-g3',
-    '-O0',
+    '-O2',
     '-fno-omit-frame-pointer',
   ],
   link_with: [runtime],

@@ -47,7 +47,7 @@
 // LSB tagging for child pointers (never for kv pointers). Untag before deref.
 
 hmap_t hmap_empty(srn_context_t *ctx) {
-  PANIC_IF_NULL(ctx);
+  UNUSED(ctx);
   hmap_t map = {.maybe_error = nullptr, .len = 0, .root = nullptr};
   return map;
 }

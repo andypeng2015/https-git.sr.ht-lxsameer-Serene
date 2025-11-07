@@ -17,7 +17,7 @@
  */
 #pragma once
 
-#include "value.h"
+#include "serene/rt/value.h"
 
 typedef struct srn_context_t srn_context_t;
 // -----------------------------------------------------------------------------

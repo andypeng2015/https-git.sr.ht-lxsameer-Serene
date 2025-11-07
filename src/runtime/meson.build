@@ -35,6 +35,8 @@ runtime = static_library(
   include_directories: runtime_include_path,
 )
 
+alias_target('runtime', runtime)
+
 include_directories('.')
 
 conf_data = configuration_data()

@@ -17,6 +17,16 @@
 {
   perSystem = { pkgs, ... }:
     let
+      triples = [
+        "riscv64-linux-gnu"
+        "x86_64-unknown-windows"
+        "aarch64-linux-musl"
+        "wasm32-wasi-musl"
+        "x86_64-linux-musl"
+        "x86_64-windows-gnu"
+        "aarch64-macos-none"
+      ];
+
       nativeFile = pkgs.writeTextFile {
         name = "native.ini";
         text = ''
@@ -30,6 +40,41 @@
           llvm-config = '${pkgs.llvmPackages_latest.libllvm.dev}/bin/llvm-config'
         '';
       };
+
+      crossFile = triple:
+        pkgs.writeTextFile {
+          name = "cross-{triple}.ini";
+          text = ''
+            [binaries]
+            c = ['zig', 'cc', '-target', '${triple}']
+            c_ld = 'lld'
+            cpp = ['zig', 'c++', '-target', '${triple}']
+            cpp_ld = 'lld'
+            ar = ['zig', 'ar']
+            ranlib = ['zig', 'ranlib']
+            strip = 'llvm-strip'
+            llvm-config = '${pkgs.llvmPackages_latest.libllvm.dev}/bin/llvm-config'
+
+            [host_machine]
+            system = 'linux'
+            cpu_family = 'x86_64'
+            cpu = 'x86_64'
+            endian = 'little'
+          '';
+        };
+
+
+      mps = pkgs.callPackage ./derivations/mps { };
+
+      crossCompileSetup = triple:
+        let
+          tr = crossFile triple;
+        in
+        pkgs.writeScriptBin "setup-cross-compile-${triple}" ''
+          #! ${pkgs.stdenv.shell}
+            set -ex
+            ${pkgs.meson}/bin/meson setup --wipe --cross-file ${tr} build-${triple} "$@"
+        '';
 
       setup = pkgs.writeScriptBin "setup" ''
         #! ${pkgs.stdenv.shell}
@@ -88,8 +133,11 @@
         ];
       });
 
+      zig-cc = pkgs.writeScriptBin "zig-cc" ''
+        #!${pkgs.stdenv.shell}
 
-
+        ${pkgs.zig}/bin/zig cc "$@"
+      '';
 
       deps = with pkgs;
         [
@@ -112,7 +160,6 @@
           compile
           ccache
           pkg-config
-          criterion
           cmocka
           libuv
           lscz
@@ -120,12 +167,14 @@
           mimalloc'
           tests
           linuxPackages.perf
-        ];
+          mps
+        ] ++ (builtins.map crossCompileSetup triples);
+
       shell = (pkgs.mkShell.override { stdenv = pkgs.llvmPackages_latest.stdenv; }) {
         shellHook = ''
           echo $PKG_CONFIG_PATH
         '';
-        hardeningDisable = [ "fortify" ];
+        #hardeningDisable = [ "fortify" ];
         nativeBuildInputs = deps;
         buildInputs = deps;
       };
@@ -135,7 +184,7 @@
       packages.allocator = mimalloc';
       devShells.clang = shell;
       devShells.clang-tests = shell.overrideAttrs (drv: {
-        hardeningDisable = [ "fortify" ];
+        #hardeningDisable = [ "fortify" ];
       });
     };
 

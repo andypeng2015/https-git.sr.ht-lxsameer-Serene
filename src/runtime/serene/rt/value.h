@@ -97,7 +97,7 @@ static constexpr srn_value_t srn_true  = TAG_TRUE;
 static constexpr srn_value_t srn_nil   = TAG_NIL;
 
 static inline srn_value_t srn_make_fixnum(int64_t x) {
-  // TODO: Check the values at int64_t boundaries
+  // TODO(lxsameer): Check the values at int64_t boundaries
   return ((uint64_t)x << 1) | TAG_FIXNUM;
 }
 

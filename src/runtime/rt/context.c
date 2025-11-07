@@ -51,11 +51,14 @@ static inline srn_seed_t srn_generate_seed() {
   srn_seed_t s = 0;
 
 #if defined(__linux__)
-  getrandom(&s, sizeof(s), 0);
+  auto res = getrandom(&s, sizeof(s), 0);
+  if (res < 0) {
+    PANIC("Can't get a random number");
+  }
 #elif defined(__APPLE__)
   arc4random_buf(&s, sizeof(s));
 #elif defined(_WIN32)
-  NTSTATUS st = BCryptGenRandom(NULL, (PUCHAR)&s, sizeof(s),
+  NTSTATUS st = BCryptGenRandom(nullptr, (PUCHAR)&s, sizeof(s),
                                 BCRYPT_USE_SYSTEM_PREFERRED_RNG);
   if (st != 0) {
     PANIC("Couldn't allocate a seed");
@@ -110,7 +113,6 @@ void *srn_relloc(const srn_context_t *ctx, void *ptr, size_t size) {
 void srn_release(const srn_context_t *ctx, void *ptr) { ctx->gc->release(ptr); }
 
 srn_hash_t srn_hash(const srn_context_t *ctx, const void *data, size_t len) {
-  PANIC_IF_NULL(ctx);
   // NULL pointers are only valid if the length is zero
   size_t length = (data == nullptr) ? 0 : len;
   return XXH32(data, length, ctx->seed);
