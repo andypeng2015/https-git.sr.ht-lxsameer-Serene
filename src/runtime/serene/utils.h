@@ -20,6 +20,8 @@
 
 // Global master switch for local debugging (default off).
 // Read more on this further down
+#include <stdatomic.h>
+#include <stdint.h>
 #ifndef SERENE_DEBUG
 #  define SERENE_DEBUG 0
 #endif
@@ -28,12 +30,23 @@
 #include <stddef.h>
 #include <stdio.h>
 
+// SSE2 intrinsic instructions.
+// while this is not portable, if __SSE2__ is defined then the compiler
+// and platform already supports it
+#if defined(__SSE2__)
+#  include <emmintrin.h>
+#endif
+
 #define UNUSED(x) (void)(x)
 
+// -----------------------------------------------------------------------------
+// Panic Helpers
+// -----------------------------------------------------------------------------
 [[noreturn]] void srn_panic(const char *msg, const char *file, size_t line,
                             const char *fn);
 
 #define PANIC(msg) srn_panic(msg, __FILE__, __LINE__, __func__)
+#define TODO(msg)  PANIC(msg)
 #define PANIC_WITH_CTX(ctx, msg) \
   srn_shutdown_context(ctx);     \
   PANIC(msg)
@@ -80,7 +93,6 @@
 //  - DO NOT USE THE FUNCTIONS DIRECTLY, instead use the debugging macros.
 //  - These functions are NOT thread safe, just because we don't need them to.
 // -----------------------------------------------------------------------------
-
 #if defined(__clang__) || defined(__GNUC__)
 #  define SRN_ATTR_COLD      [[gnu::cold]]
 #  define SRN_ATTR_FMT(a, b) [[gnu::format(__printf__, a, b)]]
@@ -170,3 +182,106 @@ srn_dbg_hexdump_here(FILE *out, const char *file, int line, const char *func,
       (void)sizeof(x);  \
     } while (0)
 #endif // if SERENE_DEBUG
+
+// -----------------------------------------------------------------------------
+// Popcount helpers
+// -----------------------------------------------------------------------------
+static inline uint32_t popcnt32(uint32_t x) {
+#if defined(__clang__) || defined(__GNUC__)
+  return (uint32_t)__builtin_popcount(x);
+#else
+  x = x - ((x >> 1) & 0x55555555u);
+  x = (x & 0x33333333u) + ((x >> 2) & 0x33333333u);
+  return (((x + (x >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24;
+#endif
+}
+
+static inline uint64_t popcnt64(uint64_t x) {
+#if defined(__GNUC__) || defined(__clang__)
+  return (uint64_t)__builtin_popcountll(x);
+#else
+  unsigned c = 0;
+  while (x) {
+    x &= x - 1;
+    ++c;
+  }
+  return c;
+#endif
+}
+
+// -----------------------------------------------------------------------------
+// Generic Helpers
+// -----------------------------------------------------------------------------
+// A portable way to use pasue instructions.
+// The long list of preprocessors is there thanks to:
+// https://github.com/goodcleanfun/cpu_relax
+static inline void cpu_relax(void) {
+#if defined(_M_IX86) || defined(__I86__) || defined(i686) ||  \
+    defined(__i686) || defined(__i686__) || defined(i586) ||  \
+    defined(__i586) || defined(__i586__) || defined(i486) ||  \
+    defined(__i486) || defined(__i486__) || defined(i386) ||  \
+    defined(__i386) || defined(__i386__) || defined(_X86_) || \
+    defined(__X86__) || defined(__THW_INTEL__)
+#  if defined(__SSE2__)
+  _mm_pause();
+#  elif defined(_MSC_VER)
+  __asm pause;
+#  else
+  __asm__ __volatile__("pause");
+#  endif
+#elif defined(__amd64__) || defined(__amd64) || defined(__x86_64__) || \
+    defined(__x86_64) || defined(_M_X64) || defined(_M_AMD64)
+#  if defined(__SSE2__)
+  _mm_pause();
+#  endif
+#elif defined(__aarch64__) || defined(_M_ARM64)
+#  if defined(_MSC_VER)
+  __isb(_ARM64_BARRIER_SY);
+#  else
+  __asm__ __volatile__("isb\n");
+#  endif
+#elif defined(__ARM_ARCH) || defined(_M_ARM) || defined(__arm__) || \
+    defined(__thumb__) || defined(__TARGET_ARCH_ARM) || defined(_ARM)
+#  if defined(_MSC_VER)
+  __yield();
+#  else
+  __asm__ __volatile__("yield");
+#  endif
+#elif defined(__powerpc) || defined(__powerpc__) || defined(__POWERPC__) || \
+    defined(__ppc__) || defined(__PPC__) || defined(_ARCH_PPC) ||           \
+    defined(__ppc)
+  __asm__ __volatile__("or 27,27,27" ::: "memory");
+#elif defined(__riscv) || defined(__riscv__)
+#  if defined(__riscv_pause)
+  __builtin_riscv_pause();
+#  else
+  __asm__ __volatile__("nop");
+#  endif
+#elif defined(__loongarch32) || defined(__loongarch64)
+  __asm__ __volatile__("nop");
+#elif defined(__wasm__)
+  __asm__ __volatile__("nop");
+#endif
+}
+
+// -----------------------------------------------------------------------------
+// Simple spinlock
+// -----------------------------------------------------------------------------
+typedef struct srn_spinlock_t {
+  atomic_flag flag;
+} srn_spinlock_t;
+
+static inline void srn_spinlock_init(srn_spinlock_t *lock) {
+  lock->flag = (atomic_flag)ATOMIC_FLAG_INIT;
+}
+
+static inline void srn_spinlock_lock(srn_spinlock_t *lock) {
+  while (atomic_flag_test_and_set(&lock->flag)) {
+    // Keep busy for the lock to get unlocked
+    cpu_relax();
+  }
+}
+
+static inline void srn_spinlock_unlock(srn_spinlock_t *lock) {
+  atomic_flag_clear(&lock->flag);
+}

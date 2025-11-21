@@ -25,7 +25,7 @@ runtime = static_library(
   'rt/errors.c',
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
-
+  'rt/mm/default.c',
   'jit/jit.c',
   'gc/gc.c',
   'utils.c',

@@ -65,6 +65,7 @@
             };
           };
 
+          sereneFor = platform: (pkgs.pkgsCross.${platform}.callPackage ./src/nix/derivations { inherit version; }).serene;
         in
         {
           devShells.default = self'.devShells.clang.overrideAttrs (drv: {
@@ -80,6 +81,8 @@
           });
 
           packages.default = derivations.serene;
+          packages.risc64 = sereneFor "riscv64";
+          packages.x86_64-windows = sereneFor "x86_64-windows";
 
           packages.docs = docs;
           apps = {

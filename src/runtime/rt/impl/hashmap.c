@@ -55,16 +55,6 @@ hmap_t hmap_empty(srn_context_t *ctx) {
 // -----------------------------------------------------------------------------
 // Small bit helpers
 // -----------------------------------------------------------------------------
-static inline uint32_t popcnt32(uint32_t x) {
-#if defined(__clang__) || defined(__GNUC__)
-  return (uint32_t)__builtin_popcount(x);
-#else
-  x = x - ((x >> 1) & 0x55555555u);
-  x = (x & 0x33333333u) + ((x >> 2) & 0x33333333u);
-  return (((x + (x >> 4)) & 0x0F0F0F0Fu) * 0x01010101u) >> 24;
-#endif
-}
-
 static inline hmap_bitmap_t bitpos(uint32_t frag) {
   return (hmap_bitmap_t)(1U << frag);
 }
