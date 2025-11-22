@@ -178,7 +178,7 @@ static inline void destroy_chain(srn_mm_t *mm, srn_block_id_t root_id) {
 static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *root_block,
                                    size_t size, size_t alignment) {
 
-  if (alignment + size > block_capacity(root_block)) {
+  if (size > block_capacity(root_block)) {
     // Since all the blocks in a block chain have the same size,
     // if user is asking for an allocation larger than the block size,
     // there is no way we can find it in this chain, so a larger block
@@ -191,25 +191,30 @@ static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *root_block,
   srn_block_t *target_block = root_block;
   MM_LOG("Walking the block chain");
   for (;;) {
+    srn_spinlock_t *lock = &target_block->lock;
+    srn_spinlock_lock(lock);
+
     MM_LOG("Next block: %p", (void *)target_block);
     MM_LOG("Base: %p | Offset: 0x%lx | Space: %ld | Total size: %ld",
            (void *)&target_block->base, target_block->offset,
            block_remaining(target_block), target_block->size);
+
     size_t base_offset    = target_block->offset;
     size_t aligned_offset = (base_offset + (alignment - 1)) & ~(alignment - 1);
+    size_t capacity       = block_capacity(target_block);
+
     MM_LOG("Calculated aligned offset 0x%lx", aligned_offset);
 
-    if (alignment + size > block_remaining(target_block)) {
+    if (aligned_offset + size > capacity) {
       MM_LOG("We can't allocate in this block");
       if (target_block->next != nullptr) {
+        srn_spinlock_unlock(lock);
         // let's try the next block in the chain
         target_block = target_block->next;
         continue;
       }
       // We need to create a new block for this chain.
       MM_LOG("We have to allocate a new block");
-      srn_spinlock_t *lock = &target_block->lock;
-      srn_spinlock_lock(lock);
 
       srn_block_t *b = alloc_block_internal(mm);
       init_block(mm, b);
@@ -220,13 +225,13 @@ static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *root_block,
       continue;
     }
     MM_LOG("We have found enough space");
-    srn_spinlock_lock(&target_block->lock);
+
     void *ptr            = target_block->base + aligned_offset;
     target_block->offset = aligned_offset + size;
     MM_LOG("Allocated 0x%lx bytes from %p to 0x%lx", target_block->offset, ptr,
            (uintptr_t)ptr + (uintptr_t)target_block->offset);
 
-    srn_spinlock_unlock(&target_block->lock);
+    srn_spinlock_unlock(lock);
     return ptr;
   }
 }
