@@ -111,7 +111,7 @@ typedef struct srn_mm_t {
   srn_memory_provider_t *provider;
   // This is a 256bit bitmap we treat it as a whole.
   // 1 means that bit position in the blocks array
-  // is free for allocation. otherwise it is occupied.
+  // is occupied for allocation. otherwise it is free.
   uint64_t block_bitmap[4];
   size_t block_size;
   size_t block_count;
@@ -158,7 +158,8 @@ srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignment);
 srn_mm_t *srn_init_memory_manager(void);
 
 // Shut down the memory manager and release the resources. Will panic on error.
-// Technically it should be the final piece of clean up that we call
+// Technically it should be the final piece of clean up that we call.
+// Note: Shutdown is not thread safe at has to execute on the main thread.
 [[gnu::nonnull(1)]] void srn_shutdown_memory_manager(srn_mm_t *mm);
 
 // Unocks the memory manager.

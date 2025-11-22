@@ -30,7 +30,11 @@
       X("seq::push_less_than_32", test_seq_push_less_than_32), \
       X("seq::push_more_than_32", test_seq_push_more_than_32)
 
-#define SEQ_TEST_LOG(...) DBG("SEQ_TEST", __VA_ARGS__)
+#if defined(SEQ_DEBUG)
+#  define SEQ_TEST_LOG(...) DBG("SEQ_TEST", __VA_ARGS__)
+#else
+#  define SEQ_TEST_LOG(...)
+#endif
 
 typedef struct seq_dummy {
   int foo;

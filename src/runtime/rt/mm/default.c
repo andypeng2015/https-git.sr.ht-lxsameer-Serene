@@ -272,6 +272,8 @@ srn_mm_t *srn_init_memory_manager() {
 
   mm->block_count = 0;
   mm->block_size  = srn_mm_get_block_size();
+  memset((void *)mm->blocks, 0, sizeof(mm->blocks));
+
   PANIC_IF(mm->block_size <= sizeof(srn_block_t),
            "Wrong block size. Modify DESIRED_BLOCK_SIZE to a larger number");
 

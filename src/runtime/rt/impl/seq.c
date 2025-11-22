@@ -24,8 +24,11 @@
 #include "serene/rt/context.h"
 #include "serene/utils.h"
 
-#define SEQ_LOG(FMT, ...) DBG("SEQ", FMT __VA_OPT__(, ) __VA_ARGS__)
-
+#if defined(SEQ_DEBUG)
+#  define SEQ_LOG(FMT, ...) DBG("SEQ", FMT __VA_OPT__(, ) __VA_ARGS__)
+#else
+#  define SEQ_LOG(FMT, ...)
+#endif
 // Find the array index of the given `index`, considering the given `depth`.
 // depth can be thought of, as which 5 bits of the index are we looking at.
 // (SEQ_SHIFT is 5).
