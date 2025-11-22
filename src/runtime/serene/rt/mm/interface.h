@@ -17,7 +17,6 @@
  */
 #pragma once
 
-#include <stdatomic.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -27,8 +26,12 @@
 // Notes:
 // - Never give out any pointer to intermediate blocks in a block chain to user.
 // - Always lock the memory manager when operating only on `srn_mm_t`.
-// - Always lock the root block when operating on the it or it block chain.
+// - Always lock the  block when operating on it
 // - Never lock the memory manager to operate on a block in it.
+// - To the user a chain of blocks are just one block, so deallocation
+//   happens on the chain level not per block
+// - It's users responsibility to copy the data between different chains if
+// needed.
 
 #define FALLBACK_PAGE_SIZE 4096U
 
@@ -70,27 +73,13 @@ typedef struct srn_block_t {
   // when the block does not have space to allocate a request, we will
   // allocate a new block and point to it here, a simple link list.
   struct srn_block_t *next;
-  // In cases where we have more than 2 blocks, we can skip the list
-  // iteration and just jump to the current_head. This works only because
-  // We keep the block reference (user's block id) constant. So when the
-  // user code asks for a block, we give back a block_id, and they can
-  // keep allocating using the same block id even if the original block
-  // runs out of memory, but that original block will always be the root
-  // block. Thus we can store the current head in the original block for
-  // easier access. And we need the `next` field above at the freeing time.
-  struct srn_block_t *current_head;
 
   // This is the TOTAL size of the block, header + payloud. Basically the same
   // as `srn_mm_t.block_size`. We have a copy here just for a few cases that
   // one might use a block outside of the memory manager.
   size_t size;
 
-  // Offset from the base. In order to make blocks thread-safe, we use CAS
-  // and atomic operations on the offset.
-  // IMPORTANT NOTE: Since we need to take care of alignment padding when
-  // allocating memory (moving the offset), we MUST NOT just use `fetch_add`
-  // we have compare and swap to make sure we are not moving the offset
-  // somewhere unsafe.
+  // Offset from the base
   size_t offset;
   // Where the data area starts
   uint8_t base[];
@@ -127,26 +116,43 @@ typedef struct srn_mm_t {
   size_t block_size;
   size_t block_count;
   srn_block_t *blocks[MAX_NUMBER_OF_BLOCKS];
+
+  // Immortal block is a chain of blocks which will never die. We will
+  // free the chain at exit. it is there to allocate objects that will
+  // be around for the duration of the program.
+  srn_block_t *immortal_block;
 } srn_mm_t;
 
 // Retutrns the OS page size
-size_t srn_get_os_page_size(void);
+size_t srn_mm_get_os_page_size(void);
 // Calculates and return the block size based on our desired size
 // and the OS page size. Basically the ruturn value will be a number
 // multiple of the OS page size and close or equal to our desired size
-size_t srn_get_block_size(void);
+size_t srn_mm_get_block_size(void);
 
 // Allocate a new block in the memory manager and return its ID.
 // The client code can use the ID to allocate memory on the block
 // and when it's done, just use the same ID to release the block
 [[nodiscard]] [[gnu::nonnull(1)]] srn_block_id_t
-srn_allocate_block(srn_mm_t *mm);
+srn_mm_allocate_block(srn_mm_t *mm);
+
+[[gnu::nonnull(1)]] srn_block_t *srn_mm_get_block(srn_mm_t *mm,
+                                                  srn_block_id_t block_id);
 
 // Allocate memory on a block with the given `block_id`. With respect
 // to the given `alignment.
 [[nodiscard]] [[gnu::nonnull(1)]] void *
-srn_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id,
-                              size_t size, size_t alignment);
+srn_mm_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id,
+                                 size_t size, size_t alignment);
+
+[[nodiscard]] [[gnu::nonnull(1)]] void *
+srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignment);
+
+#define srn_mm_allocate_in_block(mm, id, T) \
+  (T *)srn_mm_allocate_in_block_aligned(mm, id, sizeof(T), alignof(T))
+
+#define srn_mm_immortal_allocate(mm, T) \
+  (T *)srn_mm_immortal_allocate_aligned(mm, sizeof(T), alignof(T))
 
 // Initialize the memory manager, this function will panic on error
 srn_mm_t *srn_init_memory_manager(void);

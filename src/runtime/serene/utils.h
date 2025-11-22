@@ -271,17 +271,18 @@ typedef struct srn_spinlock_t {
   atomic_flag flag;
 } srn_spinlock_t;
 
+static inline void srn_spinlock_unlock(srn_spinlock_t *lock) {
+  atomic_flag_clear_explicit(&lock->flag, memory_order_release);
+}
+
 static inline void srn_spinlock_init(srn_spinlock_t *lock) {
   lock->flag = (atomic_flag)ATOMIC_FLAG_INIT;
+  srn_spinlock_unlock(lock);
 }
 
 static inline void srn_spinlock_lock(srn_spinlock_t *lock) {
-  while (atomic_flag_test_and_set(&lock->flag)) {
+  while (atomic_flag_test_and_set_explicit(&lock->flag, memory_order_acquire)) {
     // Keep busy for the lock to get unlocked
     cpu_relax();
   }
-}
-
-static inline void srn_spinlock_unlock(srn_spinlock_t *lock) {
-  atomic_flag_clear(&lock->flag);
 }

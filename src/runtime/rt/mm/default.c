@@ -33,20 +33,7 @@
 #  define WASM_PAGE_SIZE 65536U
 #endif
 
-size_t srn_get_os_page_size(void) {
-#if defined(_WIN32)
-  SYSTEM_INFO si;
-  GetSystemInfo(&si);
-  return (size_t)si.dwPageSize;
-#elif defined(__unix__) || defined(__APPLE__)
-  long sz = sysconf(_SC_PAGESIZE);
-  return (sz > 0) ? (size_t)sz : FALLBACK_PAGE_SIZE;
-#elif defined(__wasm__)
-  return WASM_PAGE_SIZE;
-#else
-  return FALLBACK_PAGE_SIZE;
-#endif
-}
+#define MM_LOG(FMT, ...) DBG("MM", FMT __VA_OPT__(, ) __VA_ARGS__)
 
 // -----------------------------------------------------------------------------
 // Helper functions
@@ -72,6 +59,16 @@ static inline void allocated_block_id(srn_mm_t *mm, uint16_t bit) {
 
   mm->block_bitmap[index] |= (1ULL << offset);
 }
+
+static inline void deallocated_block_id(srn_mm_t *mm, uint16_t bit) {
+  PANIC_IF(bit >= 256, "Bit position is out of block_bitmap boundaries.");
+
+  uint64_t index  = bit >> 6U;
+  unsigned offset = bit & 63U;
+  uint64_t mask   = ~(1ULL << offset);
+  mm->block_bitmap[index] &= mask;
+}
+
 static inline int find_a_free_block_id(const srn_mm_t *mm) {
 #if defined(__GNUC__) || defined(__clang__)
   for (int i = 0; i < 4; i++) {
@@ -140,11 +137,11 @@ static inline size_t block_remaining(const srn_block_t *block) {
 
 static inline void init_block(srn_mm_t *mm, srn_block_t *block) {
   PANIC_IF_NULL(mm);
-  block->next = nullptr;
-  // This is the current head
-  block->current_head = nullptr;
-  block->size         = mm->block_size;
-  block->offset       = 0;
+  block->next   = nullptr;
+  block->size   = mm->block_size;
+  block->offset = 0;
+  srn_spinlock_init(&block->lock);
+  srn_spinlock_unlock(&block->lock);
 }
 
 // Allocate a block worth of memory using the memory provider. This is an
@@ -158,67 +155,107 @@ static inline void *alloc_block_internal(srn_mm_t *mm) {
   return block;
 }
 
+static inline void destroy_chain(srn_mm_t *mm, srn_block_id_t root_id) {
+
+  if (is_block_id_free(mm, root_id)) {
+    return;
+  }
+  srn_block_t *block = get_block(mm, root_id);
+
+  srn_lock_memory_manager(mm);
+  while (block != nullptr) {
+    srn_block_t *tmp = block;
+    block            = tmp->next;
+
+    mm->provider->release(tmp);
+  }
+  deallocated_block_id(mm, root_id);
+  srn_unlock_memory_manager(mm);
+}
+
 // This is the main allocation logic that allocates the space in the given
 // block. Other public functions have to use this fuction to operate.
-static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *block,
+static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *root_block,
                                    size_t size, size_t alignment) {
-  // Looking for a possible head
-  srn_block_t *target_block = block->current_head;
 
-  if (target_block == nullptr) {
-    // This block is already the head
-    target_block = block;
-  }
-
-  size_t base_off    = target_block->offset;
-  size_t aligned_off = (base_off + (alignment - 1)) & ~(alignment - 1);
-
-  if (alignment + size > block_capacity(target_block)) {
+  if (alignment + size > block_capacity(root_block)) {
+    // Since all the blocks in a block chain have the same size,
+    // if user is asking for an allocation larger than the block size,
+    // there is no way we can find it in this chain, so a larger block
+    // size is required
     TODO("We need to allocate a larger block");
   }
+  MM_LOG("Allocating %ld with %ld alignment", size, alignment);
 
-  // TODO(lxsameer): We end up wasting space here. because we always allocate
-  // memory in starting from the head. Everytime we can't find space in a block
-  // we allocate a new one in the chain and never look back. We might want to
-  // walk the list to find space in any intermediate block before allocating a
-  // new one.
-  if (aligned_off + size > block_remaining(target_block)) {
-    // We need to create a new head for this block list
+  MM_LOG("Root block: %p", (void *)root_block);
+  srn_block_t *target_block = root_block;
+  MM_LOG("Walking the block chain");
+  for (;;) {
+    MM_LOG("Next block: %p", (void *)target_block);
+    MM_LOG("Base: %p | Offset: 0x%lx | Space: %ld | Total size: %ld",
+           (void *)&target_block->base, target_block->offset,
+           block_remaining(target_block), target_block->size);
+    size_t base_offset    = target_block->offset;
+    size_t aligned_offset = (base_offset + (alignment - 1)) & ~(alignment - 1);
+    MM_LOG("Calculated aligned offset 0x%lx", aligned_offset);
 
-    // Lock the root block. to avoid a lock race.
-    // We're not locking any intermediate block because we MUST never
-    // let user have access to the intermediate blocks. All the block
-    // operations should go through the root node. In context of memory manager,
-    // root block is the one that gets the block id.
-    srn_spinlock_lock(&block->lock);
+    if (alignment + size > block_remaining(target_block)) {
+      MM_LOG("We can't allocate in this block");
+      if (target_block->next != nullptr) {
+        // let's try the next block in the chain
+        target_block = target_block->next;
+        continue;
+      }
+      // We need to create a new block for this chain.
+      MM_LOG("We have to allocate a new block");
+      srn_spinlock_t *lock = &target_block->lock;
+      srn_spinlock_lock(lock);
 
-    srn_block_t *b = alloc_block_internal(mm);
-    init_block(mm, b);
-    b->current_head            = nullptr;
-    target_block->current_head = b;
-
-    // Walk the list and accommodate b into the list
-    srn_block_t *tmp_block = block;
-    while (tmp_block->next != nullptr) {
-      tmp_block               = tmp_block->next;
-      tmp_block->current_head = b;
+      srn_block_t *b = alloc_block_internal(mm);
+      init_block(mm, b);
+      target_block->next = b;
+      target_block       = b;
+      srn_spinlock_unlock(lock);
+      MM_LOG("New block: %p", (void *)target_block);
+      continue;
     }
+    MM_LOG("We have found enough space");
+    srn_spinlock_lock(&target_block->lock);
+    void *ptr            = target_block->base + aligned_offset;
+    target_block->offset = aligned_offset + size;
+    MM_LOG("Allocated 0x%lx bytes from %p to 0x%lx", target_block->offset, ptr,
+           (uintptr_t)ptr + (uintptr_t)target_block->offset);
 
-    tmp_block->next = b;
+    srn_spinlock_unlock(&target_block->lock);
+    return ptr;
   }
-
-  void *ptr            = target_block->base + aligned_off;
-  target_block->offset = aligned_off + size;
-  srn_spinlock_unlock(&block->lock);
-  return ptr;
 }
 
 // -----------------------------------------------------------------------------
 // Public API
 // -----------------------------------------------------------------------------
-size_t srn_get_block_size(void) {
-  const size_t ps = srn_get_os_page_size();
+size_t srn_mm_get_os_page_size(void) {
+#if defined(_WIN32)
+  SYSTEM_INFO si;
+  GetSystemInfo(&si);
+  return (size_t)si.dwPageSize;
+#elif defined(__unix__) || defined(__APPLE__)
+  long sz = sysconf(_SC_PAGESIZE);
+  return (sz > 0) ? (size_t)sz : FALLBACK_PAGE_SIZE;
+#elif defined(__wasm__)
+  return WASM_PAGE_SIZE;
+#else
+  return FALLBACK_PAGE_SIZE;
+#endif
+}
+
+size_t srn_mm_get_block_size(void) {
+  const size_t ps = srn_mm_get_os_page_size();
   return closest_multiple(DESIRED_BLOCK_SIZE, ps);
+}
+
+srn_block_t *srn_mm_get_block(srn_mm_t *mm, srn_block_id_t block_id) {
+  return get_block(mm, block_id);
 }
 
 srn_mm_t *srn_init_memory_manager() {
@@ -229,11 +266,17 @@ srn_mm_t *srn_init_memory_manager() {
   memset(mm->block_bitmap, 0, sizeof(mm->block_bitmap));
 
   mm->block_count = 0;
-  mm->block_size  = srn_get_block_size();
+  mm->block_size  = srn_mm_get_block_size();
   PANIC_IF(mm->block_size <= sizeof(srn_block_t),
            "Wrong block size. Modify DESIRED_BLOCK_SIZE to a larger number");
 
   srn_spinlock_init(&mm->lock);
+
+  srn_block_t *immortal = (srn_block_t *)mm->provider->allocate(mm->block_size);
+  PANIC_IF_NULL(immortal);
+  init_block(mm, immortal);
+  mm->immortal_block = immortal;
+
 #if SERENE_DEBUG
   mm->stats.allocated_pages      = 0;
   mm->stats.total_allocations    = 0;
@@ -248,24 +291,43 @@ void srn_shutdown_memory_manager(srn_mm_t *mm) {
   assert(mm->provider != nullptr);
 
   for (size_t i = 0; i < mm->block_count; i++) {
-    mm->provider->release(mm->blocks[i]);
+    if (mm->blocks[i] != nullptr) {
+      destroy_chain(mm, i);
+    }
   }
+
+  srn_block_t *block = mm->immortal_block;
+
+  while (block != nullptr) {
+    srn_block_t *tmp = block;
+    block            = tmp->next;
+
+    mm->provider->release(tmp);
+  }
+
   mm->provider->release(mm);
 }
 
-void *srn_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id,
-                                    size_t size, size_t alignment) {
+void *srn_mm_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id,
+                                       size_t size, size_t alignment) {
+  MM_LOG("Allocating %ld bytes with %ld alignment in block: %zu", size,
+         alignment, block_id);
   srn_block_t *block = get_block(mm, block_id);
   PANIC_IF_NULL(block);
 
   return alloc_in_block(mm, block, size, alignment);
 }
 
+void *srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size,
+                                       size_t alignment) {
+  return alloc_in_block(mm, mm->immortal_block, size, alignment);
+}
+
 void srn_unlock_memory_manager(srn_mm_t *mm) { srn_spinlock_unlock(&mm->lock); }
 
 void srn_lock_memory_manager(srn_mm_t *mm) { srn_spinlock_lock(&mm->lock); }
 
-srn_block_id_t srn_allocate_block(srn_mm_t *mm) {
+srn_block_id_t srn_mm_allocate_block(srn_mm_t *mm) {
   PANIC_IF(mm->block_count >= MAX_NUMBER_OF_BLOCKS - 1, "Out of memory");
 
   srn_lock_memory_manager(mm);
@@ -301,12 +363,6 @@ void srn_mm_print_block_summary(srn_mm_t *mm, srn_block_id_t id) {
     printf("X\n");
   } else {
     printf("%lx" PRIXPTR "\n", (uintptr_t)block->next);
-  }
-  printf("Current_Head:\t");
-  if (block->current_head == nullptr) {
-    printf("X\n");
-  } else {
-    printf("%lx" PRIXPTR "\n", (uintptr_t)block->current_head);
   }
 }
 
