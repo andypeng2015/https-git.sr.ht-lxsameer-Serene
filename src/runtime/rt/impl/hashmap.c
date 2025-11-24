@@ -21,6 +21,7 @@
 #include <stdint.h>
 
 #include "serene/rt/context.h"
+#include "serene/rt/engine.h"
 #include "serene/utils.h"
 
 #include <string.h> // memcpy, memcmp
@@ -428,7 +429,7 @@ hmap_t hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k,
 
   // Hash key (even if len=0, srn_hash should handle it)
   hmap_hash_t h =
-      (hmap_hash_t)srn_hash(ctx, k ? k->data : nullptr, k ? k->len : 0);
+      (hmap_hash_t)srn_hash(ctx->engine, k ? k->data : nullptr, k ? k->len : 0);
 
   // Prebuild new kv (immutable style: we may replace value later; unused gets
   // shared)

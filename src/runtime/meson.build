@@ -20,6 +20,7 @@ runtime = static_library(
   'serene.runtime',
   'rt/value.c',
   'rt/abi.c',
+  'rt/engine.c',
   'rt/expressions.c',
   'rt/context.c',
   'rt/errors.c',

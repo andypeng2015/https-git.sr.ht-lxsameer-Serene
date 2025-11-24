@@ -51,8 +51,13 @@
 
 typedef struct srn_mm_t srn_mm_t;
 
-// The block id is effectively just an index in the blocks array in `srn_mm_t`
+// The block id is effectively just an index in the blocks array in `srn_mm_t`.
+// NOTE: We use the value `SIZE_MAX` to indicate NO BLOCK ID. For example, when
+// embedding a `srn_block_id_t` field in a data structure. If the value
+// of the field is `SIZE_MAX` ((size_t) -1), it indicates that no block id
+// is present.
 typedef size_t srn_block_id_t;
+#define SRN_BLOCK_NO_ID SIZE_MAX
 
 // This interface is here to abstract over the allocator. For instance,
 // malloc/free can be a page provider. This will let us switch to other
@@ -136,6 +141,10 @@ size_t srn_mm_get_block_size(void);
 [[nodiscard]] [[gnu::nonnull(1)]] srn_block_id_t
 srn_mm_allocate_block(srn_mm_t *mm);
 
+// Release the given block id and free the memory for later allocations.
+[[gnu::nonnull(1)]] void srn_mm_release_block(srn_mm_t *mm, srn_block_id_t id);
+
+// Return the block object associated by the given `block_id`
 [[gnu::nonnull(1)]] srn_block_t *srn_mm_get_block(srn_mm_t *mm,
                                                   srn_block_id_t block_id);
 

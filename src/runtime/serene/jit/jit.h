@@ -20,15 +20,16 @@
 
 #include <llvm-c/LLJIT.h>
 
-typedef struct srn_context_t srn_context_t;
+typedef struct srn_engine_t srn_engine_t;
+typedef struct srn_mm_t srn_mm_t;
 
-// Why a vtable? it makes it easier to swap some of the bits an pieces
-typedef struct srn_jit_i {
-  LLVMOrcLLJITRef engine;
+typedef struct srn_jit_t {
+  LLVMOrcLLJITRef llvm_jit;
+  LLVMOrcLLJITBuilderRef builder;
+} srn_jit_t;
 
-  // This function should set the `engine` from above
-  int (*init)(struct srn_jit_i *jit);
-  int (*shutdown)(struct srn_jit_i *jit);
-} srn_jit_i;
+[[gnu::nonnull(1)]] srn_jit_t *srn_jit_make(srn_mm_t *mm);
 
-srn_jit_i *srn_make_engine(srn_context_t *ctx);
+// Creates a jit engine and sets the given `result` to it.
+[[gnu::nonnull(1)]] int srn_jit_init(srn_jit_t *result);
+[[gnu::nonnull(1)]] int srn_jit_shutdown(srn_jit_t *jit);

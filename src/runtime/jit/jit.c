@@ -26,24 +26,31 @@
 
 #include <stdio.h>
 
-#include "serene/gc/gc.h"
-#include "serene/rt/context.h"
+#include "serene/rt/mm/interface.h"
 #include "serene/utils.h"
 
 static inline int handle_error(LLVMErrorRef err) {
-
-  // TODO: Use the runtime diagnostic system here.
+  // TODO(lxsameer): Use the runtime diagnostic system here.
   char *err_msg = LLVMGetErrorMessage(err);
   fprintf(stderr, "Error: %s\n", err_msg);
   LLVMDisposeErrorMessage(err_msg);
   return 1;
 }
 
-int srn_init_jit(srn_jit_i *jit) {
+srn_jit_t *srn_jit_make(srn_mm_t *mm) {
+  PANIC_IF_NULL(mm);
+  srn_jit_t *jit = srn_mm_immortal_allocate(mm, srn_jit_t);
   PANIC_IF_NULL(jit);
+  jit->builder  = nullptr;
+  jit->llvm_jit = nullptr;
+  return jit;
+}
 
-  int result = 0;
-  // TODO: Check for the target platform and setup the codegen
+int srn_jit_make_and_initialize(srn_jit_t *result) {
+  PANIC_IF_NULL(result);
+
+  int error = 0;
+  // TODO(lxsameer): Check for the target platform and setup the codegen
   // and printer accordingly. Only applies to when we want to
   // link the jit library into the target binary.
 
@@ -51,32 +58,20 @@ int srn_init_jit(srn_jit_i *jit) {
   LLVMInitializeNativeTarget();
   LLVMInitializeNativeAsmPrinter();
 
-  // Create the JIT instance.
-  LLVMOrcLLJITRef engine = nullptr;
-  {
-    LLVMErrorRef err = nullptr;
-    err              = LLVMOrcCreateLLJIT(&engine, nullptr);
-    if (err) {
-      result = handle_error(err);
-      LLVMShutdown();
-      return result;
-    }
+  LLVMErrorRef err = nullptr;
+  err              = LLVMOrcCreateLLJIT(&result->llvm_jit, result->builder);
+  if (err) {
+    error = handle_error(err);
+    LLVMShutdown();
+    return error;
   }
-  jit->engine = engine;
   return 0;
 }
 
-int srn_shutdown_jit(srn_jit_i *jit) {
-  LLVMErrorRef err = LLVMOrcDisposeLLJIT(jit->engine);
+int srn_jit_shutdown(srn_jit_t *jit) {
+  LLVMErrorRef err = LLVMOrcDisposeLLJIT(jit->llvm_jit);
   if (err) {
     return handle_error(err);
   }
   return 0;
-}
-
-srn_jit_i *srn_make_engine(srn_context_t *ctx) {
-  srn_jit_i *jit = (srn_jit_i *)ctx->gc->alloc(sizeof(srn_jit_i));
-  jit->init      = &srn_init_jit;
-  jit->shutdown  = &srn_shutdown_jit;
-  return jit;
 }

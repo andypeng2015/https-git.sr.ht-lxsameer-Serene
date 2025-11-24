@@ -33,7 +33,11 @@
 #  define WASM_PAGE_SIZE 65536U
 #endif
 
-#define MM_LOG(FMT, ...) DBG("MM", FMT __VA_OPT__(, ) __VA_ARGS__)
+#if defined(MM_DEBUG)
+#  define MM_LOG(FMT, ...) DBG("MM", FMT __VA_OPT__(, ) __VA_ARGS__)
+#else
+#  define MM_LOG(FMT, ...)
+#endif
 
 // -----------------------------------------------------------------------------
 // Helper functions
@@ -127,12 +131,6 @@ static inline size_t closest_multiple(size_t x, size_t m) {
 // Return the size of the payload section of the block
 static inline size_t block_capacity(const srn_block_t *block) {
   return block->size - offsetof(srn_block_t, base);
-}
-
-// Return the size of remaining free space in the `block`
-static inline size_t block_remaining(const srn_block_t *block) {
-
-  return block_capacity(block) - block->offset;
 }
 
 static inline void init_block(srn_mm_t *mm, srn_block_t *block) {
@@ -356,6 +354,11 @@ srn_block_id_t srn_mm_allocate_block(srn_mm_t *mm) {
   mm->stats.total_os_allocations++;
 #endif
   return (srn_block_id_t)index;
+}
+
+void srn_mm_release_block(srn_mm_t *mm, srn_block_id_t id) {
+  PANIC_IF_NULL(mm);
+  destroy_chain(mm, id);
 }
 
 #if SERENE_DEBUG

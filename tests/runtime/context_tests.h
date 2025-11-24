@@ -18,47 +18,13 @@
 
 #pragma once
 
-#include <serene/rt/context.h>
-
 #include "base.h"
 
-#include <inttypes.h>
-
-#define CTX_TESTS(X) \
-  X("context::make", test_context_make), X("context::srn_hash", test_srn_hash)
+#define CTX_TESTS(X) X("context::make", test_context_make)
 
 static void test_context_make() {
-  srn_context_t *ctx = srn_make_context();
+  MAKE_CONTEXT(ctx);
   ASSERT_NOT_NULL(ctx);
   ASSERT_NOT_NULL(ctx->engine);
-  ASSERT_NOT_NULL(ctx->gc);
-  // We use a fix seed for tests, checkout the base.h
-  DBG("ContextTests", "Seed: 0x%08" PRIx32 "\n", ctx->seed);
-  TEST_CHECK(ctx->seed != 0);
-  TEST_CHECK(srn_shutdown_context(ctx) == 0);
-}
-
-// Supert dumb tests to check whether xxhash and our seed
-// work as expected or not. Soooo dump.
-static void test_srn_hash() {
-  MAKE_CONTEXT(ctx);
-
-  ctx->seed = 0xA5F17C3DU;
-
-  const char *data = "serene";
-  srn_hash_t h     = srn_hash(ctx, (void *)data, strlen(data));
-  TEST_CHECK(h == 0x76ea5383);
-
-  typedef struct d {
-    int foo;
-    int bar;
-  } d;
-
-  const d test1 = {.foo = 10, .bar = 22};
-  const d test2 = {.foo = 10, .bar = 12};
-
-  srn_hash_t h1 = srn_hash(ctx, (void *)&test1, sizeof(test1));
-  srn_hash_t h2 = srn_hash(ctx, (void *)&test2, sizeof(test2));
-  TEST_CHECK(h1 == 0xf240658b);
-  TEST_CHECK(h2 == 0x177e0a92);
+  TEST_CHECK(ctx->parent == nullptr);
 }

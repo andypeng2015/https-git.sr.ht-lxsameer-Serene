@@ -18,6 +18,9 @@
 
 #pragma once
 
+#include <serene/rt/context.h>
+#include <serene/rt/engine.h>
+#include <serene/rt/mm/interface.h>
 #include <serene/utils.h>
 
 #include "acutest.h"
@@ -26,6 +29,13 @@
 
 #define ASSERT_NOT_NULL(x) TEST_ASSERT(x != nullptr)
 
-#define MAKE_CONTEXT(x)                  \
-  srn_context_t *x = srn_make_context(); \
-  TEST_ASSERT(x != nullptr);
+#define MAKE_ENGINE(mm, engine)               \
+  srn_mm_t *mm = srn_init_memory_manager();   \
+  TEST_ASSERT(mm != nullptr);                 \
+  srn_engine_t *engine = srn_engine_make(mm); \
+  TEST_ASSERT(engine != nullptr)
+
+#define MAKE_CONTEXT(x)                        \
+  MAKE_ENGINE(mm, engine);                     \
+  srn_context_t *x = srn_context_make(engine); \
+  TEST_ASSERT(x != nullptr)
