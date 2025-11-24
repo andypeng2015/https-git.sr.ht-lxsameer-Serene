@@ -59,7 +59,7 @@ typedef struct srn_context_t {
 /* srn_context_make_subcontext(srn_context_t *parent, srn_block_id_t block_id);
  */
 
-[[gnu::nonnull(1)]] int srn_shutdown_context(srn_context_t *ctx);
+[[gnu::nonnull(1)]] int srn_context_release(srn_context_t *ctx);
 
 // -----------------------------------------------------------------------------
 // Memory Management

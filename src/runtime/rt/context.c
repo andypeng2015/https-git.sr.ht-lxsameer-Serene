@@ -22,6 +22,12 @@
 #include "serene/rt/mm/interface.h"
 #include "serene/utils.h"
 
+#if defined(CTX_DEBUG)
+#  define CTX_LOG(FMT, ...) DBG("CTX", FMT __VA_OPT__(, ) __VA_ARGS__)
+#else
+#  define CTX_LOG(FMT, ...)
+#endif
+
 srn_context_t *srn_context_make(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
   srn_block_id_t block_id = srn_mm_allocate_block(engine->mm);
@@ -48,9 +54,10 @@ srn_context_t *srn_context_make(srn_engine_t *engine) {
 /*   return ctx; */
 /* } */
 
-int srn_shutdown_context(srn_context_t *ctx) {
+int srn_context_release(srn_context_t *ctx) {
   PANIC_IF_NULL(ctx);
   if (ctx->block_id != SRN_BLOCK_NO_ID) {
+    CTX_LOG("Releasing block: %lu", ctx->block_id)
     srn_mm_release_block(ctx->engine->mm, ctx->block_id);
   }
   return 0;

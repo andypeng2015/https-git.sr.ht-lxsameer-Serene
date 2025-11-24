@@ -20,8 +20,6 @@
 
 #include "base.h"
 
-#include <inttypes.h>
-
 #define CTX_TESTS(X) \
   X("engine::make", test_engine_make), X("engine::srn_hash", test_srn_hash)
 
@@ -35,12 +33,12 @@ static void test_engine_make() {
 // Supert dumb tests to check whether xxhash and our seed
 // work as expected or not. Soooo dump.
 static void test_srn_hash() {
-  MAKE_CONTEXT(ctx);
+  MAKE_ENGINE(mm, engine);
 
-  ctx->seed = 0xA5F17C3DU;
+  engine->seed = 0xA5F17C3DU;
 
   const char *data = "serene";
-  srn_hash_t h     = srn_hash(ctx, (void *)data, strlen(data));
+  srn_hash_t h     = srn_hash(engine, (void *)data, strlen(data));
   TEST_CHECK(h == 0x76ea5383);
 
   typedef struct d {
@@ -51,8 +49,8 @@ static void test_srn_hash() {
   const d test1 = {.foo = 10, .bar = 22};
   const d test2 = {.foo = 10, .bar = 12};
 
-  srn_hash_t h1 = srn_hash(ctx, (void *)&test1, sizeof(test1));
-  srn_hash_t h2 = srn_hash(ctx, (void *)&test2, sizeof(test2));
+  srn_hash_t h1 = srn_hash(engine, (void *)&test1, sizeof(test1));
+  srn_hash_t h2 = srn_hash(engine, (void *)&test2, sizeof(test2));
   TEST_CHECK(h1 == 0xf240658b);
   TEST_CHECK(h2 == 0x177e0a92);
 }

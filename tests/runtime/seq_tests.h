@@ -42,18 +42,22 @@ typedef struct seq_dummy {
 } seq_dummy;
 
 static void test_seq_empty() {
-  MAKE_CONTEXT(ctx);
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
   auto s = seq_empty(ctx);
 
   TEST_CHECK(s.len == 0);
   TEST_CHECK(s.tail_len == 0);
   TEST_CHECK(s.root == nullptr);
   TEST_CHECK(s.maybe_error == nullptr);
-  srn_shutdown_context(ctx);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
 }
 
 void test_seq_push_less_than_32() {
-  MAKE_CONTEXT(ctx);
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
 
   seq_dummy d = {.foo = 10, .bar = 20}; // NOLINT
   auto s      = seq_empty(ctx);
@@ -71,11 +75,13 @@ void test_seq_push_less_than_32() {
   TEST_CHECK(d1->foo == 10);
   TEST_CHECK(d1->bar == 20);
 
-  srn_shutdown_context(ctx);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
 }
 
 void test_seq_push_more_than_32() {
-  MAKE_CONTEXT(ctx);
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
 
   seq_t s = seq_empty(ctx);
 
@@ -113,5 +119,7 @@ void test_seq_push_more_than_32() {
     TEST_CHECK(d->foo == i);
     TEST_CHECK(d->bar == 3000 - i);
   };
-  srn_shutdown_context(ctx);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
 }

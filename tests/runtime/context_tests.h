@@ -23,8 +23,11 @@
 #define CTX_TESTS(X) X("context::make", test_context_make)
 
 static void test_context_make() {
-  MAKE_CONTEXT(ctx);
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
   ASSERT_NOT_NULL(ctx);
   ASSERT_NOT_NULL(ctx->engine);
   TEST_CHECK(ctx->parent == nullptr);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
 }

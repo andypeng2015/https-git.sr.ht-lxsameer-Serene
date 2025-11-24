@@ -35,7 +35,12 @@
   srn_engine_t *engine = srn_engine_make(mm); \
   TEST_ASSERT(engine != nullptr)
 
-#define MAKE_CONTEXT(x)                        \
-  MAKE_ENGINE(mm, engine);                     \
+#define SHUTDOWN_ENGINE(mm, engine) \
+  srn_engine_shutdown(engine);      \
+  srn_shutdown_memory_manager(mm)
+
+#define MAKE_CONTEXT(engine, x)                \
   srn_context_t *x = srn_context_make(engine); \
   TEST_ASSERT(x != nullptr)
+
+#define RELEASE_CONTEXT(x) srn_context_release(x);

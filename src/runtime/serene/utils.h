@@ -48,7 +48,7 @@
 #define PANIC(msg) srn_panic(msg, __FILE__, __LINE__, __func__)
 #define TODO(msg)  PANIC(msg)
 #define PANIC_WITH_CTX(ctx, msg) \
-  srn_shutdown_context(ctx);     \
+  srn_context_release(ctx);      \
   PANIC(msg)
 
 #define PANIC_IF(cond, msg) \

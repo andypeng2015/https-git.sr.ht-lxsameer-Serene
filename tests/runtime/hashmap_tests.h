@@ -37,17 +37,21 @@ typedef struct hashmap_dummy {
 } hashmap_dummy;
 
 static void test_hashmap_empty() {
-  MAKE_CONTEXT(ctx);
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+
   auto s = hmap_empty(ctx);
 
   TEST_CHECK(s.len == 0);
   TEST_CHECK(s.root == nullptr);
   TEST_CHECK(s.maybe_error == nullptr);
-  srn_shutdown_context(ctx);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
 }
 
 void test_hashmap_insert_kv() {
-  MAKE_CONTEXT(ctx);
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
 
   hashmap_dummy d = {.foo = 10, .bar = 20}; // NOLINT
   hmap_t h        = hmap_empty(ctx);
@@ -57,5 +61,7 @@ void test_hashmap_insert_kv() {
   struct hmap_key_t k = {.data = &key, .len = sizeof(key)};
   hmap_t h1           = hmap_insert(ctx, &h, &k, &d);
   (void)h1;
-  srn_shutdown_context(ctx);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
 }
