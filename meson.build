@@ -99,20 +99,6 @@ pkg = import('pkgconfig')
 # Dependencies
 thread_dep = dependency('threads', static : false)
 
-gc_dep = dependency(
-  'BDWgc',
-  modules : ['BDWgc::gc'],
-  static : true,
-  required : true,
-  include_type: 'system',
-)
-
-# gc_dep = dependency(
-#   'mps',
-#   static : true,
-#   required : true,
-#   include_type: 'system',
-# )
 
 llvm_dep = dependency(
   'llvm',
@@ -129,19 +115,18 @@ llvm_dep = dependency(
 #   required : true
 # )
 
-# uv_dep = dependency(
-#   'libuv',
-#   static: false,
-#   include_type: 'system',
-#   required : true,
-# )
+uv_dep = dependency(
+  'libuv',
+  static: false,
+  include_type: 'system',
+  required : true,
+)
 
 
 # Collect all dependencies
 deps = [
   thread_dep,
-  gc_dep,
-  #uv_dep,
+  uv_dep,
   llvm_dep,
 ]
 
@@ -180,11 +165,9 @@ summary({
 # Dependencies
 summary({
   'pthread'           : thread_dep,
-  'GC'                : gc_dep.name(),
-  'GC version'        : gc_dep.version(),
   'LLVM'              : llvm_dep.name(),
   'LLVM version'      : llvm_dep.version(),
-  #'libuv'             : uv_dep.version(),
+  'libuv'             : uv_dep.version(),
   # 'Allocator'         : allocator_dep.name(),
   # 'Allocator Version' : allocator_dep.version(),
 }, section: 'Dependencies')

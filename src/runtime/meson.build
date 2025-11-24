@@ -32,7 +32,7 @@ runtime = static_library(
   'utils.c',
 
   install : true,
-  dependencies: [gc_dep, llvm_dep],
+  dependencies: deps,
   include_directories: runtime_include_path,
 )
 
