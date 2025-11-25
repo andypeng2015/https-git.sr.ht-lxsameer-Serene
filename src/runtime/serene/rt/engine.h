@@ -21,6 +21,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define _POSIX_C_SOURCE 200809L
+
+#include <uv.h>
+
 #define SRN_HASH_TYPE uint32_t
 #define SRN_SEED_TYPE uint32_t
 
@@ -45,6 +49,8 @@ typedef struct srn_engine_t {
   srn_mm_t *mm;
 
   srn_jit_t *jit;
+
+  uv_loop_t *event_loop;
   // We use the seed for hashing and the value will be generated at random
   // for each new context. There's concern about hashmap collioson DoS attacks
   // but as far as I can see other compilers are doing a similar thing with
@@ -56,6 +62,7 @@ typedef struct srn_engine_t {
 
 // Engine's LifeCycle
 [[gnu::nonnull(1)]] srn_engine_t *srn_engine_make(srn_mm_t *mm);
+[[gnu::nonnull(1)]] int srn_engine_start_event_loop(srn_engine_t *engine);
 [[gnu::nonnull(1)]] void srn_engine_shutdown(srn_engine_t *engine);
 
 // IDs

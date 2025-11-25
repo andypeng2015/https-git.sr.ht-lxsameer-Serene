@@ -27,6 +27,7 @@ runtime_tests = executable(
     '-fno-omit-frame-pointer',
   ],
   link_with: [runtime],
+  dependencies: deps,
   link_args: [
     '-Wl,--no-gc-sections',
     '-Wl,--no-as-needed',

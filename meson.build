@@ -97,7 +97,7 @@ endif
 pkg = import('pkgconfig')
 
 # Dependencies
-thread_dep = dependency('threads', static : false)
+thread_dep = dependency('threads')
 
 
 llvm_dep = dependency(
