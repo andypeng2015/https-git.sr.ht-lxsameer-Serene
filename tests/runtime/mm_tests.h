@@ -43,6 +43,11 @@ typedef struct mm_64k {
   char foo[0xffff];
 } mm_64k;
 
+static inline size_t padding(size_t size) {
+  return (DEFAULT_ALIGNMENT - (size & DEFAULT_ALIGNMENT - 1U)) &
+         (DEFAULT_ALIGNMENT - 1);
+}
+
 static void test_mm_allocation() {
   srn_mm_t *mm = srn_init_memory_manager();
   ASSERT_NOT_NULL(mm);
@@ -111,7 +116,9 @@ static void test_mm_allocation_multiblock() {
   TEST_CHECK(block->next != nullptr);
   TEST_CHECK(block->next->next == nullptr);
   TEST_CHECK((uintptr_t)&block->next->base == (uintptr_t)d2);
-  TEST_CHECK((uintptr_t)&block->base + 0xffff == (uintptr_t)d3);
+
+  TEST_CHECK((uintptr_t)&block->base + 0xffff + padding(0xffffU) ==
+             (uintptr_t)d3);
 
   DBG_HEX(block, 600);
   DBG_HEX(((char *)(uintptr_t)&block->base + (uintptr_t)0xfff0), 600);
@@ -189,8 +196,10 @@ static void test_mm_aligned_block_allocation(void) {
 
   TEST_CHECK(p1 != NULL);
   TEST_CHECK(p2 != NULL);
-  TEST_CHECK(((uintptr_t)p1 % alignment) == 0);
-  TEST_CHECK(((uintptr_t)p2 % alignment) == 0);
+  // Basically we should ignore the provided alignment and just use
+  // DEFAULT_ALIGNMENT
+  TEST_CHECK(((uintptr_t)p1 % DEFAULT_ALIGNMENT) == 0);
+  TEST_CHECK(((uintptr_t)p2 % DEFAULT_ALIGNMENT) == 0);
 
   // Quick sanity: both allocations must belong to the same root block
   srn_block_t *block = srn_mm_get_block(mm, b);

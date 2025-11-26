@@ -115,7 +115,17 @@ static inline srn_block_t *get_block(const srn_mm_t *mm,
 // Just a proxy functions to the standard stdlib malloc/free
 // later on if we decided to use mimalloc or something or even
 // our own malloc, we can plug them in like this
-static void *stdlib_allocator(size_t size) { return malloc(size); }
+static void *stdlib_allocator(size_t size, size_t alignment) {
+  PANIC_IF(size % alignment != 0, "'size' should be a multiple of alignment");
+
+#if defined(_WIN32)
+  return _aligned_malloc(size, alignment);
+#else
+  // C11 standard. It stills bothers me why microsoft is not doing it.
+  return aligned_alloc(alignment, size);
+#endif
+}
+
 static void stdlib_releaser(void *ptr) { free(ptr); }
 
 static srn_memory_provider_t stdlib_provider = {
@@ -147,7 +157,8 @@ static inline void init_block(srn_mm_t *mm, srn_block_t *block) {
 // via the memory manager by default.
 static inline void *alloc_block_internal(srn_mm_t *mm) {
   PANIC_IF_NULL(mm);
-  srn_block_t *block = (srn_block_t *)mm->provider->allocate(mm->block_size);
+  srn_block_t *block =
+      (srn_block_t *)mm->provider->allocate(mm->block_size, DEFAULT_ALIGNMENT);
   PANIC_IF_NULL(block);
   init_block(mm, block);
   return block;
@@ -277,7 +288,8 @@ srn_mm_t *srn_init_memory_manager() {
 
   srn_spinlock_init(&mm->lock);
 
-  srn_block_t *immortal = (srn_block_t *)mm->provider->allocate(mm->block_size);
+  srn_block_t *immortal =
+      (srn_block_t *)mm->provider->allocate(mm->block_size, DEFAULT_ALIGNMENT);
   PANIC_IF_NULL(immortal);
   init_block(mm, immortal);
   mm->immortal_block = immortal;
@@ -315,17 +327,23 @@ void srn_shutdown_memory_manager(srn_mm_t *mm) {
 
 void *srn_mm_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id,
                                        size_t size, size_t alignment) {
-  MM_LOG("Allocating %ld bytes with %ld alignment in block: %zu", size,
-         alignment, block_id);
+  // Alignment is there for future proofing. We use 16bytes alignment for
+  // all the platforms. Due to 4bits pointer tagging
+  UNUSED(alignment);
+  MM_LOG("Allocating %ld bytes with 16 bytes alignment in block: %zu", size,
+         block_id);
   srn_block_t *block = get_block(mm, block_id);
   PANIC_IF_NULL(block);
 
-  return alloc_in_block(mm, block, size, alignment);
+  return alloc_in_block(mm, block, size, DEFAULT_ALIGNMENT);
 }
 
 void *srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size,
                                        size_t alignment) {
-  return alloc_in_block(mm, mm->immortal_block, size, alignment);
+  // Alignment is there for future proofing. We use 16bytes alignment for
+  // all the platforms. Due to 4bits pointer tagging
+  UNUSED(alignment);
+  return alloc_in_block(mm, mm->immortal_block, size, DEFAULT_ALIGNMENT);
 }
 
 void srn_unlock_memory_manager(srn_mm_t *mm) { srn_spinlock_unlock(&mm->lock); }
