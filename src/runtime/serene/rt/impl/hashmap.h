@@ -76,8 +76,8 @@ typedef struct hmap_node_t {
   hmap_bitmap_t nodemap;
   // This is really a (void **) which each entry in the array
   // will be either (mutually exclusive):
-  // - A pointer to a hmap_kv_entry_t, which mean the actual key/value is in
-  // that slot.
+  // - A pointer to a hmap_kv_entry_t (or a collision node), which mean the
+  // actual key/value is in that slot.
   // - A pointer to the next hmap_node_t (a child of the current node)
   // that is determined by the corresponding bit in the `datamap` and `nodemap`
   // bitmaps.

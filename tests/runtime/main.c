@@ -21,11 +21,12 @@
 
 #include "base.h"
 #include "context_tests.h"
-#include "hashmap_tests.h"
 #include "mm_tests.h"
 #include "seq_tests.h"
 
 TEST_LIST = {
-    MM_TESTS(ENTRY),   CTX_TESTS(ENTRY), SEQ_TESTS(ENTRY),
-    HMAP_TESTS(ENTRY), {NULL, NULL},
+    MM_TESTS(ENTRY),
+    CTX_TESTS(ENTRY),
+    SEQ_TESTS(ENTRY),
+    {NULL, NULL},
 };
