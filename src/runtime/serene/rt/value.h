@@ -22,22 +22,43 @@
 
 typedef uintptr_t srn_value_t;
 
-// NOLINTBEGIN (cppcoreguidelines-*)
-// When the lowest bit is 1 the rest of 63bits will considered as a number
-// so 0x3 0x5 0x7 can't be used here since their lowest bit is 1
-#define TAG_FIXNUM 0x1 // ..001
-#define TAG_PTR    0x0 // ..000 (after masking)
-#define TAG_FALSE  0x2 // ..010
-#define TAG_TRUE   0x6 // ..110
-#define TAG_NIL    0x4 // ..100
-// NOLINTEND
+// -----------------------------------------------------------------------------
+// Pointer Tags
+// -----------------------------------------------------------------------------
+// Since the memory manager allocates memory with 16 bytes alignment,
+// We can use 4bits for pointer tagging. We use the lowest 4 bits as the primary
+// tag on a word. Some tags are just indication to look at the secondary tag
+// which is the next for bits in the word. We start from the least significant
+// bit. When the lowest bit is 1 the rest of 63bits will considered as a number.
+// Thus, we can't use 1 on the lowest position for anything else which cuts our
+// possible combinations in half. That's why we have secondary tags.
+#define TAG_FIXNUM  0b1U
+#define TAG_PTR     0b0000U
+#define TAG_SND     0b0010U // We need the second tag
+#define TAG_CLOSURE 0b0110U
 
-// 3-bit tagging (LSBs), mask for tag bits:
-#define TAG_MASK 0x7ULL
+// Tags with secondary tags included
+
+// For Booleans we're looking at 9bits. Primary tag(4), secondary tag(4), and a
+// value bit (9th)
+
+#define TAG_BOOL 0b00000010U
+// First 8 bit matches TAG_BOOL and 9th bit is 0
+#define TAG_FALSE 0b000000010U
+// First 8 bit matches TAG_BOOL and 9th bit is 1
+#define TAG_TRUE      0b100010010U
+#define TAG_TRUE_MASK 0x100U
+
+#define TAG_NIL  0b00100010U
+#define TAG_CHAR 0b00110010U
+
+// 4-bit tagging (LSBs), mask for tag bits:
+#define TAG_PRIM_MASK  0xFU
+#define TAG_SNDRY_MASK 0xFFU
 
 typedef char *srn_identifier_t;
 
-typedef struct srn_location_t {
+typedef struct srn_src_location_t {
   // ID of the source buffer that is registered with the source manager
   uint16_t buffer_id;
   // Max 65535 lines
@@ -46,9 +67,9 @@ typedef struct srn_location_t {
   uint16_t col;
   // Max 65535 word length
   uint16_t len;
-} srn_location_t;
+} srn_src_location_t;
 
-// Type Tag for the heap allocated objects
+// Type Tag for the heap allocated values
 typedef enum srn_type_tag_e : uint32_t {
   Atom = 0,
   List,
@@ -57,58 +78,63 @@ typedef enum srn_type_tag_e : uint32_t {
   Closure,
 } srn_type_tag_t;
 
-typedef struct srn_header_t {
+typedef struct srn_value_header_t {
   srn_type_tag_t type;
-  // Total size of the value blob
-  uint32_t len;
-  srn_location_t loc;
+  // Total size of the value blob including the payload
+  uint32_t size;
+  srn_src_location_t loc;
 } srn_header_t;
 
 // -----------------------------------------------------------------------------
 // Predicates
 // -----------------------------------------------------------------------------
 static inline bool srn_is_fixnum(srn_value_t v) {
-  return (v & TAG_MASK) == TAG_FIXNUM;
+  return (v & TAG_PRIM_MASK) == TAG_FIXNUM;
 }
 static inline bool srn_is_ptr(srn_value_t v) {
-  return (v & TAG_MASK) == TAG_PTR;
-}
-static inline bool srn_is_false(srn_value_t v) {
-  return (v & TAG_MASK) == TAG_FALSE;
-}
-static inline bool srn_is_true(srn_value_t v) {
-  return (v & TAG_MASK) == TAG_TRUE;
+  return (v & TAG_PRIM_MASK) == TAG_PTR;
 }
 
 static inline bool srn_is_bool(srn_value_t v) {
-  srn_value_t tag = v & TAG_MASK;
-  return (tag == TAG_TRUE || tag == TAG_FALSE) != 0;
+  return ((v & TAG_SNDRY_MASK) == TAG_BOOL);
+}
+
+static inline bool srn_is_false(srn_value_t v) {
+  return (((v & TAG_SNDRY_MASK) == TAG_BOOL) && !(v & TAG_TRUE_MASK)) != 0;
+}
+static inline bool srn_is_true(srn_value_t v) {
+  return (((v & TAG_SNDRY_MASK) == TAG_BOOL) && (v & TAG_TRUE_MASK)) != 0;
 }
 
 static inline bool srn_is_nil(srn_value_t v) {
-  return (v & TAG_MASK) == TAG_NIL;
+  return ((v & TAG_SNDRY_MASK) == TAG_NIL);
 }
 
 // -----------------------------------------------------------------------------
 // Primitive pointer based constructors
 // -----------------------------------------------------------------------------
-static constexpr srn_value_t srn_false = TAG_FALSE;
-static constexpr srn_value_t srn_true  = TAG_TRUE;
-static constexpr srn_value_t srn_nil   = TAG_NIL;
+static srn_value_t srn_false = TAG_FALSE;
+static srn_value_t srn_true  = TAG_TRUE;
+static srn_value_t srn_nil   = TAG_NIL;
 
 static inline srn_value_t srn_make_fixnum(int64_t x) {
   // TODO(lxsameer): Check the values at int64_t boundaries
-  return ((uint64_t)x << 1) | TAG_FIXNUM;
+  return ((uint64_t)x << 1U) | TAG_FIXNUM;
 }
 
 static inline uint64_t srn_make_ptr(void *p) {
   // Ensure alignment (last 3 bits of pointer are 0).
-  return ((uint64_t)p & ~TAG_MASK) | TAG_PTR;
+  return ((uint64_t)p & ~TAG_PRIM_MASK) | TAG_PTR;
 }
 
-// Optional helper for booleans
 static inline uint64_t srn_to_bool(bool b) {
   return (int)b ? srn_true : srn_false;
 }
 
-static inline int64_t srn_to_number(srn_value_t v) { return ((int64_t)v) >> 1; }
+static inline int64_t srn_to_int64(srn_value_t v) {
+  uint64_t payload = v >> 1ULL;
+  if (payload & (1ULL << 62U)) {     // sign bit of 63-bit int
+    payload |= ~((1ULL << 63U) - 1); // extend sign
+  }
+  return (int64_t)payload;
+}

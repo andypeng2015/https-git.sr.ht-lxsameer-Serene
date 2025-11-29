@@ -17,19 +17,3 @@
  */
 
 #include "serene/rt/expressions.h"
-
-int srn_is_closure(srn_value_t v) {
-  if ((v & TAG_MASK) != TAG_PTR) {
-    return 0;
-  }
-
-  srn_closure_t *cl = (srn_closure_t *)(v & ~TAG_MASK);
-  return cl->h.type == Closure;
-}
-
-srn_closure_t *srn_value_to_closure(srn_value_t v) {
-  if (!srn_is_closure(v)) {
-    return nullptr;
-  }
-  return (srn_closure_t *)(v & ~TAG_MASK);
-}
