@@ -63,9 +63,6 @@
           '';
         };
 
-
-      mps = pkgs.callPackage ./derivations/mps { };
-
       crossCompileSetup = triple:
         let
           tr = crossFile triple;
@@ -125,20 +122,6 @@
         ./build/tests/runtime/runtime-tests "$@"
       '';
 
-      gc = pkgs.callPackage ./derivations/boehmgc.nix { };
-      mimalloc' = pkgs.mimalloc.overrideAttrs (drv: {
-        cmakeFlags = drv.cmakeFlags ++ [
-          "-DMI_USE_LIBATOMIC=OFF"
-          "-DMI_BUILD_SHARED=OFF"
-        ];
-      });
-
-      zig-cc = pkgs.writeScriptBin "zig-cc" ''
-        #!${pkgs.stdenv.shell}
-
-        ${pkgs.zig}/bin/zig cc "$@"
-      '';
-
       deps = with pkgs;
         [
           llvmPackages_latest.bintools
@@ -150,7 +133,6 @@
           ninja
           valgrind
           libxml2
-          gc
           cmake
           libffi
           upx
@@ -160,14 +142,10 @@
           compile
           ccache
           pkg-config
-          cmocka
-          libuv
           lscz
           rlwrap
-          mimalloc'
           tests
           linuxPackages.perf
-          mps
         ] ++ (builtins.map crossCompileSetup triples);
 
       shell = (pkgs.mkShell.override { stdenv = pkgs.llvmPackages_latest.stdenv; }) {
@@ -180,8 +158,6 @@
       };
     in
     {
-      packages.gc = gc;
-      packages.allocator = mimalloc';
       devShells.clang = shell;
       devShells.clang-tests = shell.overrideAttrs (drv: {
         #hardeningDisable = [ "fortify" ];

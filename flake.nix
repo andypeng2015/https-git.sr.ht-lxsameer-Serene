@@ -36,7 +36,6 @@
       perSystem = { config, pkgs, self', system, ... }:
         let
           version = "1.0.0";
-          pkgs' = pkgs.pkgsZig;
           docs = pkgs.callPackage ./docs/default.nix { inherit version; };
           utils = pkgs.callPackage ./src/nix/utils.nix { inherit docs; };
           derivations = pkgs.callPackage ./src/nix/derivations { inherit version; };
