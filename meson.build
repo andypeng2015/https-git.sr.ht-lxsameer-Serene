@@ -43,9 +43,6 @@ endif
 c_args = [
   '-Wno-unused-parameter',
   '-Wwrite-strings',
-  # The use of ad hoc "inheritance" in the libuv API may not be safe in the
-  # presence of compiler optimizations that depend on strict aliasing.
-  '-fno-strict-aliasing',
 ]
 
 if cc.has_argument('-Wno-used-but-marked-unused')
@@ -115,23 +112,15 @@ llvm_dep = dependency(
 #   required : true
 # )
 
-uv_dep = dependency(
-  'libuv',
-  static: false,
-  include_type: 'system',
-  required : true,
-)
 
 
 # Collect all dependencies
 deps = [
   thread_dep,
-  uv_dep,
   llvm_dep,
 ]
 
 
-#subdir('src/lscz')
 subdir('src/runtime')
 if get_option('with-tests').enabled()
   subdir('tests')
@@ -167,7 +156,6 @@ summary({
   'pthread'           : thread_dep,
   'LLVM'              : llvm_dep.name(),
   'LLVM version'      : llvm_dep.version(),
-  'libuv'             : uv_dep.version(),
   # 'Allocator'         : allocator_dep.name(),
   # 'Allocator Version' : allocator_dep.version(),
 }, section: 'Dependencies')

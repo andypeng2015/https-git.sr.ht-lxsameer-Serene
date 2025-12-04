@@ -1,4 +1,4 @@
-/*
+/* -*- C -*-
  * Serene programming language
  * Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
  *
@@ -16,22 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef SRN_ERRORS_H
-#define SRN_ERRORS_H
-
-#include "compiler/objects.h"
-#include <gc/gc.h>
-
-typedef enum {
-  Absurd = 0,
-} srn_error_tag_t;
-
-const char *const serene_errors[] = {"This never happens"};
-
-typedef struct srn_error {
-  SRN_OBJECT_HEADER;
-  srn_error_tag_t err_type;
-  char *msg;
-} srn_error_t;
-
-#endif
+#pragma once
+#include "serene/rt/core/closures.h"
+#include "serene/rt/core/lists.h"
+#include "serene/rt/core/values.h"

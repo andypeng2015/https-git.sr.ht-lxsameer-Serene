@@ -23,7 +23,8 @@
 
 #include "config.h"
 #include "serene/rt/context.h"
-#include "serene/rt/expressions.h"
+#include "serene/rt/core/closures.h"
+#include "serene/rt/core/values.h"
 #include "serene/utils.h"
 
 srn_value_t srn_apply_c(srn_context_t *ctx, srn_value_t fn, srn_value_t *argv,
@@ -35,11 +36,11 @@ srn_value_t srn_apply_c(srn_context_t *ctx, srn_value_t fn, srn_value_t *argv,
   if (cl == nullptr) {
     PANIC_WITH_CTX(ctx, "Not a closure value");
   }
-  srn_function_t code = cl->codeptr;
+  srn_fnptr_t fnptr = cl->fn;
   // Internal fn type is (srn_context_t*, srn_value_t*, u32) -> srn_value_t
   // using fastcc in IR, but here it's just a plain function pointer; call
   // through.
-  return code(ctx, argv, argc);
+  return fnptr(ctx, argv, argc);
 }
 
 srn_value_t srn_call_cprimitive(srn_context_t *ctx, srn_cprim_fn_t f,

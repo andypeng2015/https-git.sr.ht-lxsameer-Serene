@@ -18,9 +18,21 @@
 
 #pragma once
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
+typedef struct srn_context_t srn_context_t;
+
+// Main representation of Serene Values
 typedef uintptr_t srn_value_t;
+
+// -----------------------------------------------------------------------------
+// Internal ABI
+// In C we can't mark fastcc portably; we treat codeptrs as plain fn ptrs.
+// LLVM IR will set calling convention = fastcc on definitions & calls.
+// -----------------------------------------------------------------------------
+typedef srn_value_t (*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv,
+                                   uint32_t argc);
 
 // -----------------------------------------------------------------------------
 // Pointer Tags
@@ -35,8 +47,12 @@ typedef uintptr_t srn_value_t;
 #define TAG_FIXNUM  0b1U
 #define TAG_PTR     0b0000U
 #define TAG_SND     0b0010U // We need the second tag
-#define TAG_CLOSURE 0b0110U
-
+#define TAG_CLOSURE 0b0100U
+#define TAG_PAIR    0b0110U
+#define TAG_LIST    0b1000U
+// 0b1010U
+// 0b1100U
+// 0b1110U
 // Tags with secondary tags included
 
 // For Booleans we're looking at 9bits. Primary tag(4), secondary tag(4), and a
@@ -117,13 +133,20 @@ static srn_value_t srn_false = TAG_FALSE;
 static srn_value_t srn_true  = TAG_TRUE;
 static srn_value_t srn_nil   = TAG_NIL;
 
+// Remove the TAG from the given value `v` and returns the result as a void
+// pointer.
+static inline void *srn_value_remove_tag(srn_value_t v) {
+  // NOLINTBEGIN(performance-no-int-to-ptr)
+  return (void *)(v & (~TAG_PRIM_MASK));
+  // NOLINTEND(performance-no-int-to-ptr)
+}
+
 static inline srn_value_t srn_make_fixnum(int64_t x) {
   // TODO(lxsameer): Check the values at int64_t boundaries
   return ((uint64_t)x << 1U) | TAG_FIXNUM;
 }
 
 static inline uint64_t srn_make_ptr(void *p) {
-  // Ensure alignment (last 3 bits of pointer are 0).
   return ((uint64_t)p & ~TAG_PRIM_MASK) | TAG_PTR;
 }
 

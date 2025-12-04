@@ -21,10 +21,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define _POSIX_C_SOURCE 200809L
-
-#include <uv.h>
-
 #define SRN_HASH_TYPE uint32_t
 #define SRN_SEED_TYPE uint32_t
 
@@ -35,6 +31,15 @@ typedef uintptr_t object_id_t;
 
 typedef SRN_HASH_TYPE srn_hash_t;
 typedef SRN_SEED_TYPE srn_seed_t;
+
+typedef struct srn_src_manager_t {
+  // Since the size of files are known, we will allocate the buffers outsize of
+  // a memory manager block. These buffers are immutable. And their index in the
+  // array is their ID.
+  unsigned char **buffers;
+  // Number of stored buffers
+  size_t buffer_coundt;
+} srn_src_manager_t;
 
 // Engine is a structure to own the long living and main pieces of the compiler.
 // There will be only oe instance of the engine at anytime.
@@ -50,7 +55,6 @@ typedef struct srn_engine_t {
 
   srn_jit_t *jit;
 
-  uv_loop_t *event_loop;
   // We use the seed for hashing and the value will be generated at random
   // for each new context. There's concern about hashmap collioson DoS attacks
   // but as far as I can see other compilers are doing a similar thing with
@@ -58,16 +62,20 @@ typedef struct srn_engine_t {
   // using the non-cryptographic version of SipHash with a random seed as
   // well.
   srn_seed_t seed;
+
+  // Owner of all the loaded source files
+  srn_src_manager_t source_manager;
 } srn_engine_t;
 
 // Engine's LifeCycle
 [[gnu::nonnull(1)]] srn_engine_t *srn_engine_make(srn_mm_t *mm);
-[[gnu::nonnull(1)]] int srn_engine_start_event_loop(srn_engine_t *engine);
 [[gnu::nonnull(1)]] void srn_engine_shutdown(srn_engine_t *engine);
 
 // IDs
 /* [[gnu::nonnull(1)]] object_id_t */
 /* srn_allocate_object_id(const srn_context_t *ctx); */
+
+// Source Manager stuff
 
 // Hashing
 [[gnu::nonnull(1)]]

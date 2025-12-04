@@ -1,4 +1,4 @@
-/*
+/* -*- C -*-
  * Serene programming language
  * Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
  *
@@ -16,30 +16,19 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-#ifndef SRN_UTILS_RESULT_H
-#define SRN_UTILS_RESULT_H
+#include "serene/rt/core/lists.h"
 
-#include "compiler/logger.h"
+#include "serene/rt/context.h"
 
-#define RESULT_INFO(c, ...) LOG_INFO(c, "RESULT TYPE: %s", __VA_ARGS__);
+srn_value_t srn_make_pair(srn_context_t *ctx, srn_value_t left,
+                          srn_value_t right) {
+  srn_pair_t *p = ALLOC(ctx, srn_pair_t);
+}
 
-/**
- * @brief Main AST node representing any Serene expression
- *
- * This is the core data structure. Every parsed Serene expression
- * becomes a tree of these nodes. The 'type' field determines
- * which member of the 'data' union is valid.
- */
-struct syntax {
-  bool type; ///< Determines which union member is valid
+// Create a new list by from the given `head` pair as the head of the list.
+[[gnu::nonnull(1)]] srn_value_t srn_make_list(srn_context_t *ctx,
+                                              srn_pair_t *head);
 
-  union {
-    double number;
-    char *string;
-    char *symbol;
-    ilist_t *list;
-    syntax_t *quoted;
-  } data;
-};
-
-#endif
+// Add the given value `v` to the front of the list and returns the new list.
+[[gnu::nonnull(1)]] srn_value_t srn_conj_list(srn_context_t *ctx,
+                                              srn_list_t *head, srn_value_t v);

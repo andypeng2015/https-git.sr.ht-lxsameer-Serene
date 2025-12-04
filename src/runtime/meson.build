@@ -18,10 +18,8 @@ runtime_include_path = include_directories('.')
 
 runtime = static_library(
   'serene.runtime',
-  'rt/value.c',
   'rt/abi.c',
   'rt/engine.c',
-  'rt/expressions.c',
   'rt/context.c',
   'rt/errors.c',
   'rt/impl/seq.c',

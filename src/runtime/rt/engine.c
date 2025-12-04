@@ -90,10 +90,7 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
   atomic_store(&engine->id_counter, 100);
   engine->mm = mm;
 
-  engine->jit        = srn_jit_make(mm);
-  engine->event_loop = srn_mm_immortal_allocate(mm, uv_loop_t);
-  PANIC_IF_NULL(engine->event_loop);
-  uv_loop_init(engine->event_loop);
+  engine->jit = srn_jit_make(mm);
 
   return engine;
 }
@@ -101,12 +98,6 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
 void srn_engine_shutdown(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
   srn_jit_shutdown(engine->jit);
-  uv_loop_close(engine->event_loop);
-}
-
-int srn_engine_start_event_loop(srn_engine_t *engine) {
-  UNUSED(engine);
-  TODO("Implement the even loop start function");
 }
 
 srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len) {

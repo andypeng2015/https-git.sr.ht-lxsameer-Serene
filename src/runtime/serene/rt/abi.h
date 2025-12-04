@@ -17,22 +17,14 @@
  */
 #pragma once
 
-#include "serene/rt/value.h"
+#include "serene/rt/core/values.h"
 
 typedef struct srn_context_t srn_context_t;
-// -----------------------------------------------------------------------------
-// Internal ABI
-// In C we can't mark fastcc portably; we treat codeptrs as plain fn ptrs.
-// LLVM IR will set calling convention = fastcc on definitions & calls.
-// -----------------------------------------------------------------------------
-typedef srn_value_t (*srn_function_t)(srn_context_t *ctx, srn_value_t *argv,
-                                      uint32_t argc);
 
 // -----------------------------------------------------------------------------
 // FFI shims (C ABI)
 // -----------------------------------------------------------------------------
-
-// Call Serene (lisp level) functions via C (C ABI) to be exact.
+// Call Serene (lisp level) functions via C.
 srn_value_t srn_apply_c(srn_context_t *ctx, srn_value_t fn, srn_value_t *argv,
                         uint32_t argc);
 

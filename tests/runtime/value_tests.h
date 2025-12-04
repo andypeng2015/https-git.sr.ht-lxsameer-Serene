@@ -18,7 +18,7 @@
 
 #pragma once
 
-#include <serene/rt/value.h>
+#include <serene/rt/core.h>
 
 #include "base.h"
 

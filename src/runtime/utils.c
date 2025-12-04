@@ -23,6 +23,7 @@
 
 #include "config.h"
 
+// TODO(lxsameer): unwind the stack
 void srn_panic(const char *msg, const char *file, size_t line, const char *fn) {
   (void)fprintf(stderr, "PANIC: %s %s:%zu (%s)\n", msg, file, line, fn);
   (void)fflush(nullptr);

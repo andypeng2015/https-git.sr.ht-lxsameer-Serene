@@ -1,4 +1,4 @@
-/*
+/* -*- C -*-
  * Serene programming language
  * Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
  *
@@ -15,29 +15,6 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
+#pragma once
 
-#ifndef SRN_SERENE_PAIR_H
-#define SRN_SERENE_PAIR_H
-
-#include "compiler/logger.h"
-
-/**
- * @brief Main AST node representing any Serene expression
- *
- * This is the core data structure. Every parsed Serene expression
- * becomes a tree of these nodes. The 'type' field determines
- * which member of the 'data' union is valid.
- */
-struct pair {
-  bool first; ///< Determines which union member is valid
-
-  union {
-    double number;
-    char *string;
-    char *symbol;
-    ilist_t *list;
-    syntax_t *quoted;
-  } data;
-};
-
-#endif
+#include "serene/rt/abi.h"
