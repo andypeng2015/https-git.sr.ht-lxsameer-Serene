@@ -16,9 +16,24 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <llvm-c/Core.h>
+#include <llvm-c/Error.h>
+#include <llvm-c/LLJIT.h>
+#include <llvm-c/Support.h>
+#include <llvm-c/Target.h>
+
+#include <stdio.h>
+
 #include <serene/rt/engine.h>
 
 #include "serene/rt/mm/interface.h"
+
+int handleError(LLVMErrorRef Err) {
+  char *ErrMsg = LLVMGetErrorMessage(Err);
+  UNUSED(fprintf(stderr, "Error: %s\n", ErrMsg));
+  LLVMDisposeErrorMessage(ErrMsg);
+  return 1;
+}
 
 int main() {
   srn_mm_t *mm = srn_mm_init();

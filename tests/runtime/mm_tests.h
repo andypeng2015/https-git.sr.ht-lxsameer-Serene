@@ -49,7 +49,7 @@ static inline size_t padding(size_t size) {
 }
 
 static void test_mm_allocation() {
-  srn_mm_t *mm = srn_init_memory_manager();
+  srn_mm_t *mm = srn_mm_init();
   ASSERT_NOT_NULL(mm);
 
   mm_dummy *d = srn_mm_immortal_allocate(mm, mm_dummy);
@@ -61,11 +61,11 @@ static void test_mm_allocation() {
 
   DBG_HEX(mm->immortal_block, 600);
 
-  srn_shutdown_memory_manager(mm);
+  srn_mm_shutdown(mm);
 }
 
 static void test_mm_allocation_in_block() {
-  srn_mm_t *mm = srn_init_memory_manager();
+  srn_mm_t *mm = srn_mm_init();
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);
@@ -81,11 +81,11 @@ static void test_mm_allocation_in_block() {
   TEST_CHECK(block != nullptr);
   DBG_HEX(block, 600);
 
-  srn_shutdown_memory_manager(mm);
+  srn_mm_shutdown(mm);
 }
 
 static void test_mm_allocation_multiblock() {
-  srn_mm_t *mm = srn_init_memory_manager();
+  srn_mm_t *mm = srn_mm_init();
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);
@@ -125,11 +125,11 @@ static void test_mm_allocation_multiblock() {
 
   DBG_HEX(block->next, 600);
 
-  srn_shutdown_memory_manager(mm);
+  srn_mm_shutdown(mm);
 }
 
 static void test_mm_block_bitmap(void) {
-  srn_mm_t *mm = srn_init_memory_manager();
+  srn_mm_t *mm = srn_mm_init();
   ASSERT_NOT_NULL(mm);
 
   // Initially all bits must be 0 (no user blocks allocated)
@@ -158,7 +158,7 @@ static void test_mm_block_bitmap(void) {
   TEST_CHECK(mm->block_bitmap[2] == 0);
   TEST_CHECK(mm->block_bitmap[3] == 0);
 
-  srn_shutdown_memory_manager(mm);
+  srn_mm_shutdown(mm);
 }
 
 static void test_mm_block_size_properties(void) {
@@ -180,7 +180,7 @@ static void test_mm_block_size_properties(void) {
 }
 
 static void test_mm_aligned_block_allocation(void) {
-  srn_mm_t *mm = srn_init_memory_manager();
+  srn_mm_t *mm = srn_mm_init();
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);
@@ -211,11 +211,11 @@ static void test_mm_aligned_block_allocation(void) {
   TEST_CHECK((uintptr_t)p1 >= base && (uintptr_t)p1 + size <= end);
   TEST_CHECK((uintptr_t)p2 >= base && (uintptr_t)p2 + size <= end);
 
-  srn_shutdown_memory_manager(mm);
+  srn_mm_shutdown(mm);
 }
 
 static void test_mm_immortal_multiblock(void) {
-  srn_mm_t *mm = srn_init_memory_manager();
+  srn_mm_t *mm = srn_mm_init();
   ASSERT_NOT_NULL(mm);
 
   // Same trick as test_mm_allocation_multiblock but on immortal_block
@@ -242,11 +242,11 @@ static void test_mm_immortal_multiblock(void) {
   MM_TEST_LOG("immortal root = %p, next = %p", (void *)root,
               (void *)root->next);
 
-  srn_shutdown_memory_manager(mm);
+  srn_mm_shutdown(mm);
 }
 
 static void test_mm_get_block_out_of_range(void) {
-  srn_mm_t *mm = srn_init_memory_manager();
+  srn_mm_t *mm = srn_mm_init();
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);
@@ -260,5 +260,5 @@ static void test_mm_get_block_out_of_range(void) {
   srn_block_t *null_block = srn_mm_get_block(mm, invalid);
   TEST_CHECK(null_block == nullptr);
 
-  srn_shutdown_memory_manager(mm);
+  srn_mm_shutdown(mm);
 }

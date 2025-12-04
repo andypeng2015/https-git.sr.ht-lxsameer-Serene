@@ -30,14 +30,14 @@
 #define ASSERT_NOT_NULL(x) TEST_ASSERT(x != nullptr)
 
 #define MAKE_ENGINE(mm, engine)               \
-  srn_mm_t *mm = srn_init_memory_manager();   \
+  srn_mm_t *mm = srn_mm_init();               \
   TEST_ASSERT(mm != nullptr);                 \
   srn_engine_t *engine = srn_engine_make(mm); \
   TEST_ASSERT(engine != nullptr)
 
 #define SHUTDOWN_ENGINE(mm, engine) \
   srn_engine_shutdown(engine);      \
-  srn_shutdown_memory_manager(mm)
+  srn_mm_shutdown(mm)
 
 #define MAKE_CONTEXT(engine, x)                \
   srn_context_t *x = srn_context_make(engine); \

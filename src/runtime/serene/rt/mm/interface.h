@@ -118,7 +118,7 @@ typedef struct srn_allocation_stats_t {
 
 // Main memory manager structure that will own all the allocated blocks and
 // data. In every instance of the compiler there should be only one instance
-// of this. It should be created via `srn_init_memory_manager` and destroyed
+// of this. It should be created via `srn_mm_init` and destroyed
 // via `srn_shutdown_memory_manager`.
 typedef struct srn_mm_t {
 #if SERENE_DEBUG

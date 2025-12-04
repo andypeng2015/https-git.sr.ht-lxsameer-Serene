@@ -20,8 +20,12 @@
 
 #include <llvm-c/LLJIT.h>
 
+#include "serene/rt/errors.h"
+
 typedef struct srn_engine_t srn_engine_t;
 typedef struct srn_mm_t srn_mm_t;
+typedef struct srn_jit_module_t srn_jit_module_t;
+typedef struct srn_context_t srn_context_t;
 
 typedef struct srn_jit_t {
   LLVMOrcLLJITRef llvm_jit;
@@ -33,3 +37,7 @@ typedef struct srn_jit_t {
 // Creates a jit engine and sets the given `result` to it.
 [[gnu::nonnull(1)]] int srn_jit_init(srn_jit_t *result);
 [[gnu::nonnull(1)]] int srn_jit_shutdown(srn_jit_t *jit);
+
+// Add a module to the jit compiler
+[[gnu::nonnull(1)]] srn_error_t *srn_jit_add_module(srn_context_t *ctx,
+                                                    srn_jit_module_t *module);
