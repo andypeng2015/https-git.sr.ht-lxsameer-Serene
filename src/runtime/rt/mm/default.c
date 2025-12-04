@@ -272,7 +272,7 @@ srn_block_t *srn_mm_get_block(srn_mm_t *mm, srn_block_id_t block_id) {
   return get_block(mm, block_id);
 }
 
-srn_mm_t *srn_init_memory_manager() {
+srn_mm_t *srn_mm_init() {
   srn_mm_t *mm = malloc(sizeof(srn_mm_t));
   PANIC_IF_NULL(mm);
 
@@ -303,7 +303,7 @@ srn_mm_t *srn_init_memory_manager() {
   return mm;
 }
 
-void srn_shutdown_memory_manager(srn_mm_t *mm) {
+void srn_mm_shutdown(srn_mm_t *mm) {
   PANIC_IF_NULL(mm);
   assert(mm->provider != nullptr);
 

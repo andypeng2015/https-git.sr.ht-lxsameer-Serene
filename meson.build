@@ -130,6 +130,10 @@ if get_option('with-benchmarks').enabled()
   subdir('benchmarks')
 endif
 
+if get_option('with-labs').enabled()
+  subdir('src/lab')
+endif
+
 summary({
   'C standard'        : get_option('c_std'),
   'Build type'        : get_option('buildtype'),
