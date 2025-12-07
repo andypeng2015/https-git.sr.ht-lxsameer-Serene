@@ -21,8 +21,8 @@
 #include "serene/rt/context.h"
 #include "serene/utils.h"
 
-srn_error_t *srn_make_error(const srn_context_t *ctx, srn_error_tag_t tag,
-                            const char *msg) {
+srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
+                             const char *msg) {
   srn_error_t *err = ALLOC(ctx, srn_error_t);
   PANIC_IF_NULL(err);
   err->tag = tag;

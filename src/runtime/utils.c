@@ -22,6 +22,10 @@
 #include <stdlib.h>
 
 #include "config.h"
+#include "serene/rt/context.h"
+#include "serene/rt/mm/interface.h"
+
+#include <string.h>
 
 // TODO(lxsameer): unwind the stack
 void srn_panic(const char *msg, const char *file, size_t line, const char *fn) {
@@ -33,4 +37,17 @@ void srn_panic(const char *msg, const char *file, size_t line, const char *fn) {
 #else
   abort();
 #endif
+}
+
+char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len) {
+  PANIC_IF_NULL(ctx);
+  char *dst = srn_allocate(ctx, len, DEFAULT_ALIGNMENT);
+
+  // It will panic earlier anyway.
+  if (dst == nullptr) {
+    return nullptr;
+  }
+
+  memcpy(dst, src, len);
+  return dst;
 }

@@ -50,7 +50,7 @@ typedef srn_value_t (*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv,
 #define TAG_CLOSURE 0b0100U
 #define TAG_PAIR    0b0110U
 #define TAG_LIST    0b1000U
-// 0b1010U
+#define TAG_SEQ     0b1010U
 // 0b1100U
 // 0b1110U
 // Tags with secondary tags included

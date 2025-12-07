@@ -39,7 +39,8 @@ typedef enum srn_error_tag_t {
   ABSURD,
   SEQ_LIMIT_REACHED,
   INDEX_OUT_OF_BOUND,
-  CORRUPTED_SEQ, // When the memory layout of a seq is incorrect
+  CORRUPTED_SEQ,        // When the memory layout of a seq is incorrect
+  FAILED_TO_ADD_MODULE, // Failed to add a module to the jit engine
 } srn_error_tag_t;
 
 typedef struct srn_error_t {
@@ -47,11 +48,7 @@ typedef struct srn_error_t {
   char *msg;
 } srn_error_t;
 
-srn_error_t *srn_make_error(const srn_context_t *ctx, srn_error_tag_t tag,
-                            const char *msg);
+srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
+                             const char *msg);
 
-#define ERR(ctx, err, msg) srn_make_error(ctx, err, msg)
-#define IF_FAILED(data, block)                           \
-  if (((srn_error_t *)(data))->maybe_error != nullptr) { \
-    block                                                \
-  }
+#define ERR(ctx, err, msg) srn_errors_make(ctx, err, msg)

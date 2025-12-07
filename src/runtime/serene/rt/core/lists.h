@@ -48,13 +48,15 @@ static inline bool srn_is_list(srn_value_t v) {
 }
 
 // Create a new pair of values in the given context `ctx`.
-[[gnu::nonnull(1)]] srn_value_t
-srn_make_pair(srn_context_t *ctx, srn_value_t left, srn_value_t right);
+[[gnu::nonnull(1)]] srn_value_t srn_make_pair(srn_context_t *ctx,
+                                              srn_src_location_t *loc,
+                                              srn_value_t left,
+                                              srn_value_t right);
 
-// Create a new list by from the given `head` pair as the head of the list.
-[[gnu::nonnull(1)]] srn_value_t srn_make_list(srn_context_t *ctx,
-                                              srn_pair_t *head);
+// Create a new list and empty list
+[[gnu::nonnull(1)]] srn_value_t srn_make_list(srn_context_t *ctx);
 
 // Add the given value `v` to the front of the list and returns the new list.
 [[gnu::nonnull(1)]] srn_value_t srn_conj_list(srn_context_t *ctx,
+                                              srn_src_location_t *loc,
                                               srn_list_t *head, srn_value_t v);

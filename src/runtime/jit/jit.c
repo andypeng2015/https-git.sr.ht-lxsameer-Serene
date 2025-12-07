@@ -31,6 +31,8 @@
 #include "serene/rt/mm/interface.h"
 #include "serene/utils.h"
 
+#include <string.h>
+
 static inline int handle_error(LLVMErrorRef err) {
   // TODO(lxsameer): Use the runtime diagnostic system here.
   char *err_msg = LLVMGetErrorMessage(err);
@@ -78,22 +80,26 @@ int srn_jit_shutdown(srn_jit_t *jit) {
   return 0;
 }
 
-/* srn_error_t *srn_jit_add_module(srn_context_t *ctx, srn_jit_module_t *module)
- * { */
-/*   PANIC_IF_NULL(ctx); */
-/*   PANIC_IF_NULL(module); */
+srn_error_t *srn_jit_add_module(srn_context_t *ctx, srn_jit_module_t *module) {
+  PANIC_IF_NULL(ctx);
+  PANIC_IF_NULL(module);
 
-/*   LLVMOrcLLJITRef j = ctx->engine->jit->llvm_jit; */
+  LLVMOrcLLJITRef j = ctx->engine->jit->llvm_jit;
 
-/*   LLVMOrcJITDylibRef jd = LLVMOrcLLJITGetMainJITDylib(j); */
-/*   LLVMErrorRef err; */
-/*   srn_error_t srn_err = ALLOC(cxt, srn_err); */
-/*   if ((err = LLVMOrcLLJITAddLLVMIRModule(j, jd, module))) { */
-/*     // If adding the ThreadSafeModule fails then we need to clean it up */
-/*     // ourselves. If adding it succeeds the JIT will manage the memory. */
-/*     LLVMOrcDisposeThreadSafeModule(module); */
-/*     LLVMGetErrorMessage(err); */
-/*     = handleError(err); */
-/*     goto jit_cleanup; */
-/*   } */
-/* } */
+  LLVMOrcJITDylibRef jd = LLVMOrcLLJITGetMainJITDylib(j);
+  LLVMErrorRef err      = LLVMOrcLLJITAddLLVMIRModule(j, jd, module);
+  srn_error_t *srn_err  = nullptr;
+
+  if (err != nullptr) {
+    // If adding the ThreadSafeModule fails then we need to clean it up
+    // ourselves. If adding it succeeds the JIT will manage the memory.
+    // LLVMOrcDisposeThreadSafeModule(module);
+
+    // LLVM owns the string message, but we want to own it
+    char *jit_err_msg = LLVMGetErrorMessage(err);
+    char *msg         = srn_copy_bytes(ctx, jit_err_msg, strlen(jit_err_msg));
+    srn_err           = srn_errors_make(ctx, FAILED_TO_ADD_MODULE, msg);
+    LLVMDisposeErrorMessage(jit_err_msg);
+  }
+  return srn_err;
+}

@@ -63,6 +63,9 @@ typedef struct srn_context_t {
 
 // -----------------------------------------------------------------------------
 // Memory Management
+// By default the context will carry around a memory block id and uses that
+// block to allocate memory. If in any case we need another block to allocate
+// memory in, then we need to provide the block id separately.
 // -----------------------------------------------------------------------------
 
 [[gnu::nonnull(1)]] void *srn_allocate(const srn_context_t *ctx, size_t size,

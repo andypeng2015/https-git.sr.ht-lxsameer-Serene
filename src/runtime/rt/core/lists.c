@@ -23,11 +23,17 @@
 srn_value_t srn_make_pair(srn_context_t *ctx, srn_value_t left,
                           srn_value_t right) {
   srn_pair_t *p = ALLOC(ctx, srn_pair_t);
+  p->left       = left;
+  p->right      = right;
+
+  return (srn_value_t)p | TAG_LIST;
 }
 
-// Create a new list by from the given `head` pair as the head of the list.
-[[gnu::nonnull(1)]] srn_value_t srn_make_list(srn_context_t *ctx,
-                                              srn_pair_t *head);
+srn_value_t srn_make_list(srn_context_t *ctx) {
+  srn_list_t *l = ALLOC(ctx, srn_list_t);
+  l->head       = nullptr;
+  l->length     = 0;
+}
 
 // Add the given value `v` to the front of the list and returns the new list.
 [[gnu::nonnull(1)]] srn_value_t srn_conj_list(srn_context_t *ctx,
