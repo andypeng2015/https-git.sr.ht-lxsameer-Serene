@@ -44,8 +44,8 @@ typedef struct mm_64k {
 } mm_64k;
 
 static inline size_t padding(size_t size) {
-  return (DEFAULT_ALIGNMENT - (size & DEFAULT_ALIGNMENT - 1U)) &
-         (DEFAULT_ALIGNMENT - 1);
+  return (DEFAULT_BLOCK_ALIGNMENT - (size & DEFAULT_BLOCK_ALIGNMENT - 1U)) &
+         (DEFAULT_BLOCK_ALIGNMENT - 1);
 }
 
 static void test_mm_allocation() {
@@ -197,9 +197,9 @@ static void test_mm_aligned_block_allocation(void) {
   TEST_CHECK(p1 != NULL);
   TEST_CHECK(p2 != NULL);
   // Basically we should ignore the provided alignment and just use
-  // DEFAULT_ALIGNMENT
-  TEST_CHECK(((uintptr_t)p1 % DEFAULT_ALIGNMENT) == 0);
-  TEST_CHECK(((uintptr_t)p2 % DEFAULT_ALIGNMENT) == 0);
+  // DEFAULT_BLOCK_ALIGNMENT
+  TEST_CHECK(((uintptr_t)p1 % DEFAULT_BLOCK_ALIGNMENT) == 0);
+  TEST_CHECK(((uintptr_t)p2 % DEFAULT_BLOCK_ALIGNMENT) == 0);
 
   // Quick sanity: both allocations must belong to the same root block
   srn_block_t *block = srn_mm_get_block(mm, b);

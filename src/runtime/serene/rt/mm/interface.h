@@ -31,18 +31,6 @@
 // - To the user a chain of blocks are just one block, so deallocation
 //   happens on the chain level not per block
 // - It's users responsibility to copy the data between different chains.
-//
-// -----------------------------------------------------------------------------
-// SUPER IMPORTANT NOTE:
-// -----------------------------------------------------------------------------
-// - Eventhough we support custom alignment, due to pointer tagging we use
-//   *16* bytes alignment across all platform. So, the block size we
-//   should be a multiple of 16 and we have to make sure the block itself
-//   allocated with 16 alignment. Also it is CRUICAL to make sure that
-//   the `srn_block_t::base` is 16 bytes aligned as well. So be careful
-//   WHEN YOOU ARE CHANGING THE BLOCK HEADER.
-// needed.
-
 #define FALLBACK_PAGE_SIZE 4096U
 
 // TODO(lxsameer): Since we want to move fast, at this stage a static
@@ -53,9 +41,8 @@
 // need to change the popcount functions for the block bitmap as well.
 #define MAX_NUMBER_OF_BLOCKS 256U
 
-// We strictly use 16 bytes alignment for EVERYTHING, it gives us 4bits
-// to user with pointer tagging.
-#define DEFAULT_ALIGNMENT 16U
+// We strictly use 16 bytes alignment for blocks.
+#define DEFAULT_BLOCK_ALIGNMENT 16U
 
 // This is the value that we want for our blocks but we want it to be
 // a multiple of the page size on the platform as well. So there is no
@@ -165,16 +152,12 @@ srn_mm_allocate_block(srn_mm_t *mm);
 [[gnu::nonnull(1)]] srn_block_t *srn_mm_get_block(srn_mm_t *mm,
                                                   srn_block_id_t block_id);
 
-// Allocate memory on a block with the given `block_id`. Alignment is there for
-// future proofing. We use 16bytes alignment for all the platforms. Due to 4bits
-// pointer tagging
+// Allocate memory on a block with the given `block_id`.
 [[nodiscard]] [[gnu::nonnull(1)]] void *
 srn_mm_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id,
                                  size_t size, size_t alignment);
 
-// Allocate memory on the importal block which will never gets freed. Alignment
-// is there for future proofing. We use 16bytes alignment for all the platforms.
-// Due to 4bits pointer tagging
+// Allocate memory on the importal block which will never gets freed.
 [[nodiscard]] [[gnu::nonnull(1)]] void *
 srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignment);
 

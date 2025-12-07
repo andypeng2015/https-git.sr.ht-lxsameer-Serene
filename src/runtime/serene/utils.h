@@ -292,4 +292,5 @@ static inline void srn_spinlock_lock(srn_spinlock_t *lock) {
 // -----------------------------------------------------------------------------
 // Strings and buffers related helpers
 // -----------------------------------------------------------------------------
-char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len);
+char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len,
+                     size_t alignment);
