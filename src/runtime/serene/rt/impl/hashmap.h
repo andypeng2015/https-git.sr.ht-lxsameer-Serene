@@ -89,10 +89,11 @@ typedef struct hmap_node_t {
 } hmap_node_t;
 
 typedef struct hmap_t {
-  ERROR_HEADER
+  ERROR_HEADER;
   // Number of key/value pairs in the map
   size_t len;
   hmap_node_t *root;
+  // TODO(lxsameer): Add a simple linked lint as the index for range queries
 } hmap_t;
 
 [[nodiscard]] [[gnu::nonnull(1)]] hmap_t hmap_empty(srn_context_t *ctx);

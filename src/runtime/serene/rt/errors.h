@@ -31,7 +31,8 @@
 // header uniformly across the runtime library.
 
 #pragma once
-#define ERROR_HEADER srn_error_t *maybe_error;
+
+#define ERROR_HEADER srn_error_t *maybe_error
 
 typedef struct srn_context_t srn_context_t;
 
