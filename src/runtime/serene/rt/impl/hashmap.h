@@ -54,6 +54,15 @@ typedef struct srn_context_t srn_context_t;
 #define HMAP_HASH_TYPE   uint32_t
 #define HMAP_BITMAP_TYPE uint32_t
 
+// This is ugly i know, but who cares!
+#if defined(SERENE_TESTS)
+typedef struct srn_engine_t srn_engine_t;
+uint32_t high_collision_hash(srn_engine_t *engine, const void *k, size_t len);
+#  define HMAP_HASH_FN(ctx, x, len) high_collision_hash((ctx)->engine, x, len)
+#else
+#  define HMAP_HASH_FN(ctx, x, len) srn_hash((ctx)->engine, x, len)
+#endif
+
 typedef HMAP_HASH_TYPE hmap_hash_t;
 typedef HMAP_BITMAP_TYPE hmap_bitmap_t;
 typedef void *hmap_data_t;
@@ -96,6 +105,20 @@ typedef struct hmap_t {
   // TODO(lxsameer): Add a simple linked lint as the index for range queries
 } hmap_t;
 
+// Create, initialize and return a new hashmap
 [[nodiscard]] [[gnu::nonnull(1)]] hmap_t hmap_empty(srn_context_t *ctx);
+// Insert the given key `k` with the value `v` in the given hash `hmap` and
+// return the new map.
+// The new map will share parts of its structure with the old map and never
+// mutate the old map.
 [[nodiscard]] [[gnu::nonnull(1, 2)]] hmap_t
 hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k, void *v);
+
+// Lookup the given `k` in the given `hmap` and return the value if it's been
+// found. Otherwise return the `default_value` value. Since a `nullptr` is a
+// valid value for any keys, returning a `nullptr` is not a good option to
+// indicate that the key does not exist, So it's safer to use explicit values to
+// differenciate between a missing key and a legit nullptr as a value.
+[[nodiscard]] [[gnu::nonnull(1, 2, 3)]]
+void *hmap_lookup(srn_context_t *ctx, const hmap_t *hmap, const hmap_key_t *k,
+                  void *default_value);
