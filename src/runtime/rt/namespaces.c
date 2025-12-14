@@ -1,0 +1,48 @@
+/* -*- C -*-
+ * Serene programming language
+ * Copyright (C) 2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+#include "serene/rt/namespaces.h"
+
+#include "serene/rt/core.h"
+#include "serene/rt/errors.h"
+#include "serene/utils.h"
+
+#include <string.h>
+
+srn_value_t srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
+                               const char *name) {
+  PANIC_IF_NULL(ctx);
+  PANIC_IF_NULL(name);
+
+  // Empty string is not a valid namespace name
+  if (name[0] == '\0') {
+    return srn_errors_make_error(ctx, metadata, EMPTY_NAMESPACE_NAME, nullptr);
+  };
+  srn_namespace_t *ns = ALLOC(ctx, srn_namespace_t);
+
+  strncpy(ns->name, name, strnlen(name, MAX_NS_NAME_LEN));
+  ns->id           = srn_allocate_object_id(ctx->engine);
+  ns->root_context = srn_context_make(ctx->engine);
+  *ns->sym_table   = hmap_empty(ctx);
+
+  srn_value_t v = {
+      .type  = VNamespace,
+      .info  = metadata,
+      .as.ns = ns,
+  };
+  return v;
+}

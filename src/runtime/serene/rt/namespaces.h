@@ -23,13 +23,17 @@
 
 typedef struct srn_value_t srn_value_t;
 
+// There's no reason behind this number, just me guessing
+
+#define MAX_NS_NAME_LEN 4096
 typedef struct srn_namespace_t {
   char *name;
   srn_object_id_t id;
-  srn_context_t root_context;
-  hmap_t sym_table;
+  srn_context_t *root_context;
+  hmap_t *sym_table;
 } srn_namespace_t;
 
 // Creates a new namespace in the give context. The given context will NOT
 // be the namespace's root context
-srn_value_t srn_namespace_make(srn_context_t *ctx, const char *name);
+srn_value_t srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
+                               const char *name);
