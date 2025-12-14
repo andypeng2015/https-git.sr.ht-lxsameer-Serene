@@ -87,11 +87,10 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
 
   engine->seed = srn_generate_seed();
   // Just reserving 0..100 for any unpredicted needs
-  atomic_store(&engine->id_counter, 100);
   engine->mm = mm;
 
   engine->jit = srn_jit_make(mm);
-
+  atomic_init(&engine->object_id_counter, ENGINE_FIRST_OBJECT_ID);
   return engine;
 }
 
@@ -104,4 +103,10 @@ srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len) {
   // NULL pointers are only valid if the length is zero
   size_t length = (data == nullptr) ? 0 : len;
   return XXH32(data, length, engine->seed);
+}
+
+srn_object_id_t srn_allocate_object_id(srn_engine_t *engine) {
+  PANIC_IF_NULL(engine);
+  return atomic_fetch_add_explicit(&engine->object_id_counter, 1U,
+                                   memory_order_relaxed);
 }

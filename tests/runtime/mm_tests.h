@@ -32,7 +32,11 @@
       X("mm::immortal_multiblock", test_mm_immortal_multiblock),           \
       X("mm::get_block_out_of_range", test_mm_get_block_out_of_range)
 
-#define MM_TEST_LOG(...) DBG("MM_TEST", __VA_ARGS__)
+#if defined(MM_DEBUG)
+#  define MM_TEST_LOG(...) DBG("MM_TEST", __VA_ARGS__)
+#else
+#  define MM_TEST_LOG(...)
+#endif
 
 typedef struct mm_dummy {
   char foo[200];

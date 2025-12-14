@@ -27,7 +27,9 @@
 typedef struct srn_jit_t srn_jit_t;
 typedef struct srn_mm_t srn_mm_t;
 
-typedef uintptr_t object_id_t;
+typedef uint64_t srn_object_id_t;
+// Start allocating IDs from 100, earlier IDs are reserved
+#define ENGINE_FIRST_OBJECT_ID 100
 
 typedef SRN_HASH_TYPE srn_hash_t;
 typedef SRN_SEED_TYPE srn_seed_t;
@@ -48,7 +50,8 @@ typedef struct srn_engine_t {
   // must have a unique id, this id is not guaranteed to be the same on each
   // run. We use this id as the routing key on the context level to connect
   // different pieces of information related to the same object together.
-  _Atomic object_id_t id_counter;
+  // ONLY INTERACT WITH THIS VIA `allocate_object_id`.
+  _Atomic srn_object_id_t object_id_counter;
 
   // Memory manager
   srn_mm_t *mm;
@@ -72,8 +75,8 @@ typedef struct srn_engine_t {
 [[gnu::nonnull(1)]] void srn_engine_shutdown(srn_engine_t *engine);
 
 // IDs
-/* [[gnu::nonnull(1)]] object_id_t */
-/* srn_allocate_object_id(const srn_context_t *ctx); */
+[[gnu::nonnull(1)]] srn_object_id_t
+srn_allocate_object_id(srn_engine_t *engine);
 
 // Source Manager stuff
 
