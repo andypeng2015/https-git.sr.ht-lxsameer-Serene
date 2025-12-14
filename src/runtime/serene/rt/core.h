@@ -25,8 +25,11 @@
 #include "llvm-c/Types.h"
 
 typedef struct srn_context_t srn_context_t;
+typedef struct srn_expr_t srn_expr_t;
 typedef struct srn_value_t srn_value_t;
 typedef struct srn_closure_t srn_closure_t;
+typedef struct srn_error_t srn_error_t;
+typedef struct srn_namespace_t srn_namespace_t;
 
 // -----------------------------------------------------------------------------
 // Internal ABI
@@ -44,6 +47,13 @@ typedef struct srn_src_location_t {
   uint16_t len;
 } srn_src_location_t;
 
+typedef struct srn_metadata_t {
+  // `nullptr` is a valid value and represents an unknown location.
+  srn_src_location_t *loc;
+  // An optional pointer to the original and raw expression. We use this
+  // to track what value/expression is a descendant of which expression.
+  srn_expr_t *raw_expr;
+} srn_metadata_t;
 // -----------------------------------------------------------------------------
 // Expressions
 // -----------------------------------------------------------------------------
@@ -62,8 +72,8 @@ typedef enum srn_expr_tag_e : size_t {
 
 typedef struct srn_expr_t {
   srn_expr_tag_t type;
-  // `nullptr` is a valid value and represents an unknown location.
-  srn_src_location_t *loc;
+  srn_metadata_t *info;
+
   // IMPORTANT NOTE: The size of this union should never be larger than a word
   union {
     // We represent all the immidiate numbers with this field and cast as we
@@ -91,19 +101,21 @@ typedef enum srn_value_tag_e : size_t {
   VSeq,
   VQuote,
   VClosure,
+  VNamespace,
+  VError,
 } srn_value_tag_t;
 
 typedef struct srn_value_t {
   srn_value_tag_t type;
-  // `nullptr` is a valid value and represents an unknown location.
-  srn_src_location_t *loc;
-
+  srn_metadata_t *info;
   // IMPORTANT NOTE: The size of this union should never be larger than a word
   union {
     // We represent all the immidiate numbers with this field and cast as we
     // to an appropriate type. It might change in the future.
     int64_t i64;
     srn_closure_t *closure;
+    srn_namespace_t *ns;
+    srn_error_t *error;
   } as;
 } srn_value_t;
 

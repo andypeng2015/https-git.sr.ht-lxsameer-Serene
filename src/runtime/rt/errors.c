@@ -19,6 +19,7 @@
 #include "serene/rt/errors.h"
 
 #include "serene/rt/context.h"
+#include "serene/rt/core.h"
 #include "serene/utils.h"
 
 srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
@@ -28,4 +29,13 @@ srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
   err->tag = tag;
   err->msg = (char *)msg;
   return err;
+}
+
+srn_value_t srn_errors_make_error(const srn_context_t *ctx,
+                                  srn_metadata_t *metadata, srn_error_tag_t tag,
+                                  const char *msg) {
+  PANIC_IF_NULL(metadata);
+  srn_error_t *err = srn_errors_make(ctx, tag, msg);
+  srn_value_t v    = {.type = VError, .info = metadata, .as.error = err};
+  return v;
 }

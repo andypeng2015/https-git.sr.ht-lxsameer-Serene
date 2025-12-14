@@ -16,3 +16,20 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 #pragma once
+
+#include "serene/rt/context.h"
+#include "serene/rt/engine.h"
+#include "serene/rt/impl/hashmap.h"
+
+typedef struct srn_value_t srn_value_t;
+
+typedef struct srn_namespace_t {
+  char *name;
+  srn_object_id_t id;
+  srn_context_t root_context;
+  hmap_t sym_table;
+} srn_namespace_t;
+
+// Creates a new namespace in the give context. The given context will NOT
+// be the namespace's root context
+srn_value_t srn_namespace_make(srn_context_t *ctx, const char *name);
