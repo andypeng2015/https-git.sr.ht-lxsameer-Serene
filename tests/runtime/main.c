@@ -26,6 +26,19 @@
 #include "seq_tests.h"
 #include "value_tests.h"
 
+#if defined(SERENE_TESTS)
+hmap_hash_t hmap_hash(srn_context_t *ctx, const void *k, size_t len) {
+  (void)ctx;
+  if (!k || len == 0) {
+    return 1;
+  }
+
+  const uint8_t *p = (const uint8_t *)k;
+  // Very high collision rate. Only 256 possible hashes
+  return (uint32_t)p[0];
+}
+#endif
+
 TEST_LIST = {
     MM_TESTS(ENTRY),
     CTX_TESTS(ENTRY),

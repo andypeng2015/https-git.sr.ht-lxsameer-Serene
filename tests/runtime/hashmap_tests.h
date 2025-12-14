@@ -93,8 +93,8 @@ static void test_hashmap_make_sure_hash_is_deterministic() {
   int x = 10;
 
   for (int i = 0; i < 100; i++) {
-    uint32_t h1 = HMAP_HASH_FN(ctx, &x, sizeof(x));
-    uint32_t h2 = HMAP_HASH_FN(ctx, &x, sizeof(x));
+    uint32_t h1 = hmap_hash(ctx, &x, sizeof(x));
+    uint32_t h2 = hmap_hash(ctx, &x, sizeof(x));
     TEST_CHECK(h1 == h2);
   }
 

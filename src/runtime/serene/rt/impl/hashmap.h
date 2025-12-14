@@ -35,6 +35,8 @@
 //  - New heads will share structure with the older version
 //  - This is not a ordered hashmap
 //  - The hashing function HAS TO BE DETERMINISTIC
+//  - Don't use pointers value as the data to hash, use the data that they point
+//    to instead.
 
 #include <stddef.h>
 #include <stdint.h>
@@ -53,15 +55,6 @@ typedef struct srn_context_t srn_context_t;
 #define HMAP_HASH_SIZE   32u // By default we use 32bit hashes
 #define HMAP_HASH_TYPE   uint32_t
 #define HMAP_BITMAP_TYPE uint32_t
-
-// This is ugly i know, but who cares!
-#if defined(SERENE_TESTS)
-typedef struct srn_engine_t srn_engine_t;
-uint32_t high_collision_hash(srn_engine_t *engine, const void *k, size_t len);
-#  define HMAP_HASH_FN(ctx, x, len) high_collision_hash((ctx)->engine, x, len)
-#else
-#  define HMAP_HASH_FN(ctx, x, len) srn_hash((ctx)->engine, x, len)
-#endif
 
 typedef HMAP_HASH_TYPE hmap_hash_t;
 typedef HMAP_BITMAP_TYPE hmap_bitmap_t;
@@ -120,3 +113,8 @@ hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k, void *v);
 [[nodiscard]] [[gnu::nonnull(1, 2, 3)]]
 void *hmap_lookup(srn_context_t *ctx, const hmap_t *hmap, const hmap_key_t *k,
                   void *default_value);
+
+// This is a simple hack to mock the hash function during tests to force a high
+// collision hashing function. Outside of tests, this will be a wrapper around
+// `srn_hash`.
+hmap_hash_t hmap_hash(srn_context_t *ctx, const void *data, size_t len);

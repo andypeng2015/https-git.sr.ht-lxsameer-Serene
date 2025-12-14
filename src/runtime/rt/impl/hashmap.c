@@ -75,16 +75,9 @@ static inline void *tag_ptr(void *ptr) {
   // NOLINTEND(performance-no-int-to-ptr)
 }
 
-#if defined(SERENE_TESTS)
-uint32_t high_collision_hash(srn_engine_t *engine, const void *k, size_t len) {
-  (void)engine;
-  if (!k || len == 0) {
-    return 1;
-  }
-
-  const uint8_t *p = (const uint8_t *)k;
-  // Very high collision rate. Only 256 possible hashes
-  return (uint32_t)p[0];
+#if !defined(SERENE_TESTS)
+hmap_hash_t hmap_hash(srn_context_t *ctx, const void *data, size_t len) {
+  return srn_hash(ctx->engine, data, len);
 }
 #endif
 
@@ -572,7 +565,7 @@ hmap_t hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k,
   PANIC_IF_NULL(hmap);
   PANIC_IF_NULL(k);
 
-  hmap_hash_t hash = HMAP_HASH_FN(ctx, k->data, k->len);
+  hmap_hash_t hash = hmap_hash(ctx, k->data, k->len);
   hmap_t new_map   = *hmap;
 
   HMAP_LOG("Trying to insert a key with the hash: %x", hash);
@@ -614,6 +607,6 @@ void *hmap_lookup(srn_context_t *ctx, const hmap_t *hmap, const hmap_key_t *k,
     return default_value;
   }
 
-  hmap_hash_t hash = HMAP_HASH_FN(ctx, k->data, k->len);
+  hmap_hash_t hash = hmap_hash(ctx, k->data, k->len);
   return hmap_lookup_in_node(hmap->root, hash, k, 0, default_value);
 }
