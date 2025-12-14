@@ -24,7 +24,12 @@
 
 typedef struct srn_engine_t srn_engine_t;
 typedef struct srn_mm_t srn_mm_t;
-typedef struct srn_jit_module_t srn_jit_module_t;
+
+typedef struct srn_jit_module_t {
+  LLVMOrcThreadSafeModuleRef tsm;
+  srn_context_t *ctx;
+} srn_jit_module_t;
+
 typedef struct srn_context_t srn_context_t;
 
 typedef struct srn_jit_t {

@@ -34,7 +34,7 @@
 //    as well depending on the change
 //  - New heads will share structure with the older version
 //  - This is not a ordered hashmap
-//
+//  - The hashing function HAS TO BE DETERMINISTIC
 
 #include <stddef.h>
 #include <stdint.h>
@@ -70,8 +70,8 @@ typedef void *hmap_data_t;
 // Note: For key equality we use the memcpy function
 typedef struct hmap_key_t {
   // len 0 -> data == nullptr
-  const void *data;
-  const size_t len;
+  void *data;
+  size_t len;
 } hmap_key_t;
 
 typedef struct hmap_kv_entry_t {
@@ -98,11 +98,9 @@ typedef struct hmap_node_t {
 } hmap_node_t;
 
 typedef struct hmap_t {
-  ERROR_HEADER;
   // Number of key/value pairs in the map
   size_t len;
   hmap_node_t *root;
-  // TODO(lxsameer): Add a simple linked lint as the index for range queries
 } hmap_t;
 
 // Create, initialize and return a new hashmap
@@ -111,7 +109,7 @@ typedef struct hmap_t {
 // return the new map.
 // The new map will share parts of its structure with the old map and never
 // mutate the old map.
-[[nodiscard]] [[gnu::nonnull(1, 2)]] hmap_t
+[[nodiscard]] [[gnu::nonnull(1, 2, 3)]] hmap_t
 hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k, void *v);
 
 // Lookup the given `k` in the given `hmap` and return the value if it's been

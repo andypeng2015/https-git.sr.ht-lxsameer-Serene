@@ -20,14 +20,13 @@
 // - Persistent: old nodes are never mutated.
 // - hmap_node_t->entries is a single mixed array. Positions are determined by
 //   the ascending order of set bits in (datamap | nodemap). For a given bit:
-//     * if bit ∈ datamap  -> entries[idx] is (hmap_kv_entry_t*)
-//     * if bit ∈ nodemap  -> entries[idx] is (hmap_node_t*) OR a tagged
+//     + if bit ∈ datamap  -> entries[idx] is (hmap_kv_entry_t*) OR a tagged
 //     collision*
-// - Collision lists are stored in child positions (nodemap bit set) by
-// tagging
-//   the pointer's LSB = 1. Normal child nodes have LSB = 0.
+//     + if bit ∈ nodemap  -> entries[idx] is (hmap_node_t*)
+// - Collision lists are stored in data positions (datamap bit set) by
+// tagging the pointer's LSB = 1. Normal child nodes have LSB = 0.
 //
-//   * Collisions are linked lists that form an associated list.
+//   + Collisions are linked lists that form an associated list.
 //
 // Safety: pointers returned by srn_allocate are naturally aligned. We only use
 // LSB tagging for child pointers (never for kv pointers). Untag before deref.
@@ -105,11 +104,28 @@ static inline bool hmap_key_equal(const hmap_key_t *a, const hmap_key_t *b) {
     return false;
   }
 
+  if (a->len == 0 && b->len == 0) {
+    return true;
+  }
+
   if (a->len == 0) {
     return false;
   }
 
   return memcmp(a->data, b->data, a->len) == 0;
+}
+
+static inline bool is_key_in_collision_node(hmap_collision_t *head,
+                                            hmap_hash_t hash, hmap_key_t *k) {
+  hmap_collision_t *n = head;
+  while (n != nullptr) {
+    hmap_kv_entry_t *existing_kv = n->kv;
+    if (existing_kv->hash == hash && (int)hmap_key_equal(existing_kv->k, k)) {
+      return true;
+    }
+    n = n->next;
+  }
+  return false;
 }
 
 // Extract a `HMAP_MAK`-bit chunk from the hash at the given shift.
@@ -349,8 +365,14 @@ static hmap_node_t *hmap_insert_node(srn_context_t *ctx,
       HMAP_LOG("Case B: Hit a collision node");
       // The pointer is taggend. So we have a collision node at hand. we need
       // to insert the new entry in the collision node.
-      HMAP_LOG("FOUND a collision, must create a new collision alist");
-      hmap_collision_t *head     = untag_ptr(ptr);
+      hmap_collision_t *head = untag_ptr(ptr);
+
+      // first we have to check whether the key is already in the collision node
+      // or not.
+      bool key_exist = is_key_in_collision_node(head, hash, k);
+
+      // Since it's an alist, we just add the new value even if the key is
+      // already here, on look up we always fetch the newer value
       hmap_collision_t *new_head = ALLOC(ctx, hmap_collision_t);
       hmap_kv_entry_t *new_kv    = hmap_new_kv_entry(ctx, hash, k, v);
       new_head->next             = head;
@@ -363,7 +385,7 @@ static hmap_node_t *hmap_insert_node(srn_context_t *ctx,
 
       // Put back the new collision node
       new_node->entries[idx] = tag_ptr(new_head);
-      *out_added             = true;
+      *out_added             = ((!key_exist) != 0);
       return new_node;
     }
 
@@ -455,9 +477,8 @@ static hmap_node_t *hmap_insert_node(srn_context_t *ctx,
   hmap_node_t *new_child = hmap_insert_node(ctx, child, hash, k, v,
                                             shift + HMAP_SHIFT, &child_added);
 
-  // If nothing changed below, we can just reuse this node
-  if (!child_added) {
-    PANIC("should never happen");
+  // If nothing changed below, we can just reuse this node (like an update)
+  if (new_child == child) {
     *out_added = false;
     // Just reusing the old node as nothing happened
     return (hmap_node_t *)node;
@@ -470,12 +491,13 @@ static hmap_node_t *hmap_insert_node(srn_context_t *ctx,
   new_node->entries      = hmap_copy_entries(ctx, node->entries, count);
   new_node->entries[idx] = new_child;
 
-  *out_added = true;
+  //*out_added = true;
+  *out_added = child_added;
   return new_node;
 }
 
-void *hmap_lookup_in_collision(hmap_collision_t *cnode, const hmap_key_t *k,
-                               void *default_value) {
+void *hmap_lookup_in_collision(hmap_collision_t *cnode, hmap_hash_t hash,
+                               const hmap_key_t *k, void *default_value) {
   hmap_collision_t *n = cnode;
   for (;;) {
     if (n == nullptr) {
@@ -484,7 +506,7 @@ void *hmap_lookup_in_collision(hmap_collision_t *cnode, const hmap_key_t *k,
     }
 
     PANIC_IF_NULL(n->kv);
-    if (hmap_key_equal(n->kv->k, k)) {
+    if ((n->kv->hash == hash) && (int)hmap_key_equal(n->kv->k, k)) {
       return n->kv->v;
     }
     n = n->next;
@@ -509,7 +531,7 @@ static void *hmap_lookup_in_node(const hmap_node_t *node, hmap_hash_t hash,
     if (is_collision_node(ptr)) {
       HMAP_LOG("Hit a collision node");
       hmap_collision_t *cnode = untag_ptr(ptr);
-      return hmap_lookup_in_collision(cnode, k, default_value);
+      return hmap_lookup_in_collision(cnode, hash, k, default_value);
     }
     hmap_kv_entry_t *kv = (hmap_kv_entry_t *)ptr;
 
@@ -540,7 +562,7 @@ static void *hmap_lookup_in_node(const hmap_node_t *node, hmap_hash_t hash,
 
 hmap_t hmap_empty(srn_context_t *ctx) {
   UNUSED(ctx);
-  hmap_t map = {.maybe_error = nullptr, .len = 0, .root = nullptr};
+  hmap_t map = {.len = 0, .root = nullptr};
   return map;
 }
 
@@ -548,6 +570,7 @@ hmap_t hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k,
                    void *v) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(hmap);
+  PANIC_IF_NULL(k);
 
   hmap_hash_t hash = HMAP_HASH_FN(ctx, k->data, k->len);
   hmap_t new_map   = *hmap;
@@ -583,6 +606,7 @@ hmap_t hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k,
 
 void *hmap_lookup(srn_context_t *ctx, const hmap_t *hmap, const hmap_key_t *k,
                   void *default_value) {
+  PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(hmap);
   PANIC_IF_NULL(k);
 

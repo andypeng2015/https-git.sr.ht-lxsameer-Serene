@@ -16,8 +16,7 @@
 
 runtime_include_path = include_directories('.')
 
-runtime = static_library(
-  'serene.runtime',
+runtime_files = files(
   'rt/abi.c',
   'rt/engine.c',
   'rt/context.c',
@@ -28,6 +27,11 @@ runtime = static_library(
   'jit/jit.c',
   'utils.c',
 
+)
+
+runtime = static_library(
+  'serene.runtime',
+  runtime_files,
   install : true,
   dependencies: deps,
   include_directories: runtime_include_path,

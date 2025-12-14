@@ -130,7 +130,7 @@ typedef struct srn_context_t srn_context_t;
 typedef void *seq_elem_t;
 
 typedef struct seq_lookup_result_t {
-  ERROR_HEADER
+  ERROR_HEADER;
   seq_elem_t data;
 } seq_lookup_result_t;
 
@@ -152,7 +152,7 @@ typedef struct seq_node_t {
 // Seq
 // -----------------------------------------------------------------------------
 typedef struct seq_t {
-  ERROR_HEADER
+  ERROR_HEADER;
   // logical length. While techically this implementation will support up to
   // 2^85 elements in each seq, but we will limit it down to
   // (2^64-1)(UINT64_MAX)(on 64bit machines) in order to keep the `seq_t` as

@@ -23,14 +23,18 @@
 #include <serene/rt/context.h>
 #include <serene/rt/impl/hashmap.h>
 
+#include "acutest.h"
 #include "base.h"
 
-#define HMAP_TESTS(X)                                      \
-  X("hashmap::empty", test_hashmap_empty),                 \
-      X("hashmap::insert_new_kv", test_hashmap_insert_kv), \
-      X("hashmap::many_insert_and_lookup",                 \
-        test_hashmap_many_insert_and_lookup),              \
-      X("hashmap::collision_lookup", test_hashmap_collision_node_lookup)
+#define HMAP_TESTS(X)                                                     \
+  X("hashmap::empty", test_hashmap_empty),                                \
+      X("hashmap::deterministic_hash_fn",                                 \
+        test_hashmap_make_sure_hash_is_deterministic),                    \
+      X("hashmap::insert_new_kv", test_hashmap_insert_kv),                \
+      X("hashmap::many_insert_and_lookup",                                \
+        test_hashmap_many_insert_and_lookup),                             \
+      X("hashmap::collision_lookup", test_hashmap_collision_node_lookup), \
+      X("hashmap::update", test_hashmap_update)
 
 #define HMAP_TEST_LOG(...) DBG("HMAP_TEST", __VA_ARGS__)
 
@@ -47,7 +51,7 @@ static void test_hashmap_empty() {
 
   TEST_CHECK(s.len == 0);
   TEST_CHECK(s.root == nullptr);
-  TEST_CHECK(s.maybe_error == nullptr);
+  // TEST_CHECK(s.maybe_error == nullptr);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
@@ -82,6 +86,21 @@ void test_hashmap_insert_kv() {
   SHUTDOWN_ENGINE(mm, engine);
 }
 
+static void test_hashmap_make_sure_hash_is_deterministic() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+
+  int x = 10;
+
+  for (int i = 0; i < 100; i++) {
+    uint32_t h1 = HMAP_HASH_FN(ctx, &x, sizeof(x));
+    uint32_t h2 = HMAP_HASH_FN(ctx, &x, sizeof(x));
+    TEST_CHECK(h1 == h2);
+  }
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
 static void test_hashmap_many_insert_and_lookup() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
@@ -90,18 +109,16 @@ static void test_hashmap_many_insert_and_lookup() {
 
   // IMPORTANT: hmap stores pointers to hmap_key_t, so these must outlive
   // inserts.
-  int keys[N];
-  hmap_key_t ks[N];
-  hashmap_dummy vals[N];
+  int *keys           = ALLOCN(ctx, int, N);
+  hmap_key_t *ks      = ALLOCN(ctx, hmap_key_t, N);
+  hashmap_dummy *vals = ALLOCN(ctx, hashmap_dummy, N);
 
   hmap_t h = hmap_empty(ctx);
 
   for (int i = 0; i < N; ++i) {
-    keys[i] = i;
-
-    hmap_key_t k_ = {.data = &keys[i], .len = sizeof(keys[i])};
-    // Deal with the const len
-    memcpy(&ks[i], &k_, sizeof(hmap_key_t));
+    keys[i]    = i;
+    ks[i].data = &keys[i];
+    ks[i].len  = sizeof(keys[i]);
 
     vals[i].foo = i;
     vals[i].bar = i * 10;
@@ -111,7 +128,7 @@ static void test_hashmap_many_insert_and_lookup() {
 
   TEST_CHECK(h.len == (size_t)N);
   TEST_CHECK(h.root != nullptr);
-  TEST_CHECK(h.maybe_error == nullptr);
+  // TEST_CHECK(h.maybe_error == nullptr);
 
   // Lookup everything
   for (int i = 0; i < N; ++i) {
@@ -119,8 +136,31 @@ static void test_hashmap_many_insert_and_lookup() {
     TEST_CHECK(p != nullptr);
 
     hashmap_dummy *d = (hashmap_dummy *)p;
+    TEST_ASSERT(d != nullptr);
     TEST_CHECK(d->foo == i);
     TEST_CHECK(d->bar == i * 10);
+  }
+
+  // update the keys (effectively inserting new keys)
+  for (int i = 0; i < N; ++i) {
+    vals[i].foo = i + i;
+    vals[i].bar = i * 10 + i;
+
+    h = hmap_insert(ctx, &h, &ks[i], &vals[i]);
+  }
+
+  TEST_CHECK(h.len == (size_t)N);
+  TEST_CHECK(h.root != nullptr);
+  // TEST_CHECK(h.maybe_error == nullptr);
+
+  // Lookup everything again!
+  for (int i = 0; i < N; ++i) {
+    void *p = hmap_lookup(ctx, &h, &ks[i], nullptr);
+    TEST_CHECK(p != nullptr);
+
+    hashmap_dummy *d = (hashmap_dummy *)p;
+    TEST_CHECK(d->foo == i + i);
+    TEST_CHECK(d->bar == i * 10 + i);
   }
 
   // Missing key returns default value (since nullptr can be a legit value).
@@ -158,12 +198,48 @@ static void test_hashmap_collision_node_lookup() {
 
   TEST_CHECK(h2.len == 2);
   TEST_CHECK(h2.root != nullptr);
-  TEST_CHECK(h2.maybe_error == nullptr);
+  // TEST_CHECK(h2.maybe_error == nullptr);
 
   void *pa = hmap_lookup(ctx, &h2, &ka, nullptr);
   void *pb = hmap_lookup(ctx, &h2, &kb, nullptr);
 
   TEST_CHECK(pa == &va);
+  TEST_CHECK(pb == &vb);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+static void test_hashmap_update() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+
+  hmap_t h = hmap_empty(ctx);
+
+  int a = 111;
+  int b = 222;
+
+  hmap_key_t ka = {.data = &a, .len = sizeof(a)};
+  hmap_key_t kb = {.data = &b, .len = sizeof(b)};
+
+  hashmap_dummy va = {.foo = 1, .bar = 10};
+  hashmap_dummy vb = {.foo = 2, .bar = 20};
+  hashmap_dummy vc = {.foo = 200, .bar = 400};
+
+  // Insert two distinct keys that will almost certainly share the same mocked
+  // hash.
+  hmap_t h1 = hmap_insert(ctx, &h, &ka, &va);
+  hmap_t h2 = hmap_insert(ctx, &h1, &kb, &vb);
+  hmap_t h3 = hmap_insert(ctx, &h2, &ka, &vc);
+
+  TEST_CHECK(h3.len == 2);
+  TEST_CHECK(h3.root != nullptr);
+  // TEST_CHECK(h3.maybe_error == nullptr);
+
+  void *pa = hmap_lookup(ctx, &h3, &ka, nullptr);
+  void *pb = hmap_lookup(ctx, &h3, &kb, nullptr);
+
+  TEST_CHECK(pa == &vc);
   TEST_CHECK(pb == &vb);
 
   RELEASE_CONTEXT(ctx);

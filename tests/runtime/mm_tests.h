@@ -43,9 +43,8 @@ typedef struct mm_64k {
   char foo[0xffff];
 } mm_64k;
 
-static inline size_t padding(size_t size) {
-  return (DEFAULT_BLOCK_ALIGNMENT - (size & DEFAULT_BLOCK_ALIGNMENT - 1U)) &
-         (DEFAULT_BLOCK_ALIGNMENT - 1);
+static inline size_t padding(size_t size, size_t align) {
+  return (align - (size & align - 1U)) & (align - 1);
 }
 
 static void test_mm_allocation() {
@@ -59,7 +58,7 @@ static void test_mm_allocation() {
     d->bar[i] = 'B';
   }
 
-  DBG_HEX(mm->immortal_block, 600);
+  // DBG_HEX(mm->immortal_block, 600);
 
   srn_mm_shutdown(mm);
 }
@@ -79,7 +78,7 @@ static void test_mm_allocation_in_block() {
   srn_block_t *block = srn_mm_get_block(mm, b);
 
   TEST_CHECK(block != nullptr);
-  DBG_HEX(block, 600);
+  // DBG_HEX(block, 600);
 
   srn_mm_shutdown(mm);
 }
@@ -117,13 +116,14 @@ static void test_mm_allocation_multiblock() {
   TEST_CHECK(block->next->next == nullptr);
   TEST_CHECK((uintptr_t)&block->next->base == (uintptr_t)d2);
 
-  TEST_CHECK((uintptr_t)&block->base + 0xffff + padding(0xffffU) ==
+  TEST_CHECK((uintptr_t)&block->base + 0xffff +
+                 padding(sizeof(mm_64k), alignof(mm_64k)) ==
              (uintptr_t)d3);
 
-  DBG_HEX(block, 600);
-  DBG_HEX(((char *)(uintptr_t)&block->base + (uintptr_t)0xfff0), 600);
+  /* DBG_HEX(block, 600); */
+  /* DBG_HEX(((char *)(uintptr_t)&block->base + (uintptr_t)0xfff0), 600); */
 
-  DBG_HEX(block->next, 600);
+  /* DBG_HEX(block->next, 600); */
 
   srn_mm_shutdown(mm);
 }

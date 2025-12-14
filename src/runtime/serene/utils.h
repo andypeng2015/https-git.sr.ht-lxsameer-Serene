@@ -188,7 +188,7 @@ srn_dbg_hexdump_here(FILE *out, const char *file, int line, const char *func,
 // -----------------------------------------------------------------------------
 // Popcount helpers
 // -----------------------------------------------------------------------------
-static inline uint32_t popcnt32(uint32_t x) {
+static inline uint32_t srn_popcnt32(uint32_t x) {
 #if defined(__clang__) || defined(__GNUC__)
   return (uint32_t)__builtin_popcount(x);
 #else
@@ -198,7 +198,7 @@ static inline uint32_t popcnt32(uint32_t x) {
 #endif
 }
 
-static inline uint64_t popcnt64(uint64_t x) {
+static inline uint64_t srn_popcnt64(uint64_t x) {
 #if defined(__GNUC__) || defined(__clang__)
   return (uint64_t)__builtin_popcountll(x);
 #else

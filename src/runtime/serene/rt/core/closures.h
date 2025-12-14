@@ -18,14 +18,13 @@
 
 #pragma once
 
-#include "serene/rt/core/values.h"
+#include "serene/rt/core.h"
 #include "serene/utils.h"
 
 // -----------------------------------------------------------------------------
 // Closure
 // -----------------------------------------------------------------------------
 typedef struct srn_closure_t {
-  srn_header_t *header;
   // Entry point on the closure, duh!
   srn_fnptr_t fn;
   // The context in which this closure is defined. Context contains the
@@ -41,16 +40,3 @@ typedef struct srn_closure_t {
   // based on the hash. Like how Unison does it on syntax level.
   // uint32_t flags;
 } srn_closure_t;
-
-static inline bool srn_is_closure(srn_value_t v) {
-  return ((v & TAG_PRIM_MASK) == TAG_CLOSURE);
-}
-
-static inline srn_closure_t *srn_value_to_closure(srn_value_t v) {
-  if (srn_is_closure(v)) {
-    srn_closure_t *c = srn_value_remove_tag(v);
-    PANIC_IF_NULL(c);
-    return c;
-  }
-  return nullptr;
-}

@@ -17,6 +17,113 @@
  */
 
 #pragma once
-#include "serene/rt/core/closures.h"
-#include "serene/rt/core/lists.h"
-#include "serene/rt/core/values.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#include "llvm-c/Core.h"
+#include "llvm-c/Types.h"
+
+typedef struct srn_context_t srn_context_t;
+typedef struct srn_value_t srn_value_t;
+typedef struct srn_closure_t srn_closure_t;
+
+// -----------------------------------------------------------------------------
+// Internal ABI
+// In C we can't mark fastcc portably; we treat codeptrs as plain fn ptrs.
+// LLVM IR will set calling convention = fastcc on definitions & calls.
+// -----------------------------------------------------------------------------
+typedef srn_value_t (*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv,
+                                   uint32_t argc);
+
+typedef struct srn_src_location_t {
+  // ID of the source buffer that is registered with the source manager
+  uint16_t buffer_id;
+  uint16_t line;
+  uint16_t col;
+  uint16_t len;
+} srn_src_location_t;
+
+// -----------------------------------------------------------------------------
+// Expressions
+// -----------------------------------------------------------------------------
+// Why `size_t`? We want to avoid padding in the expr and value structs so
+// instead of trying to hack it for different platforms, just use the type that
+// makes it padding free
+typedef enum srn_expr_tag_e : size_t {
+  ENIL = 0,
+  EI64,
+  EF64,
+  EAtom,
+  EList,
+  ESeq,
+  EQuote,
+} srn_expr_tag_t;
+
+typedef struct srn_expr_t {
+  srn_expr_tag_t type;
+  // `nullptr` is a valid value and represents an unknown location.
+  srn_src_location_t *loc;
+  // IMPORTANT NOTE: The size of this union should never be larger than a word
+  union {
+    // We represent all the immidiate numbers with this field and cast as we
+    // to an appropriate type. It might change in the future.
+    unsigned long number;
+    void *ptr;
+  } as;
+} srn_expr_t;
+
+_Static_assert(sizeof(((srn_expr_t *)0)->as) == 8,
+               "srn_expr_t's union has the wrong size");
+
+// -----------------------------------------------------------------------------
+// Values
+// This is type will be represented in LLVM like:
+// %srn_value_t = type { i64, ptr, i64 } ; { tag, loc, payload }
+// -----------------------------------------------------------------------------
+
+typedef enum srn_value_tag_e : size_t {
+  VNIL = 0,
+  VI64,
+  VF64,
+  VAtom,
+  VList,
+  VSeq,
+  VQuote,
+  VClosure,
+} srn_value_tag_t;
+
+typedef struct srn_value_t {
+  srn_value_tag_t type;
+  // `nullptr` is a valid value and represents an unknown location.
+  srn_src_location_t *loc;
+
+  // IMPORTANT NOTE: The size of this union should never be larger than a word
+  union {
+    // We represent all the immidiate numbers with this field and cast as we
+    // to an appropriate type. It might change in the future.
+    int64_t i64;
+    srn_closure_t *closure;
+  } as;
+} srn_value_t;
+
+_Static_assert(sizeof(((srn_value_t *)0)->as) == 8,
+               "srn_value_t's union has the wrong size");
+
+// LLVM type for srn_value_t in LLVM IR. { i64, ptr, i64 }
+static inline LLVMTypeRef srn_llvm_value_t(LLVMContextRef llctx) {
+  LLVMTypeRef i64t = LLVMInt64TypeInContext(llctx);
+
+  // opaque ptr
+  LLVMTypeRef i8t  = LLVMInt8TypeInContext(llctx);
+  LLVMTypeRef ptrt = LLVMPointerType(i8t, 0);
+
+  LLVMTypeRef fields[3];
+  fields[0] = i64t; // type tag (srn_value_tag_t as i64)
+  fields[1] = ptrt; // loc pointer
+  fields[2] = i64t; // payload (the union)
+
+  LLVMTypeRef st = LLVMStructCreateNamed(llctx, "srn_value_t");
+  LLVMStructSetBody(st, fields, 3, 0);
+  return st;
+}

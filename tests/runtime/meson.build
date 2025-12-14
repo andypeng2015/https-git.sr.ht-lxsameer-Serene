@@ -16,17 +16,23 @@
 
 # We don't use `meson tests`
 
+test_files = files(
+  'main.c'
+)
+
 runtime_tests = executable(
   'runtime-tests',
-  'main.c',
+  test_files,
+  runtime_files,
   c_args: [
     # '-U_FORTIFY_SOURCE',
     # '-D_FORTIFY_SOURCE=0',
+    '-DSERENE_TESTS',
     '-g3',
     '-O2',
     '-fno-omit-frame-pointer',
   ],
-  link_with: [runtime],
+  #link_with: [runtime],
   dependencies: deps,
   link_args: [
     '-Wl,--no-gc-sections',

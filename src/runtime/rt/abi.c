@@ -23,16 +23,16 @@
 
 #include "config.h"
 #include "serene/rt/context.h"
+#include "serene/rt/core.h"
 #include "serene/rt/core/closures.h"
-#include "serene/rt/core/values.h"
 #include "serene/utils.h"
 
 srn_value_t srn_apply_c(srn_context_t *ctx, srn_value_t fn, srn_value_t *argv,
                         uint32_t argc) {
-  if (!srn_is_closure(fn)) {
+  if (fn.type == VClosure) {
     PANIC_WITH_CTX(ctx, "apply: not a function");
   }
-  srn_closure_t *cl = srn_value_to_closure(fn);
+  srn_closure_t *cl = fn.as.closure;
   if (cl == nullptr) {
     PANIC_WITH_CTX(ctx, "Not a closure value");
   }
