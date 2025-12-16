@@ -22,9 +22,9 @@
 #include <stdlib.h>
 
 #include "config.h"
+#include "serene/rt/closures.h"
 #include "serene/rt/context.h"
 #include "serene/rt/core.h"
-#include "serene/rt/core/closures.h"
 #include "serene/utils.h"
 
 srn_value_t srn_apply_c(srn_context_t *ctx, srn_value_t fn, srn_value_t *argv,

@@ -32,6 +32,6 @@ typedef struct srn_symbol_t {
   srn_namespace_t *ns;
 
   srn_hash_t hash;
-  srn_uid_t id;
+  srn_object_id_t id;
 
 } srn_symbol_t;

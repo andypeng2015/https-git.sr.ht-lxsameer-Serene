@@ -19,8 +19,13 @@
 #pragma once
 
 #include "base.h"
+#include "serene/rt/core.h"
+#include "serene/rt/namespaces.h"
+#include "serene/rt/strings.h"
 
-#define CTX_TESTS(X) X("context::make", test_context_make)
+#define CTX_TESTS(X)                     \
+  X("context::make", test_context_make), \
+      X("context::ns_registeration", test_namespace_registeration)
 
 static void test_context_make() {
   MAKE_ENGINE(mm, engine);
@@ -28,6 +33,25 @@ static void test_context_make() {
   ASSERT_NOT_NULL(ctx);
   ASSERT_NOT_NULL(ctx->engine);
   TEST_CHECK(ctx->parent == nullptr);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+static void test_namespace_registeration() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+
+  srn_value_t name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
+  srn_value_t ns   = srn_namespace_make(ctx, &absurd_metadata, name.as.string);
+
+  TEST_CHECK(ns.type == VNamespace);
+  srn_error_t *err = srn_context_register_namespace(ctx, ns.as.ns);
+
+  TEST_CHECK(err == nullptr);
+
+  TEST_CHECK(ctx->engine->namespaces != nullptr);
+  TEST_CHECK(ctx->engine->namespaces->len == 1);
+
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }

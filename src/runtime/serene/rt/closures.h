@@ -15,9 +15,9 @@
  * You should have received a copy of the GNU General Public License
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
-
 #pragma once
 
+#include "serene/rt/abi.h"
 #include "serene/rt/core.h"
 #include "serene/utils.h"
 

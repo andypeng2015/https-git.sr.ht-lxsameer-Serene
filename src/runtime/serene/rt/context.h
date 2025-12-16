@@ -29,6 +29,9 @@
 #include <stdint.h>
 
 typedef struct srn_engine_t srn_engine_t;
+typedef struct srn_error_t srn_error_t;
+typedef struct srn_namespace_t srn_namespace_t;
+
 typedef size_t srn_block_id_t;
 
 typedef uintptr_t object_id_t;
@@ -68,9 +71,18 @@ typedef struct srn_context_t {
 // memory in, then we need to provide the block id separately.
 // -----------------------------------------------------------------------------
 
-[[gnu::nonnull(1)]] void *srn_allocate(const srn_context_t *ctx, size_t size,
-                                       size_t alignment);
-[[gnu::nonnull(1, 2)]] void srn_release(const srn_context_t *ctx, void *ptr);
+[[gnu::nonnull(1)]]
+void *srn_allocate(const srn_context_t *ctx, size_t size, size_t alignment);
+
+[[gnu::nonnull(1, 2)]]
+void srn_release(const srn_context_t *ctx, void *ptr);
 
 #define ALLOC(ctx, T)     (T *)srn_allocate(ctx, sizeof(T), alignof(T))
 #define ALLOCN(ctx, T, N) (T *)srn_allocate(ctx, sizeof(T) * (N), alignof(T))
+
+// -----------------------------------------------------------------------------
+// Namespace operations
+// -----------------------------------------------------------------------------
+[[gnu::nonnull(1, 2)]]
+srn_error_t *srn_context_register_namespace(srn_context_t *ctx,
+                                            srn_namespace_t *ns);

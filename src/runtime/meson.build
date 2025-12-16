@@ -21,6 +21,8 @@ runtime_files = files(
   'rt/engine.c',
   'rt/context.c',
   'rt/errors.c',
+  'rt/namespaces.c',
+  'rt/strings.c',
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
   'rt/mm/default.c',

@@ -22,18 +22,23 @@
 #include "serene/rt/impl/hashmap.h"
 
 typedef struct srn_value_t srn_value_t;
+typedef struct srn_string_t srn_string_t;
 
 // There's no reason behind this number, just me guessing
 
 #define MAX_NS_NAME_LEN 4096
+
 typedef struct srn_namespace_t {
-  char *name;
+  srn_string_t *name;
   srn_object_id_t id;
   srn_context_t *root_context;
-  hmap_t *sym_table;
+  // A mapping from FQSN (fully qualified symbol name) to (srn_symbol_t *).
+  // Since `hmap_t` hashes out the name, it's really a mapping from unsigned
+  // 32bit integer to symbols
+  hmap_t sym_table;
 } srn_namespace_t;
 
 // Creates a new namespace in the give context. The given context will NOT
 // be the namespace's root context
 srn_value_t srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                               const char *name);
+                               srn_string_t *name);

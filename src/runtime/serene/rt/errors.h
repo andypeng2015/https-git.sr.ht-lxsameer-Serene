@@ -45,6 +45,7 @@ typedef enum srn_error_tag_t {
   CORRUPTED_SEQ,        // When the memory layout of a seq is incorrect
   FAILED_TO_ADD_MODULE, // Failed to add a module to the jit engine
   EMPTY_NAMESPACE_NAME,
+  STRING_LENGTH_LIMIT_EXCEEDED,
 } srn_error_tag_t;
 
 typedef struct srn_error_t {
@@ -55,6 +56,8 @@ typedef struct srn_error_t {
 srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
                              const char *msg);
 
+srn_value_t srn_errors_err_to_value(srn_context_t *ctx,
+                                    srn_metadata_t *metadata, srn_error_t *err);
 // Create an error as a value. In compare to `srn_errors_make` this function
 // populates the `sr_value_t` data structure, so the returning value can be used
 // in Serene lang directly.

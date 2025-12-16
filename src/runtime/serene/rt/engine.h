@@ -21,11 +21,16 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "serene/utils.h"
+
 #define SRN_HASH_TYPE uint32_t
 #define SRN_SEED_TYPE uint32_t
 
 typedef struct srn_jit_t srn_jit_t;
 typedef struct srn_mm_t srn_mm_t;
+typedef struct hmap_t hmap_t;
+typedef struct srn_namespace_t srn_namespace_t;
+typedef struct srn_error_t srn_error_t;
 
 typedef uint64_t srn_object_id_t;
 // Start allocating IDs from 100, earlier IDs are reserved
@@ -68,18 +73,33 @@ typedef struct srn_engine_t {
 
   // Owner of all the loaded source files
   srn_src_manager_t source_manager;
+
+  // A hashmap that maps namespace names to their value. When operating on
+  // this map, e.g. inserting a namespace which will lead to a new `hmap_t`
+  // make sure to lock the spinlock.
+  hmap_t *namespaces;
+  srn_spinlock_t ns_lock;
+
 } srn_engine_t;
 
+// -----------------------------------------------------------------------------
 // Engine's LifeCycle
+// -----------------------------------------------------------------------------
 [[gnu::nonnull(1)]] srn_engine_t *srn_engine_make(srn_mm_t *mm);
 [[gnu::nonnull(1)]] void srn_engine_shutdown(srn_engine_t *engine);
 
+// -----------------------------------------------------------------------------
 // IDs
+// -----------------------------------------------------------------------------
 [[gnu::nonnull(1)]] srn_object_id_t
 srn_allocate_object_id(srn_engine_t *engine);
 
+// -----------------------------------------------------------------------------
 // Source Manager stuff
+// -----------------------------------------------------------------------------
 
+// -----------------------------------------------------------------------------
 // Hashing
+// -----------------------------------------------------------------------------
 [[gnu::nonnull(1)]]
 srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len);

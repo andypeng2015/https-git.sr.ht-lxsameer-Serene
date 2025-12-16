@@ -19,8 +19,12 @@
 #include "serene/rt/context.h"
 
 #include "serene/rt/engine.h"
+#include "serene/rt/impl/hashmap.h"
 #include "serene/rt/mm/interface.h"
+#include "serene/rt/namespaces.h"
+#include "serene/rt/strings.h"
 #include "serene/utils.h"
+#include "string.h"
 
 #if defined(CTX_DEBUG)
 #  define CTX_LOG(FMT, ...) DBG("CTX", FMT __VA_OPT__(, ) __VA_ARGS__)
@@ -72,4 +76,33 @@ void *srn_allocate(const srn_context_t *ctx, size_t size, size_t alignment) {
 void srn_release(const srn_context_t *ctx, void *ptr) {
   // No Op.
   // This is just for future proofing
+}
+
+srn_error_t *srn_context_register_namespace(srn_context_t *ctx,
+                                            srn_namespace_t *ns) {
+  PANIC_IF_NULL(ctx);
+  PANIC_IF_NULL(ns);
+
+  hmap_t m = ctx->engine->namespaces == nullptr ? hmap_empty(ctx)
+                                                : *ctx->engine->namespaces;
+
+  if (ctx->engine->namespaces == nullptr) {
+    // It's the first namespace that we need to register. So we have to allocate
+    // space for the pointer to each head of the hmap_t that we create. We
+    // mutate the same pointer value. So the below allocation is going to be
+    // used over and over again.
+    ctx->engine->namespaces = srn_mm_immortal_allocate_aligned(
+        ctx->engine->mm, sizeof(uintptr_t), alignof(uintptr_t));
+  };
+
+  srn_spinlock_lock(&ctx->engine->ns_lock);
+  hmap_key_t k = {.data = (void *)ns->name, .len = srn_string_length(ns->name)};
+
+  m = hmap_insert(ctx, &m, &k, (void *)ns);
+  // We are mutating the `ctx->engine->namespaces` in place. But the actual
+  // elements of the map are immutable and persistent.
+  memcpy(ctx->engine->namespaces, &m, sizeof(hmap_t));
+
+  srn_spinlock_unlock(&ctx->engine->ns_lock);
+  return nullptr;
 }

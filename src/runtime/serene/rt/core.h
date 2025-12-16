@@ -30,6 +30,7 @@ typedef struct srn_value_t srn_value_t;
 typedef struct srn_closure_t srn_closure_t;
 typedef struct srn_error_t srn_error_t;
 typedef struct srn_namespace_t srn_namespace_t;
+typedef struct srn_string_t srn_string_t;
 
 // -----------------------------------------------------------------------------
 // Internal ABI
@@ -54,6 +55,10 @@ typedef struct srn_metadata_t {
   // to track what value/expression is a descendant of which expression.
   srn_expr_t *raw_expr;
 } srn_metadata_t;
+
+// We use this for testing
+static srn_metadata_t absurd_metadata = {nullptr, nullptr};
+
 // -----------------------------------------------------------------------------
 // Expressions
 // -----------------------------------------------------------------------------
@@ -102,12 +107,13 @@ typedef enum srn_value_tag_e : size_t {
   VQuote,
   VClosure,
   VNamespace,
+  VString,
   VError,
 } srn_value_tag_t;
 
 typedef struct srn_value_t {
   srn_value_tag_t type;
-  srn_metadata_t *info;
+  srn_metadata_t *metadata;
   // IMPORTANT NOTE: The size of this union should never be larger than a word
   union {
     // We represent all the immidiate numbers with this field and cast as we
@@ -115,6 +121,7 @@ typedef struct srn_value_t {
     int64_t i64;
     srn_closure_t *closure;
     srn_namespace_t *ns;
+    srn_string_t *string;
     srn_error_t *error;
   } as;
 } srn_value_t;

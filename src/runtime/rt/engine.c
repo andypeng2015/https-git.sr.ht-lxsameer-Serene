@@ -19,8 +19,11 @@
 #include "serene/rt/engine.h"
 
 #include "serene/jit/jit.h"
+#include "serene/rt/impl/hashmap.h"
 #include "serene/rt/mm/interface.h"
 #include "serene/utils.h"
+
+#include <assert.h>
 
 #define XXH_INLINE_ALL
 #define XXH_STATIC_LINKING_ONLY
@@ -90,7 +93,12 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
   engine->mm = mm;
 
   engine->jit = srn_jit_make(mm);
+  // Since we have no context yet, we set it to null and later on with the first
+  // insert we will populate it.
+  engine->namespaces = nullptr;
+  srn_spinlock_init(&engine->ns_lock);
   atomic_init(&engine->object_id_counter, ENGINE_FIRST_OBJECT_ID);
+
   return engine;
 }
 

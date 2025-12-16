@@ -19,30 +19,32 @@
 
 #include "serene/rt/core.h"
 #include "serene/rt/errors.h"
+#include "serene/rt/strings.h"
 #include "serene/utils.h"
 
 #include <string.h>
 
 srn_value_t srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                               const char *name) {
+                               srn_string_t *name) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(name);
 
   // Empty string is not a valid namespace name
-  if (name[0] == '\0') {
+  if (srn_string_is_empty(name)) {
     return srn_errors_make_error(ctx, metadata, EMPTY_NAMESPACE_NAME, nullptr);
   };
-  srn_namespace_t *ns = ALLOC(ctx, srn_namespace_t);
 
-  strncpy(ns->name, name, strnlen(name, MAX_NS_NAME_LEN));
+  srn_namespace_t *ns = ALLOC(ctx, srn_namespace_t);
+  ns->name            = srn_string_copy(ctx, name);
+
   ns->id           = srn_allocate_object_id(ctx->engine);
   ns->root_context = srn_context_make(ctx->engine);
-  *ns->sym_table   = hmap_empty(ctx);
+  ns->sym_table    = hmap_empty(ctx);
 
   srn_value_t v = {
-      .type  = VNamespace,
-      .info  = metadata,
-      .as.ns = ns,
+      .type     = VNamespace,
+      .metadata = metadata,
+      .as.ns    = ns,
   };
   return v;
 }

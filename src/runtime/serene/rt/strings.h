@@ -22,11 +22,35 @@
 
 // TODO(lxsameer): Implement the WTF8 support based on Rust's implementation
 
+typedef struct srn_context_t srn_context_t;
+typedef struct srn_error_t srn_error_t;
+typedef struct srn_value_t srn_value_t;
+typedef struct srn_metadata_t srn_metadata_t;
+
+// On top of my head no other reason
+#define SRN_STRING_MAX_LEN (1U << 20U)
+
 typedef struct srn_string_t {
-  // The buffer that holds the WTF8 sequence.
-  uint8_t *buffer;
   // Size of the buffer
   size_t size;
   // length of the WTF-8 sequence in bytes
   size_t len;
+  // The buffer that holds the WTF8 sequence.
+  uint8_t buffer[];
 } srn_string_t;
+
+// Create a string from a null terminated C string. IT HAS TO BE NULL TERMINATED
+[[gnu::nonnull(1)]] srn_value_t
+srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata, const char *src);
+
+[[gnu::nonnull(1)]]
+size_t srn_string_size(const srn_string_t *s);
+[[gnu::nonnull(1)]]
+size_t srn_string_length(const srn_string_t *s);
+
+// Copy the `src` string to `dst` string. It's important to note that dst has
+// to be allocated already
+[[gnu::nonnull(1, 2)]]
+srn_string_t *srn_string_copy(srn_context_t *ctx, const srn_string_t *src);
+
+bool srn_string_is_empty(const srn_string_t *s);
