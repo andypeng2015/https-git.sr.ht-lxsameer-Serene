@@ -20,6 +20,7 @@
 #include "serene/rt/context.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/impl/hashmap.h"
+#include "serene/utils.h"
 
 typedef struct srn_value_t srn_value_t;
 typedef struct srn_string_t srn_string_t;
@@ -32,13 +33,19 @@ typedef struct srn_namespace_t {
   srn_string_t *name;
   srn_object_id_t id;
   srn_context_t *root_context;
-  // A mapping from FQSN (fully qualified symbol name) to (srn_symbol_t *).
+  // A mapping symbol names to (srn_value_t with type symbol).
   // Since `hmap_t` hashes out the name, it's really a mapping from unsigned
   // 32bit integer to symbols
   hmap_t sym_table;
+  srn_spinlock_t sym_table_lock;
 } srn_namespace_t;
 
 // Creates a new namespace in the give context. The given context will NOT
 // be the namespace's root context
+[[gnu::nonnull(1)]]
 srn_value_t srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
                                srn_string_t *name);
+[[gnu::nonnull(1, 3)]]
+srn_value_t srn_namespace_intern(srn_context_t *ctx, srn_metadata_t *metadata,
+                                 srn_namespace_t *ns,
+                                 srn_string_t *symbol_name);

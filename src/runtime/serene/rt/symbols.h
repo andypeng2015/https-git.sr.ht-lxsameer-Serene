@@ -17,6 +17,7 @@
  */
 #pragma once
 
+#include "serene/rt/core.h"
 #include "serene/rt/engine.h"
 
 typedef struct srn_string_t srn_string_t;
@@ -31,7 +32,11 @@ typedef struct srn_symbol_t {
   srn_string_t *name;
   srn_namespace_t *ns;
 
-  srn_hash_t hash;
   srn_object_id_t id;
 
 } srn_symbol_t;
+
+// Create a new symbol. IT DOES NOT INTERNALIZE THE SYMBOL.
+[[gnu::nonnull(1, 3, 4)]]
+srn_value_t srn_symbol_make(srn_context_t *ctx, srn_metadata_t *metadata,
+                            srn_namespace_t *ns, srn_string_t *name);

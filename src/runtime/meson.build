@@ -23,6 +23,8 @@ runtime_files = files(
   'rt/errors.c',
   'rt/namespaces.c',
   'rt/strings.c',
+  'rt/symbols.c',
+  'rt/protocols.c',
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
   'rt/mm/default.c',

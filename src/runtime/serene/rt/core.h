@@ -31,6 +31,7 @@ typedef struct srn_closure_t srn_closure_t;
 typedef struct srn_error_t srn_error_t;
 typedef struct srn_namespace_t srn_namespace_t;
 typedef struct srn_string_t srn_string_t;
+typedef struct srn_symbol_t srn_symbol_t;
 
 // -----------------------------------------------------------------------------
 // Internal ABI
@@ -99,6 +100,8 @@ _Static_assert(sizeof(((srn_expr_t *)0)->as) == 8,
 
 typedef enum srn_value_tag_e : size_t {
   VNIL = 0,
+  VTrue,
+  VFalse,
   VI64,
   VF64,
   VAtom,
@@ -108,6 +111,8 @@ typedef enum srn_value_tag_e : size_t {
   VClosure,
   VNamespace,
   VString,
+  VSymbol,
+  // VError should be last
   VError,
 } srn_value_tag_t;
 
@@ -122,12 +127,17 @@ typedef struct srn_value_t {
     srn_closure_t *closure;
     srn_namespace_t *ns;
     srn_string_t *string;
+    srn_symbol_t *symbol;
     srn_error_t *error;
   } as;
 } srn_value_t;
 
 _Static_assert(sizeof(((srn_value_t *)0)->as) == 8,
                "srn_value_t's union has the wrong size");
+
+static srn_value_t nil_v   = {.type = VNIL};
+static srn_value_t true_v  = {.type = VTrue};
+static srn_value_t false_v = {.type = VFalse};
 
 // LLVM type for srn_value_t in LLVM IR. { i64, ptr, i64 }
 static inline LLVMTypeRef srn_llvm_value_t(LLVMContextRef llctx) {

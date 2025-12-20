@@ -19,7 +19,9 @@
 
 #include "serene/rt/core.h"
 #include "serene/rt/errors.h"
+#include "serene/rt/impl/hashmap.h"
 #include "serene/rt/strings.h"
+#include "serene/rt/symbols.h"
 #include "serene/utils.h"
 
 #include <string.h>
@@ -41,10 +43,43 @@ srn_value_t srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
   ns->root_context = srn_context_make(ctx->engine);
   ns->sym_table    = hmap_empty(ctx);
 
+  srn_spinlock_init(&ns->sym_table_lock);
+
   srn_value_t v = {
       .type     = VNamespace,
       .metadata = metadata,
       .as.ns    = ns,
   };
   return v;
+}
+
+srn_value_t srn_namespace_intern(srn_context_t *ctx, srn_metadata_t *metadata,
+                                 srn_namespace_t *ns,
+                                 srn_string_t *symbol_name) {
+  PANIC_IF_NULL(ctx);
+  PANIC_IF_NULL(ns);
+  PANIC_IF_NULL(symbol_name);
+
+  if (srn_string_is_empty(symbol_name)) {
+    return srn_errors_make_error(ctx, metadata, EMPTY_SYMBOL_NAME, nullptr);
+  };
+
+  hmap_key_t lookup_key = {.data = &symbol_name->buffer,
+                           .len  = symbol_name->size};
+  void *result = hmap_lookup(ctx, &ns->sym_table, &lookup_key, nullptr);
+
+  if (result != nullptr) {
+    // found the symbol, we just have to return it.
+    return *(srn_value_t *)result;
+  }
+
+  srn_spinlock_lock(&ns->sym_table_lock);
+  // Couldn't find the symbol in the sym table, so it's a new symbol, insert it
+  // in the table and return it
+  srn_value_t *sym = ALLOC(ctx, srn_value_t);
+  *sym             = srn_symbol_make(ctx, metadata, ns, symbol_name);
+
+  ns->sym_table = hmap_insert(ctx, &ns->sym_table, &lookup_key, (void *)sym);
+  srn_spinlock_unlock(&ns->sym_table_lock);
+  return *sym;
 }

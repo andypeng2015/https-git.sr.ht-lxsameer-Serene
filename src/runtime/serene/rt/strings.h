@@ -54,3 +54,4 @@ size_t srn_string_length(const srn_string_t *s);
 srn_string_t *srn_string_copy(srn_context_t *ctx, const srn_string_t *src);
 
 bool srn_string_is_empty(const srn_string_t *s);
+bool srn_string_eq(const srn_string_t *a, const srn_string_t *b);

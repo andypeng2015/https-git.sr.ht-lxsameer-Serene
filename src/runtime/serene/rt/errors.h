@@ -45,6 +45,7 @@ typedef enum srn_error_tag_t {
   CORRUPTED_SEQ,        // When the memory layout of a seq is incorrect
   FAILED_TO_ADD_MODULE, // Failed to add a module to the jit engine
   EMPTY_NAMESPACE_NAME,
+  EMPTY_SYMBOL_NAME,
   STRING_LENGTH_LIMIT_EXCEEDED,
 } srn_error_tag_t;
 

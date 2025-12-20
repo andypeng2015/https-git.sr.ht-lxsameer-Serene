@@ -72,3 +72,11 @@ srn_value_t srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata,
       .type = VString, .metadata = metadata, .as.string = string};
   return string_value;
 }
+
+bool srn_string_eq(const srn_string_t *a, const srn_string_t *b) {
+  if (a == nullptr || b == nullptr || (a->size != b->size)) {
+    return false;
+  }
+
+  return memcmp(&a->buffer, &b->buffer, a->size) == 0;
+}
