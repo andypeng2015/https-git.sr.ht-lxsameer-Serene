@@ -39,15 +39,15 @@ srn_value_ref srn_value_eq(srn_context_t *ctx, const srn_value_ref a,
   switch (a->type) {
   case VSymbol:
     // Pointer equality
-    return equality_to_value(VALUE_AS_SYMBOL(a) == VALUE_AS_SYMBOL(b));
+    return equality_to_value(AS_SYMBOL(a) == AS_SYMBOL(b));
   case VString:
-    srn_string_t *str_a = VALUE_AS_STRING(a);
-    srn_string_t *str_b = VALUE_AS_STRING(b);
+    srn_string_t *str_a = AS_STRING(a);
+    srn_string_t *str_b = AS_STRING(b);
 
     return equality_to_value(srn_string_eq(str_a, str_b));
   case VError:
     // Pointer equality
-    return equality_to_value(VALUE_AS_ERROR(a) == VALUE_AS_ERROR(b));
+    return equality_to_value(AS_ERROR(a) == AS_ERROR(b));
   default:
     return &false_v;
   }

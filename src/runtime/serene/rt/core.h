@@ -32,14 +32,14 @@ typedef struct srn_error_t srn_error_t;
 typedef struct srn_namespace_t srn_namespace_t;
 typedef struct srn_string_t srn_string_t;
 typedef struct srn_symbol_t srn_symbol_t;
-
+typedef srn_value_t *srn_value_ref;
 // -----------------------------------------------------------------------------
 // Internal ABI
 // In C we can't mark fastcc portably; we treat codeptrs as plain fn ptrs.
 // LLVM IR will set calling convention = fastcc on definitions & calls.
 // -----------------------------------------------------------------------------
-typedef srn_value_t (*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv,
-                                   uint32_t argc);
+typedef srn_value_ref (*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv,
+                                     uint32_t argc);
 
 typedef struct srn_src_location_t {
   // ID of the source buffer that is registered with the source manager
@@ -132,8 +132,6 @@ typedef struct srn_value_t {
   } as;
 } srn_value_t;
 
-typedef srn_value_t *srn_value_ref;
-
 _Static_assert(sizeof(((srn_value_ref)0)->as) == 8,
                "srn_value_t's union has the wrong size");
 
@@ -141,20 +139,20 @@ static srn_value_t nil_v   = {.type = VNil};
 static srn_value_t true_v  = {.type = VTrue};
 static srn_value_t false_v = {.type = VFalse};
 
-#define VALUE_TYPE(value_ref)        ((value_ref)->type)
-#define VALUE_METADATA(value_ref)    ((value_ref)->metadata)
-#define VALUE_IS_A(value_ref, field) (VALUE_TYPE(value_ref) == (field))
-#define VALUE_IS_TRUE(value_ref)     (VALUE_TYPE(value_ref) == VTrue)
-#define VALUE_IS_FALSE(value_ref)    (VALUE_TYPE(value_ref) == VFalse)
-#define VALUE_IS_NIL(value_ref)      (VALUE_TYPE(value_ref) == VNil)
+#define TYPE(value_ref)        ((value_ref)->type)
+#define METADATA(value_ref)    ((value_ref)->metadata)
+#define IS_A(value_ref, field) (TYPE(value_ref) == (field))
+#define IS_TRUE(value_ref)     (TYPE(value_ref) == VTrue)
+#define IS_FALSE(value_ref)    (TYPE(value_ref) == VFalse)
+#define IS_NIL(value_ref)      (TYPE(value_ref) == VNil)
 
-#define VALUE_AS_I64(value_ref)     ((value_ref)->as.i64)
-#define VALUE_AS_F64(value_ref)     ((value_ref)->as.f64)
-#define VALUE_AS_CLOSURE(value_ref) ((value_ref)->as.closure)
-#define VALUE_AS_NS(value_ref)      ((value_ref)->as.ns)
-#define VALUE_AS_STRING(value_ref)  ((value_ref)->as.string)
-#define VALUE_AS_SYMBOL(value_ref)  ((value_ref)->as.symbol)
-#define VALUE_AS_ERROR(value_ref)   ((value_ref)->as.error)
+#define AS_I64(value_ref)     ((value_ref)->as.i64)
+#define AS_F64(value_ref)     ((value_ref)->as.f64)
+#define AS_CLOSURE(value_ref) ((value_ref)->as.closure)
+#define AS_NS(value_ref)      ((value_ref)->as.ns)
+#define AS_STRING(value_ref)  ((value_ref)->as.string)
+#define AS_SYMBOL(value_ref)  ((value_ref)->as.symbol)
+#define AS_ERROR(value_ref)   ((value_ref)->as.error)
 
 // Creates a new serene value. We always heap allocate the values. So, ANY value
 // creation should go through this function
