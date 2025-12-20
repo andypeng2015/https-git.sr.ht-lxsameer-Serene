@@ -23,6 +23,7 @@
 #include "serene/utils.h"
 
 typedef struct srn_value_t srn_value_t;
+typedef struct srn_value_t *srn_value_ref;
 typedef struct srn_string_t srn_string_t;
 
 // There's no reason behind this number, just me guessing
@@ -43,9 +44,9 @@ typedef struct srn_namespace_t {
 // Creates a new namespace in the give context. The given context will NOT
 // be the namespace's root context
 [[gnu::nonnull(1)]]
-srn_value_t srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                               srn_string_t *name);
+srn_value_ref srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
+                                 srn_string_t *name);
 [[gnu::nonnull(1, 3)]]
-srn_value_t srn_namespace_intern(srn_context_t *ctx, srn_metadata_t *metadata,
-                                 srn_namespace_t *ns,
-                                 srn_string_t *symbol_name);
+srn_value_ref srn_namespace_intern(srn_context_t *ctx, srn_metadata_t *metadata,
+                                   srn_namespace_t *ns,
+                                   srn_string_t *symbol_name);

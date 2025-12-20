@@ -99,12 +99,11 @@ _Static_assert(sizeof(((srn_expr_t *)0)->as) == 8,
 // -----------------------------------------------------------------------------
 
 typedef enum srn_value_tag_e : size_t {
-  VNIL = 0,
+  VNil = 0,
   VTrue,
   VFalse,
   VI64,
   VF64,
-  VAtom,
   VList,
   VSeq,
   VQuote,
@@ -124,6 +123,7 @@ typedef struct srn_value_t {
     // We represent all the immidiate numbers with this field and cast as we
     // to an appropriate type. It might change in the future.
     int64_t i64;
+    double f64;
     srn_closure_t *closure;
     srn_namespace_t *ns;
     srn_string_t *string;
@@ -132,12 +132,35 @@ typedef struct srn_value_t {
   } as;
 } srn_value_t;
 
-_Static_assert(sizeof(((srn_value_t *)0)->as) == 8,
+typedef srn_value_t *srn_value_ref;
+
+_Static_assert(sizeof(((srn_value_ref)0)->as) == 8,
                "srn_value_t's union has the wrong size");
 
-static srn_value_t nil_v   = {.type = VNIL};
+static srn_value_t nil_v   = {.type = VNil};
 static srn_value_t true_v  = {.type = VTrue};
 static srn_value_t false_v = {.type = VFalse};
+
+#define VALUE_TYPE(value_ref)        ((value_ref)->type)
+#define VALUE_METADATA(value_ref)    ((value_ref)->metadata)
+#define VALUE_IS_A(value_ref, field) (VALUE_TYPE(value_ref) == (field))
+#define VALUE_IS_TRUE(value_ref)     (VALUE_TYPE(value_ref) == VTrue)
+#define VALUE_IS_FALSE(value_ref)    (VALUE_TYPE(value_ref) == VFalse)
+#define VALUE_IS_NIL(value_ref)      (VALUE_TYPE(value_ref) == VNil)
+
+#define VALUE_AS_I64(value_ref)     ((value_ref)->as.i64)
+#define VALUE_AS_F64(value_ref)     ((value_ref)->as.f64)
+#define VALUE_AS_CLOSURE(value_ref) ((value_ref)->as.closure)
+#define VALUE_AS_NS(value_ref)      ((value_ref)->as.ns)
+#define VALUE_AS_STRING(value_ref)  ((value_ref)->as.string)
+#define VALUE_AS_SYMBOL(value_ref)  ((value_ref)->as.symbol)
+#define VALUE_AS_ERROR(value_ref)   ((value_ref)->as.error)
+
+// Creates a new serene value. We always heap allocate the values. So, ANY value
+// creation should go through this function
+[[nodiscard]] [[gnu::nonnull(1)]] [[gnu::returns_nonnull]]
+srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag,
+                            srn_metadata_t *metadata, void *payload);
 
 // LLVM type for srn_value_t in LLVM IR. { i64, ptr, i64 }
 static inline LLVMTypeRef srn_llvm_value_t(LLVMContextRef llctx) {

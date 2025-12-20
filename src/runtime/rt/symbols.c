@@ -23,8 +23,8 @@
 #include "serene/rt/strings.h"
 #include "serene/utils.h"
 
-srn_value_t srn_symbol_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                            srn_namespace_t *ns, srn_string_t *name) {
+srn_value_ref srn_symbol_make(srn_context_t *ctx, srn_metadata_t *metadata,
+                              srn_namespace_t *ns, srn_string_t *name) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(ns);
   PANIC_IF_NULL(name);
@@ -35,6 +35,5 @@ srn_value_t srn_symbol_make(srn_context_t *ctx, srn_metadata_t *metadata,
   sym->ns = ns;
   sym->id = srn_allocate_object_id(ctx->engine);
 
-  srn_value_t v = {.type = VSymbol, .metadata = metadata, .as.symbol = sym};
-  return v;
+  return srn_value_make(ctx, VSymbol, metadata, (void *)sym);
 }

@@ -47,8 +47,8 @@ srn_string_t *srn_string_copy(srn_context_t *ctx, const srn_string_t *src) {
 
 bool srn_string_is_empty(const srn_string_t *s) { return s->len == 0; }
 
-srn_value_t srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                            const char *src) {
+srn_value_ref srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata,
+                              const char *src) {
   PANIC_IF_NULL(ctx);
   size_t size = strnlen(src, SRN_STRING_MAX_LEN);
   if (size == SRN_STRING_MAX_LEN) {
@@ -68,8 +68,8 @@ srn_value_t srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata,
   string->size = size + 1; // Again null terminator
   memcpy(&string->buffer, src, size);
 
-  srn_value_t string_value = {
-      .type = VString, .metadata = metadata, .as.string = string};
+  srn_value_ref string_value =
+      srn_value_make(ctx, VString, metadata, (void *)string);
   return string_value;
 }
 

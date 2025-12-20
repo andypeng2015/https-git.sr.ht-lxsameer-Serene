@@ -31,20 +31,18 @@ srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
   return err;
 }
 
-srn_value_t srn_errors_make_error(const srn_context_t *ctx,
-                                  srn_metadata_t *metadata, srn_error_tag_t tag,
-                                  const char *msg) {
+srn_value_ref srn_errors_make_error(srn_context_t *ctx,
+                                    srn_metadata_t *metadata,
+                                    srn_error_tag_t tag, const char *msg) {
   PANIC_IF_NULL(metadata);
   srn_error_t *err = srn_errors_make(ctx, tag, msg);
-  srn_value_t v    = {.type = VError, .metadata = metadata, .as.error = err};
-  return v;
+  return srn_value_make(ctx, VError, metadata, (void *)err);
 }
 
-srn_value_t srn_errors_err_to_value(srn_context_t *ctx,
-                                    srn_metadata_t *metadata,
-                                    srn_error_t *err) {
+srn_value_ref srn_errors_err_to_value(srn_context_t *ctx,
+                                      srn_metadata_t *metadata,
+                                      srn_error_t *err) {
   PANIC_IF_NULL(err);
   PANIC_IF_NULL(ctx);
-  srn_value_t v = {.type = VError, .metadata = metadata, .as.error = err};
-  return v;
+  return srn_value_make(ctx, VError, metadata, (void *)err);
 }

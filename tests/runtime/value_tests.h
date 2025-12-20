@@ -35,12 +35,12 @@ static void test_value_basics() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
 
-  srn_value_t x1 = srn_make_i64(ctx, 5);
-  srn_value_t x2 = srn_make_i64(ctx, -15);
+  srn_value_t *x1 = srn_make_i64(ctx, &absurd_metadata, 5);
+  srn_value_t *x2 = srn_make_i64(ctx, &absurd_metadata, -15);
 
-  TEST_CHECK(x1.type == VI64);
-  TEST_CHECK(x1.as.i64 == 5);
-  TEST_CHECK(x2.as.i64 == -15);
+  TEST_CHECK(x1->type == VI64);
+  TEST_CHECK(x1->as.i64 == 5);
+  TEST_CHECK(x2->as.i64 == -15);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);

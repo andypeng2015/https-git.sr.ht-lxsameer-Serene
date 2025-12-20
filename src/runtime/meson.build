@@ -25,6 +25,7 @@ runtime_files = files(
   'rt/strings.c',
   'rt/symbols.c',
   'rt/protocols.c',
+  'rt/core.c',
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
   'rt/mm/default.c',

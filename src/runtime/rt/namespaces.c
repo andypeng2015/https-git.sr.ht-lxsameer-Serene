@@ -26,8 +26,8 @@
 
 #include <string.h>
 
-srn_value_t srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                               srn_string_t *name) {
+srn_value_ref srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
+                                 srn_string_t *name) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(name);
 
@@ -45,17 +45,12 @@ srn_value_t srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
 
   srn_spinlock_init(&ns->sym_table_lock);
 
-  srn_value_t v = {
-      .type     = VNamespace,
-      .metadata = metadata,
-      .as.ns    = ns,
-  };
-  return v;
+  return srn_value_make(ctx, VNamespace, metadata, (void *)ns);
 }
 
-srn_value_t srn_namespace_intern(srn_context_t *ctx, srn_metadata_t *metadata,
-                                 srn_namespace_t *ns,
-                                 srn_string_t *symbol_name) {
+srn_value_ref srn_namespace_intern(srn_context_t *ctx, srn_metadata_t *metadata,
+                                   srn_namespace_t *ns,
+                                   srn_string_t *symbol_name) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(ns);
   PANIC_IF_NULL(symbol_name);
@@ -70,16 +65,15 @@ srn_value_t srn_namespace_intern(srn_context_t *ctx, srn_metadata_t *metadata,
 
   if (result != nullptr) {
     // found the symbol, we just have to return it.
-    return *(srn_value_t *)result;
+    return (srn_value_ref)result;
   }
 
   srn_spinlock_lock(&ns->sym_table_lock);
   // Couldn't find the symbol in the sym table, so it's a new symbol, insert it
   // in the table and return it
-  srn_value_t *sym = ALLOC(ctx, srn_value_t);
-  *sym             = srn_symbol_make(ctx, metadata, ns, symbol_name);
+  srn_value_ref sym = srn_symbol_make(ctx, metadata, ns, symbol_name);
 
   ns->sym_table = hmap_insert(ctx, &ns->sym_table, &lookup_key, (void *)sym);
   srn_spinlock_unlock(&ns->sym_table_lock);
-  return *sym;
+  return sym;
 }

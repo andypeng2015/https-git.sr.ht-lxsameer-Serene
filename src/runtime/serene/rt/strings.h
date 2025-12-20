@@ -25,6 +25,7 @@
 typedef struct srn_context_t srn_context_t;
 typedef struct srn_error_t srn_error_t;
 typedef struct srn_value_t srn_value_t;
+typedef struct srn_value_t *srn_value_ref;
 typedef struct srn_metadata_t srn_metadata_t;
 
 // On top of my head no other reason
@@ -40,7 +41,7 @@ typedef struct srn_string_t {
 } srn_string_t;
 
 // Create a string from a null terminated C string. IT HAS TO BE NULL TERMINATED
-[[gnu::nonnull(1)]] srn_value_t
+[[gnu::nonnull(1)]] srn_value_ref
 srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata, const char *src);
 
 [[gnu::nonnull(1)]]

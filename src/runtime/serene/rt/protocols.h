@@ -20,10 +20,10 @@
 
 typedef struct srn_context_t srn_context_t;
 typedef struct srn_value_t srn_value_t;
-
+typedef struct srn_value_t *srn_value_ref;
 // TODO(lxsameer): This is a short term solution. We need to implement protocols
 // in Serene and use them to implement `eq` functionality.
 
 // Check to values for equality. Return a boolean
-srn_value_t srn_value_eq(srn_context_t *ctx, const srn_value_t *a,
-                         const srn_value_t *b);
+srn_value_ref srn_value_eq(srn_context_t *ctx, const srn_value_ref a,
+                           const srn_value_ref b);
