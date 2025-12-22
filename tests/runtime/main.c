@@ -30,7 +30,7 @@
 #if defined(SERENE_TESTS)
 hmap_hash_t hmap_hash(srn_context_t *ctx, const void *k, size_t len) {
   (void)ctx;
-  if (!k || len == 0) {
+  if (k == nullptr || len == 0) {
     return 1;
   }
 

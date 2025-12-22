@@ -610,3 +610,12 @@ void *hmap_lookup(srn_context_t *ctx, const hmap_t *hmap, const hmap_key_t *k,
   hmap_hash_t hash = hmap_hash(ctx, k->data, k->len);
   return hmap_lookup_in_node(hmap->root, hash, k, 0, default_value);
 }
+
+hmap_key_t *hmap_make_key(srn_context_t *ctx, void *data, size_t len) {
+  PANIC_IF_NULL(ctx);
+  PANIC_IF_NULL(data);
+  hmap_key_t *key = ALLOC(ctx, hmap_key_t);
+  key->data       = data;
+  key->len        = len;
+  return key;
+}

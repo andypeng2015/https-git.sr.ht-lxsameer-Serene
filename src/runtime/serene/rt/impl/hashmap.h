@@ -117,4 +117,9 @@ void *hmap_lookup(srn_context_t *ctx, const hmap_t *hmap, const hmap_key_t *k,
 // This is a simple hack to mock the hash function during tests to force a high
 // collision hashing function. Outside of tests, this will be a wrapper around
 // `srn_hash`.
+[[gnu::nonnull(1)]]
 hmap_hash_t hmap_hash(srn_context_t *ctx, const void *data, size_t len);
+
+// Create a new key out of the given `data`, with the given len.
+[[gnu::nonnull(1, 2)]]
+hmap_key_t *hmap_make_key(srn_context_t *ctx, void *data, size_t len);
