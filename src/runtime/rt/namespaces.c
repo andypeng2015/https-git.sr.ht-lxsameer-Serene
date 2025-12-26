@@ -47,34 +47,3 @@ srn_value_ref srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
 
   return srn_value_make(ctx, VNamespace, metadata, (void *)ns);
 }
-
-srn_value_ref srn_namespace_intern(srn_context_t *ctx, srn_metadata_t *metadata,
-                                   srn_namespace_t *ns,
-                                   srn_string_t *symbol_name) {
-  PANIC_IF_NULL(ctx);
-  PANIC_IF_NULL(ns);
-  PANIC_IF_NULL(symbol_name);
-
-  if (srn_string_is_empty(symbol_name)) {
-    return srn_errors_make_error(ctx, metadata, EMPTY_SYMBOL_NAME, nullptr);
-  };
-
-  hmap_key_t *lookup_key =
-      hmap_make_key(ctx, &symbol_name->buffer, symbol_name->size);
-
-  void *result = hmap_lookup(ctx, &ns->sym_table, lookup_key, nullptr);
-
-  if (result != nullptr) {
-    // found the symbol, we just have to return it.
-    return (srn_value_ref)result;
-  }
-
-  srn_spinlock_lock(&ns->sym_table_lock);
-  // Couldn't find the symbol in the sym table, so it's a new symbol, insert it
-  // in the table and return it
-  srn_value_ref sym = srn_symbol_make(ctx, metadata, ns, symbol_name);
-
-  ns->sym_table = hmap_insert(ctx, &ns->sym_table, lookup_key, (void *)sym);
-  srn_spinlock_unlock(&ns->sym_table_lock);
-  return sym;
-}

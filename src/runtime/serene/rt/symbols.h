@@ -20,23 +20,27 @@
 #include "serene/rt/core.h"
 #include "serene/rt/engine.h"
 
+// Notes:
+// - Symbols are usique per namespace.
+// - NS/Symbol combinations are unique per engine
+// - Symbol's address in memory are their identifier internally
 typedef struct srn_string_t srn_string_t;
 typedef struct srn_namespace_t srn_namespace_t;
 
-// TODO(lxsameer): Create the internalizing process as follows:
-// 1. Each namespace should have a hash table to store a mapping of
-//    hash -> symbol ptr
-// 2. When creating a new symbol, look in that table, if the symbol
-//    is already there, reuse it. Otherwise create it
 typedef struct srn_symbol_t {
   srn_string_t *name;
   srn_namespace_t *ns;
-
-  srn_object_id_t id;
-
 } srn_symbol_t;
 
 // Create a new symbol. IT DOES NOT INTERNALIZE THE SYMBOL.
 [[gnu::nonnull(1, 3, 4)]]
 srn_value_ref srn_symbol_make(srn_context_t *ctx, srn_metadata_t *metadata,
                               srn_namespace_t *ns, srn_string_t *name);
+
+[[gnu::nonnull(1, 3)]]
+srn_value_ref srn_symbol_intern(srn_context_t *ctx, srn_metadata_t *metadata,
+                                srn_namespace_t *ns, srn_string_t *symbol_name);
+
+[[gnu::nonnull(1, 3)]]
+srn_value_ref srn_symbol_gen(srn_context_t *ctx, srn_metadata_t *metadata,
+                             srn_namespace_t *ns, srn_string_t *optional_name);

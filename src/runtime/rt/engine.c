@@ -115,6 +115,6 @@ srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len) {
 
 srn_object_id_t srn_allocate_object_id(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
-  return atomic_fetch_add_explicit(&engine->object_id_counter, 1U,
+  return atomic_fetch_add_explicit(&engine->object_id_counter, 1,
                                    memory_order_relaxed);
 }

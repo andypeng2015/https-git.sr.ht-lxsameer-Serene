@@ -67,6 +67,8 @@ srn_value_ref srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata,
   string->len  = size;
   string->size = size + 1; // Again null terminator
   memcpy(&string->buffer, src, size);
+  // Inject the null terminator at the end of the buffer to make it C friendly
+  string->buffer[string->len] = '\0';
 
   srn_value_ref string_value =
       srn_value_make(ctx, VString, metadata, (void *)string);

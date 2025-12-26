@@ -25,9 +25,7 @@
 #include "serene/rt/strings.h"
 #include "serene/rt/symbols.h"
 
-#define NS_TESTS(X)                   \
-  X("namespace::make", test_ns_make), \
-      X("namespace::intern_symbol", test_symbol_intern)
+#define NS_TESTS(X) X("namespace::make", test_ns_make)
 
 static void test_ns_make() {
   MAKE_ENGINE(mm, engine);
@@ -42,35 +40,6 @@ static void test_ns_make() {
   TEST_CHECK(AS_NS(ns)->sym_table.len == 0);
 
   TEST_CHECK(srn_string_eq(AS_NS(ns)->name, AS_STRING(name)));
-
-  RELEASE_CONTEXT(ctx);
-  SHUTDOWN_ENGINE(mm, engine);
-}
-
-static void test_symbol_intern() {
-  MAKE_ENGINE(mm, engine);
-  MAKE_CONTEXT(engine, ctx);
-
-  srn_value_ref name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
-  srn_value_ref symname = srn_string_make(ctx, &absurd_metadata, "foo");
-
-  srn_value_ref ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
-  TEST_CHECK(ns->type == VNamespace);
-
-  srn_value_ref symbol = srn_namespace_intern(ctx, &absurd_metadata, AS_NS(ns),
-                                              AS_STRING(symname));
-
-  TEST_CHECK(AS_NS(ns)->sym_table.len == 1);
-  TEST_CHECK(IS_A(symbol, VSymbol));
-  TEST_CHECK(srn_string_eq(AS_SYMBOL(symbol)->name, AS_STRING(symname)));
-
-  srn_value_ref symbol1 = srn_namespace_intern(ctx, &absurd_metadata, AS_NS(ns),
-                                               AS_STRING(symname));
-  TEST_CHECK(AS_NS(ns)->sym_table.len == 1);
-  TEST_CHECK(IS_A(symbol1, VSymbol));
-  TEST_CHECK(srn_string_eq(AS_SYMBOL(symbol1)->name, AS_STRING(symname)));
-  srn_value_ref check = srn_value_eq(ctx, symbol, symbol1);
-  TEST_CHECK(IS_TRUE(check));
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
