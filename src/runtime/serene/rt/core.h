@@ -61,38 +61,6 @@ typedef struct srn_metadata_t {
 static srn_metadata_t absurd_metadata = {nullptr, nullptr};
 
 // -----------------------------------------------------------------------------
-// Expressions
-// -----------------------------------------------------------------------------
-// Why `size_t`? We want to avoid padding in the expr and value structs so
-// instead of trying to hack it for different platforms, just use the type that
-// makes it padding free
-typedef enum srn_expr_tag_e : size_t {
-  ENIL = 0,
-  EI64,
-  EF64,
-  EAtom,
-  EList,
-  ESeq,
-  EQuote,
-} srn_expr_tag_t;
-
-typedef struct srn_expr_t {
-  srn_expr_tag_t type;
-  srn_metadata_t *info;
-
-  // IMPORTANT NOTE: The size of this union should never be larger than a word
-  union {
-    // We represent all the immidiate numbers with this field and cast as we
-    // to an appropriate type. It might change in the future.
-    unsigned long number;
-    void *ptr;
-  } as;
-} srn_expr_t;
-
-_Static_assert(sizeof(((srn_expr_t *)0)->as) == 8,
-               "srn_expr_t's union has the wrong size");
-
-// -----------------------------------------------------------------------------
 // Values
 // This is type will be represented in LLVM like:
 // %srn_value_t = type { i64, ptr, i64 } ; { tag, loc, payload }
