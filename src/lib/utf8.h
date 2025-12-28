@@ -25,49 +25,49 @@
 #pragma once
 
 #if defined(_MSC_VER)
-#pragma warning(push)
+#  pragma warning(push)
 
 /* disable warning: no function prototype given: converting '()' to '(void)' */
-#pragma warning(disable : 4255)
+#  pragma warning(disable : 4255)
 
 /* disable warning: '__cplusplus' is not defined as a preprocessor macro,
  * replacing with '0' for '#if/#elif' */
-#pragma warning(disable : 4668)
+#  pragma warning(disable : 4668)
 
 /* disable warning: bytes padding added after construct */
-#pragma warning(disable : 4820)
+#  pragma warning(disable : 4820)
 #endif
 
 #if defined(__cplusplus)
-#if defined(_MSC_VER)
-#define utf8_cplusplus _MSVC_LANG
-#else
-#define utf8_cplusplus __cplusplus
-#endif
+#  if defined(_MSC_VER)
+#    define utf8_cplusplus _MSVC_LANG
+#  else
+#    define utf8_cplusplus __cplusplus
+#  endif
 #endif
 
 #include <stddef.h>
 #include <stdlib.h>
 
 #if defined(_MSC_VER)
-#pragma warning(pop)
+#  pragma warning(pop)
 #endif
 
 #if defined(_MSC_VER) && (_MSC_VER < 1920)
 typedef __int32 utf8_int32_t;
 #else
-#include <stdint.h>
+#  include <stdint.h>
 typedef int32_t utf8_int32_t;
 #endif
 
 #if defined(__clang__)
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wold-style-cast"
-#pragma clang diagnostic ignored "-Wcast-qual"
+#  pragma clang diagnostic push
+#  pragma clang diagnostic ignored "-Wold-style-cast"
+#  pragma clang diagnostic ignored "-Wcast-qual"
 
-#if __has_warning("-Wunsafe-buffer-usage")
-#pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
-#endif
+#  if __has_warning("-Wunsafe-buffer-usage")
+#    pragma clang diagnostic ignored "-Wunsafe-buffer-usage"
+#  endif
 #endif
 
 #ifdef utf8_cplusplus
@@ -75,49 +75,49 @@ extern "C" {
 #endif
 
 #if defined(__TINYC__)
-#define UTF8_ATTRIBUTE(a) __attribute((a))
+#  define UTF8_ATTRIBUTE(a) __attribute((a))
 #else
-#define UTF8_ATTRIBUTE(a) __attribute__((a))
+#  define UTF8_ATTRIBUTE(a) __attribute__((a))
 #endif
 
 #if defined(_MSC_VER)
-#define utf8_nonnull
-#define utf8_pure
-#define utf8_restrict __restrict
-#define utf8_weak     __inline
+#  define utf8_nonnull
+#  define utf8_pure
+#  define utf8_restrict __restrict
+#  define utf8_weak     __inline
 #elif defined(__clang__) || defined(__GNUC__)
-#define utf8_nonnull  UTF8_ATTRIBUTE(nonnull)
-#define utf8_pure     UTF8_ATTRIBUTE(pure)
-#define utf8_restrict __restrict__
-#define utf8_weak     UTF8_ATTRIBUTE(weak)
+#  define utf8_nonnull  UTF8_ATTRIBUTE(nonnull)
+#  define utf8_pure     UTF8_ATTRIBUTE(pure)
+#  define utf8_restrict __restrict__
+#  define utf8_weak     UTF8_ATTRIBUTE(weak)
 #elif defined(__TINYC__)
-#define utf8_nonnull UTF8_ATTRIBUTE(nonnull)
-#define utf8_pure    UTF8_ATTRIBUTE(pure)
-#define utf8_restrict
-#define utf8_weak UTF8_ATTRIBUTE(weak)
+#  define utf8_nonnull UTF8_ATTRIBUTE(nonnull)
+#  define utf8_pure    UTF8_ATTRIBUTE(pure)
+#  define utf8_restrict
+#  define utf8_weak UTF8_ATTRIBUTE(weak)
 #elif defined(__IAR_SYSTEMS_ICC__)
-#define utf8_nonnull
-#define utf8_pure     UTF8_ATTRIBUTE(pure)
-#define utf8_restrict __restrict
-#define utf8_weak     UTF8_ATTRIBUTE(weak)
+#  define utf8_nonnull
+#  define utf8_pure     UTF8_ATTRIBUTE(pure)
+#  define utf8_restrict __restrict
+#  define utf8_weak     UTF8_ATTRIBUTE(weak)
 #else
-#error Non clang, non gcc, non MSVC, non tcc, non iar compiler found!
+#  error Non clang, non gcc, non MSVC, non tcc, non iar compiler found!
 #endif
 
 #ifdef utf8_cplusplus
-#define utf8_null NULL
+#  define utf8_null NULL
 #else
-#define utf8_null 0
+#  define utf8_null 0
 #endif
 
 #if defined(utf8_cplusplus) && utf8_cplusplus >= 201402L && \
     (!defined(_MSC_VER) || (defined(_MSC_VER) && _MSC_VER >= 1910))
-#define utf8_constexpr14      constexpr
-#define utf8_constexpr14_impl constexpr
+#  define utf8_constexpr14      constexpr
+#  define utf8_constexpr14_impl constexpr
 #else
 /* constexpr and weak are incompatible. so only enable one of them */
-#define utf8_constexpr14 utf8_weak
-#define utf8_constexpr14_impl
+#  define utf8_constexpr14 utf8_weak
+#  define utf8_constexpr14_impl
 #endif
 
 #if defined(utf8_cplusplus) && utf8_cplusplus >= 202002L && \
@@ -1708,5 +1708,5 @@ utf8rcodepoint(const utf8_int8_t *utf8_restrict str,
 #endif
 
 #if defined(__clang__)
-#pragma clang diagnostic pop
+#  pragma clang diagnostic pop
 #endif

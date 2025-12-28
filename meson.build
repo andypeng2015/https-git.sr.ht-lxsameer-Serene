@@ -121,7 +121,7 @@ deps = [
 ]
 
 
-subdir('src/runtime')
+subdir('src/lib')
 if get_option('with-tests').enabled()
   subdir('tests')
 endif

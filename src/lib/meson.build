@@ -14,6 +14,17 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 
+include_directories('.')
+
+conf_data = configuration_data()
+conf_data.set('SERENE_VERSION', '"@0@"'.format(meson.project_version()))
+
+
+configure_file(
+  output : 'config.h',
+  configuration : conf_data
+)
+
 runtime_include_path = include_directories('.')
 
 runtime_files = files(
@@ -42,15 +53,23 @@ runtime = static_library(
   include_directories: runtime_include_path,
 )
 
-alias_target('runtime', runtime)
-
-include_directories('.')
-
-conf_data = configuration_data()
-conf_data.set('SERENE_VERSION', '"@0@"'.format(meson.project_version()))
-
-
-configure_file(
-  output : 'config.h',
-  configuration : conf_data
+kernel_files = files(
+  'rt/engine.c',
+  'rt/context.c',
+  'rt/errors.c',
+  'rt/impl/seq.c',
+  'rt/impl/hashmap.c',
+  'rt/mm/default.c',
+  'utils.c',
 )
+
+kernel = static_library(
+  'serene.kernel',
+  kernel_files,
+  install : true,
+  dependencies: deps,
+  include_directories: runtime_include_path,
+)
+
+alias_target('runtime', runtime)
+alias_target('kernel', runtime)
