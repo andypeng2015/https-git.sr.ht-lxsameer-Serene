@@ -35,6 +35,7 @@
         let
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
+
             hooks = {
               nixpkgs-fmt.enable = true;
               shellcheck.enable = true;
@@ -49,7 +50,10 @@
                 package = pkgs.llvmPackages_latest.clang-tools;
               };
 
-              dune-fmt.enable = true;
+              lscz-dune-fmt = {
+                name = "dune";
+                entry = "${pkgs.ocamlPackages.dune_3}/bin/dune fmt --root ./lscz";
+              };
             };
           };
 

@@ -1,0 +1,19 @@
+(lang dune 3.20)
+
+(name lscz)
+
+(source
+(uri https://git.sr.ht/~lxsameer/Serene))
+
+(authors "Sameer Rahmani <lxsameer@lxsameer.com>")
+(maintainers "Sameer Rahmani <lxsameer@lxsameer.com>")
+
+(license GPL-2.0-or-later)
+
+(documentation https://serene-lang.org)
+
+(package
+ (name lscz)
+ (synopsis "lxsameer's serene compiler stage zero")
+ (description "lscz is the bootstrap compiler for 'lsc'")
+ (depends ocaml))
