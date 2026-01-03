@@ -14,28 +14,30 @@
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
 project('serene', 'c', 'cpp',
-  version : '0.1',
-  meson_version : '>=1.1',
-  default_options: [
-    'c_std=c23',
-    'cpp_std=c++20',
-    # do a release (optimised) build by default
-    'buildtype=debugoptimized',
-    # turn off asserts etc. in release mode
-    'b_ndebug=if-release',
-    'warning_level=3',
-    'werror=true',
-    'b_lto=false',
-    'b_lundef=false',
-    'b_sanitize=address,undefined',
-  ])
+        version: files('.version')[0],
+        meson_version : '>=1.1',
+        default_options: [
+          'c_std=c23',
+          'cpp_std=c++20',
+          # do a release (optimised) build by default
+          'buildtype=debugoptimized',
+          # turn off asserts etc. in release mode
+          'b_ndebug=if-release',
+          'warning_level=3',
+          'werror=true',
+          'b_lto=false',
+          'b_lundef=false',
+          'b_sanitize=address,undefined',
+        ])
+
+version = meson.project_version()
 
 cc = meson.get_compiler('c')
 
 # in debug mode we automatically enable leak checks
 # also true for 'debugoptimized'
 if get_option('debug')
-    add_project_arguments('-DDEBUG_LEAK', language: [ 'c'])
+  add_project_arguments('-DDEBUG_LEAK', language: [ 'c'])
 endif
 
 
@@ -79,9 +81,9 @@ add_project_arguments(cpp_args, language : 'cpp')
 
 # if we're optimising (eg. release mode) we turn off cast checks and g_asserts
 if get_option('optimization') not in ['0', 'g']
-    add_project_arguments('-DG_DISABLE_CAST_CHECKS', language: ['c'])
-    add_project_arguments('-DG_DISABLE_CHECKS', language: ['c'])
-    add_project_arguments('-DG_DISABLE_ASSERT', language: ['c'])
+  add_project_arguments('-DG_DISABLE_CAST_CHECKS', language: ['c'])
+  add_project_arguments('-DG_DISABLE_CHECKS', language: ['c'])
+  add_project_arguments('-DG_DISABLE_ASSERT', language: ['c'])
 endif
 
 buildtype = get_option('buildtype')
@@ -105,34 +107,57 @@ llvm_dep = dependency(
   modules : ['support', 'core', 'orcjit', 'target', 'asmprinter', 'codegen', 'x86']
 )
 
-# xml_dep = dependency(
-#   'libxml-2.0',
-#   method: 'pkg-config',
-#   static : false,
-#   required : true
-# )
-
-
-
 # Collect all dependencies
 deps = [
   thread_dep,
   llvm_dep,
 ]
 
+include_directories('.')
 
-subdir('src/lib')
-if get_option('with-tests').enabled()
-  subdir('tests')
-endif
+conf_data = configuration_data()
+conf_data.set('SERENE_VERSION', '"@0@"'.format(version))
 
-if get_option('with-benchmarks').enabled()
-  subdir('benchmarks')
-endif
 
-if get_option('with-labs').enabled()
-  subdir('src/lab')
-endif
+configure_file(
+  output : 'config.h',
+  configuration : conf_data
+)
+
+runtime_include_path = include_directories('.')
+
+runtime_files = files(
+  'rt/abi.c',
+  'rt/engine.c',
+  'rt/context.c',
+  'rt/errors.c',
+  'rt/namespaces.c',
+  'rt/strings.c',
+  'rt/symbols.c',
+  'rt/protocols.c',
+  'rt/core.c',
+  'rt/impl/seq.c',
+  'rt/impl/hashmap.c',
+  'rt/mm/default.c',
+  'jit/jit.c',
+  'utils.c',
+
+)
+
+runtime = static_library(
+  'serene.runtime',
+  runtime_files,
+  install : true,
+  dependencies: deps,
+  include_directories: runtime_include_path,
+)
+
+pkg.generate(
+  runtime,
+  name: 'serene.runtime',
+  version: version,
+)
+
 
 summary({
   'C standard'        : get_option('c_std'),
@@ -160,6 +185,4 @@ summary({
   'pthread'           : thread_dep,
   'LLVM'              : llvm_dep.name(),
   'LLVM version'      : llvm_dep.version(),
-  # 'Allocator'         : allocator_dep.name(),
-  # 'Allocator Version' : allocator_dep.version(),
 }, section: 'Dependencies')

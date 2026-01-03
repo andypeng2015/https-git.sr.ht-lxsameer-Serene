@@ -28,22 +28,13 @@
       systems = import inputs.systems;
 
       imports = [
-        inputs.treefmt-nix.flakeModule
-        ./src/nix/clang.nix
-        ./docs/spec
+        # inputs.treefmt-nix.flakeModule
       ];
 
       perSystem = { config, pkgs, self', system, ... }:
         let
-          version = "1.0.0";
-          docs = pkgs.callPackage ./docs/default.nix { inherit version; };
-          utils = pkgs.callPackage ./src/nix/utils.nix { inherit docs; };
-          derivations = pkgs.callPackage ./src/nix/derivations { inherit version; };
-
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
-            # If your hooks are intrusive, avoid running on each commit with a default_states like this:
-            # default_stages = ["manual" "pre-push"];
             hooks = {
               nixpkgs-fmt.enable = true;
               shellcheck.enable = true;
@@ -54,34 +45,22 @@
               };
               clang-format = {
                 enable = true;
-                types_or = pkgs.lib.mkForce [ "c++" ];
+                types_or = pkgs.lib.mkForce [ "c" "c++" ];
                 package = pkgs.llvmPackages_latest.clang-tools;
               };
+
+              dune-fmt.enable = true;
             };
           };
 
-          sereneFor = platform: (pkgs.pkgsCross.${platform}.callPackage ./src/nix/derivations { inherit version; }).serene;
         in
         {
-          devShells.default = self'.devShells.clang.overrideAttrs (drv: {
-            shellHook = drv.shellHook + ''
+          devShells.default = pkgs.mkShell {
+            shellHook = ''
               ${pre-commit-check.shellHook}
             '';
 
-            buildInputs = drv.buildInputs ++ pre-commit-check.enabledPackages;
-          });
-
-          packages.default = derivations.serene;
-          packages.risc64 = sereneFor "riscv64";
-          packages.x86_64-windows = sereneFor "x86_64-windows";
-
-          packages.docs = docs;
-          apps = {
-            # This may need wrangler login
-            deployDocs = {
-              type = "app";
-              program = "${utils.deployDocs}/bin/deploy-docs";
-            };
+            buildInputs = pre-commit-check.enabledPackages;
           };
 
           checks = { };

@@ -13,9 +13,9 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
-{ stdenv, version, python3, fetchurl, python3Packages, ... }:
+{ stdenv, version, python3, fetchurl, python3Packages, wrangler, writeShellApplication, ... }:
 let
-  mkdocs-glightbox = python3Packages.buildPythonPackage rec {
+  mkdocs-glightbox = python3Packages.buildPythonPackage {
     pname = "mkdocs-glightbox";
     version = "0.4.0";
     src = fetchurl {
@@ -37,18 +37,30 @@ let
     mkdocs-glightbox
   ]);
 in
-stdenv.mkDerivation {
-  inherit version;
-  pname = "serene-website";
-  src = ./..;
-  nativeBuildInputs = [ py ];
+rec {
+  deployDocs = writeShellApplication {
+    name = "deploy-docs";
+    runtimeInputs = [ wrangler ];
 
-  buildPhase = ''
-    mkdir -p $out
-    mkdocs build
-  '';
+    text = ''
+      #!${stdenv.shell}
+      ${wrangler}/bin/wrangler pages deploy --project-name serene-lang ${pkg}/docs
+    '';
+  };
+  pkg = stdenv.mkDerivation
+    {
+      inherit version;
+      pname = "serene-website";
+      src = ./..;
+      nativeBuildInputs = [ py ];
 
-  installPhase = ''
-    cp -rv build/docs/ $out/
-  '';
+      buildPhase = ''
+        mkdir -p $out
+        mkdocs build
+      '';
+
+      installPhase = ''
+        cp -rv build/docs/ $out/
+      '';
+    };
 }
