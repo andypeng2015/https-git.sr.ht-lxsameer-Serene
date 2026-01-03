@@ -51,6 +51,7 @@
               };
 
               lscz-dune-fmt = {
+                enable = true;
                 name = "dune";
                 entry = "${pkgs.ocamlPackages.dune_3}/bin/dune fmt --root ./lscz";
               };
