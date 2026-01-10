@@ -21,6 +21,8 @@
     flake-parts.url = "github:hercules-ci/flake-parts";
     treefmt-nix.url = "github:numtide/treefmt-nix";
     pre-commit-hooks.url = "github:cachix/git-hooks.nix";
+    lscz.url = ./lscz;
+    runtime.url = ./runtime;
   };
 
   outputs = inputs:
@@ -49,23 +51,23 @@
                 types_or = pkgs.lib.mkForce [ "c" "c++" ];
                 package = pkgs.llvmPackages_latest.clang-tools;
               };
-
-              lscz-dune-fmt = {
-                enable = true;
-                name = "dune";
-                entry = "${pkgs.ocamlPackages.dune_3}/bin/dune fmt --root ./lscz";
-              };
             };
           };
+
 
         in
         {
           devShells.default = pkgs.mkShell {
+            UTOP_COMMAND = "${pkgs.ocamlPackages.utop}/bin/utop -emacs";
             shellHook = ''
               ${pre-commit-check.shellHook}
             '';
 
-            buildInputs = pre-commit-check.enabledPackages;
+            packages = pre-commit-check.enabledPackages;
+            inputsFrom = [
+              inputs.lscz.outputs.devShells.${system}.default
+              inputs.runtime.outputs.devShells.${system}.default
+            ];
           };
 
           checks = { };

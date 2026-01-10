@@ -16,4 +16,4 @@
  (name lscz)
  (synopsis "lxsameer's serene compiler stage zero")
  (description "lscz is the bootstrap compiler for 'lsc'")
- (depends ocaml))
+ (depends ocaml (alcotest :with-test)))

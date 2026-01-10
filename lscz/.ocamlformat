@@ -1,0 +1,5 @@
+margin = 120
+wrap-comments = true
+comment-check = true
+break-cases = all
+break-struct = force

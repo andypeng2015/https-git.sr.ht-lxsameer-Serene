@@ -32,7 +32,11 @@
         {
           devShells.default = pkgs.mkShell {
             UTOP_COMMAND = "${pkgs.ocamlPackages.utop}/bin/utop -emacs";
-            buildInputs = (with pkgs;[
+            nativeBuildInputs = (with pkgs;[
+              ocamlformat
+              rlwrap
+            ]);
+            packages = (with pkgs.pkgsMusl;[
               ocamlPackages.ocaml
               ocamlPackages.dune_3
               ocamlPackages.findlib
@@ -42,8 +46,11 @@
               ocamlPackages.ocaml-lsp
               ocamlPackages.ppx_stable
               ocamlPackages.ppx_deriving
-              ocamlformat
-              rlwrap
+              ocamlPackages.alcotest
+              musl
+              pkgs.pkgsStatic.openssl
+              pkgs.pkgsStatic.libev
+
             ]);
           };
 
