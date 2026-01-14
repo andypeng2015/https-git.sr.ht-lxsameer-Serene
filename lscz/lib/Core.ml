@@ -15,35 +15,43 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  *)
 
-module type Monad = sig
-  type 'a t
-
-  val return : 'a -> 'a t
-  val ( >>= ) : 'a t -> ('a -> 'b t) -> 'b t
-  val ( >> ) : 'a t -> 'b t -> 'b t
-end
-
 type error = Absurd [@@deriving show]
+
 type source_id = int
-type location = { line : int; col : int; len : int; at : source_id }
-type metadata = { loc : location }
-type 'a resultT = OK of 'a | Err of metadata * error [@@deriving show]
 
-let ok a = Ok a
-let failure m e = Err (m, e)
+type location = {
+  line : int;
+  col : int;
+  len : int;
+  at : source_id;
+}
+[@@deriving show]
 
-module Result : Monad with type 'a t = 'a resultT = struct
-  type 'a t = 'a resultT
+type metadata = { loc : location } [@@deriving show]
 
-  let return a = OK a
+type number_type =
+  | I64
+  | I32
+  | F64
+[@@deriving show]
 
-  let ( >>= ) m f =
-    match m with
-    | OK x -> f x
-    | Err (md, e) -> Err (md, e)
+let metadata_at line col len at = { loc = { line; col; len; at } }
 
-  let ( >> ) a b =
-    match a with
-    | OK _ -> b
-    | Err (md, e) -> Err (md, e)
-end
+(* Technically this is incorrect, but we have to handle the negative case manually *)
+type universe_level = int
+
+type serene_type =
+  | TU of universe_level
+  | TNumber of number_type
+[@@deriving show]
+
+type number =
+  | I64 of int64
+  | I32 of int32
+  | F64 of float
+[@@deriving show]
+
+type expr =
+  | ENumber of metadata * number
+  | EType of metadata * serene_type
+[@@deriving show]
