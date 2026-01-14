@@ -16,7 +16,7 @@ If you need help, or you just want to hang out, you can find us at:
 - *MailingList*: https://sr.ht/~lxsameer/Serene/lists
 
 # License
-Copyright (c) 2019-2025 Sameer Rahmani <lxsameer@gnu.org>
+Copyright (c) 2019-2026 Sameer Rahmani <lxsameer@gnu.org>
 
 *Serene* is free software; you can redistribute it and/or modify
 it under the terms of the GNU General Public License as published by
