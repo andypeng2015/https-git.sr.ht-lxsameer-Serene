@@ -1,0 +1,8 @@
+cradle:
+  cabal:
+    - path: "./src/bin/"
+      component: "exe:lscz"
+    - path: "./src/lib/"
+      component: "lib:serene"
+    - path: "./test/"
+      component: "test:tests"
