@@ -2,6 +2,7 @@
 {-# LANGUAGE FunctionalDependencies #-}
 {-# LANGUAGE ImportQualifiedPost #-}
 {-# LANGUAGE StrictData #-}
+{-# LANGUAGE TemplateHaskellQuotes #-}
 -- Since monad transformers classes have functional dependency
 -- this is safe
 {-# LANGUAGE UndecidableInstances #-}
