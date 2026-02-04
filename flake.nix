@@ -35,6 +35,7 @@
 
       perSystem = { config, pkgs, self', system, ... }:
         let
+
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
 

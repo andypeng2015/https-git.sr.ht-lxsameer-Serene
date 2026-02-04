@@ -46,7 +46,7 @@ pattern EmptyText <- (T.uncons -> Nothing)
 splitTheAtom :: Metadata -> Text -> Result Expr
 splitTheAtom m EmptyText = failure m Can'tParse "Expected an atom, got an empty string"
 splitTheAtom m atom@(x :> _)
-  | x == '-' && x == '+' && isDigit x = failure m TODO "No numbers yet"
+  | x == '-' || x == '+' || isDigit x = failure m TODO "No numbers yet"
   | x == ':' && T.length atom > 1 = failure m TODO "No keywords yet"
   | x == '?' = failure m TODO "No holes yet"
 splitTheAtom m atom = ok $ EAtom m $ Atom atom
