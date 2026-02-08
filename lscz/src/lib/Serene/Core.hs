@@ -23,13 +23,11 @@ import Prelude hiding (absurd, intercalate)
 coreMetadata :: Metadata
 coreMetadata = metadataAt "serene.core" 1 0
 
+-- type BuiltinFunction = Metadata -> Env -> [Expr] -> Evaluation
 
-type BuiltinFunction = Metadata -> Env -> [Expr] -> Evaluation
-
-
--- BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation
-builtin :: Text -> (Metadata -> Env -> [Expr] -> Evaluation) -> Value
-builtin name f = VBuiltinFn coreMetadata (BuiltinFn name f)
+-- -- BuiltinFn Identifier (Metadata -> Env -> [Expr] -> Evaluation
+-- builtin :: Text -> (Metadata -> Env -> [Expr] -> Evaluation) -> Value
+-- builtin name f = VBuiltinFn coreMetadata (BuiltinFn name f)
 
 -- withArity :: Natural -> BuiltinFunction -> BuiltinFunction
 -- withArity arity f = wrapper

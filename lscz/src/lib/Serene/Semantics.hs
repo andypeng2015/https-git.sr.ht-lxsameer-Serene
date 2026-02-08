@@ -59,45 +59,12 @@ defExpr m [R.Atom m' name, stx] = do
 defExpr m _ = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
 
 
--- Since we chose to change the bootstrapping process, we will stick to simple
--- lambda representation. Will keep it here for reference.
--- lambdaExpr :: Metadata -> [Syntax] -> Result Expr
--- lambdaExpr m elems
---   | odd (length elems) = failure m ArityMismatch "'λ' expects even number of arguments"
---   | otherwise = do
---       exprs <- toExprs elems
---       defs <- pairup (chunksOf 2 exprs)
---       ok $ ELambda m defs
---   where
---     pairup :: [[Expr]] -> Result [(Expr, Expr)]
---     pairup [] = ok []
---     pairup ([e, b] : defs) = do
---       rest <- pairup defs
---       ok $ (e, b) : rest
---     pairup _ = $absurd m
-
 lambdaExpr :: Metadata -> [Syntax] -> Result Expr
 lambdaExpr m [params, body] = do
   params' <- syntaxToExpr params
   body' <- syntaxToExpr body
   ok $ ELambda m params' body'
 lambdaExpr m _ = failure m ArityMismatch "'λ' expects exactly two arguments"
-
-
-muExpr :: Metadata -> [Syntax] -> Result Expr
-muExpr m [params, body] = do
-  params' <- syntaxToExpr params
-  body' <- syntaxToExpr body
-  ok $ EMu m params' body'
-muExpr m _ = failure m ArityMismatch "'μ' expects exactly two arguments"
-
-
-letExpr :: Metadata -> [Syntax] -> Result Expr
-letExpr m [params, body] = do
-  params' <- syntaxToExpr params
-  body' <- syntaxToExpr body
-  ok $ ELet m params' body'
-letExpr m _ = failure m ArityMismatch "'let' expects exactly two arguments"
 
 
 readAtomAsNumber :: Text -> Maybe Number
@@ -118,7 +85,7 @@ syntaxToExpr (R.Atom m atom) = do
       if x `elem` ['-', '+'] || isDigit x
         then do
           case readAtomAsNumber atom of
-            Just n -> ok $ ENumber m n
+            Just n -> ok $ ELiteral m $ LNum n
             Nothing -> splitTheAtom m atom
         else splitTheAtom m atom
   where
@@ -127,16 +94,14 @@ syntaxToExpr (R.Atom m atom) = do
       if T.null txt
         then Nothing
         else Just (T.head txt)
-syntaxToExpr (R.String m s) = ok $ EString m s
+syntaxToExpr (R.String m s) = ok $ ELiteral m (LStr $ Str s)
 syntaxToExpr (R.Quote m expr) = do
   expr' <- syntaxToExpr expr
   ok $ EQuote m expr'
-syntaxToExpr (R.QuasiQuote m expr) = do
-  expr' <- syntaxToExpr expr
-  ok $ EQuasiQuote m expr'
+syntaxToExpr (R.QuasiQuote m _) = todo m "quasiquote is not implemented yet"
 syntaxToExpr (R.Vector m es) = do
   elems <- toExprs es
-  ok $ ESeq m elems
+  ok $ ELiteral m $ LSeq elems
 -- Create the Expr nodes for the special forms. There is absolutely
 -- no reason to have special form in Serene. In fact all of these
 -- can be modeled with regular functions. But the goal of the bootstrap
@@ -145,18 +110,18 @@ syntaxToExpr (R.Vector m es) = do
 -- with that
 syntaxToExpr (R.List m (R.Atom _ "def" : xs)) = defExpr m xs
 syntaxToExpr (R.List m (R.Atom _ "λ" : xs)) = lambdaExpr m xs
-syntaxToExpr (R.List m (R.Atom _ "μ" : xs)) = muExpr m xs
-syntaxToExpr (R.List m (R.Atom _ "let" : xs)) = letExpr m xs
 -- Now, just a function application
 syntaxToExpr (R.List m syntaxes) = do
   elems <- toExprs syntaxes
-  ok $ EList m elems
-syntaxToExpr (R.Unquote m stx) = do
-  e <- syntaxToExpr stx
-  ok $ EUnquote m e
-syntaxToExpr (R.UnquoteSplice m stx) = do
-  e <- syntaxToExpr stx
-  ok $ EUnquoteSplice m e
+  ok $ toApp m elems
+  where
+    toApp :: Metadata -> [Expr] -> Expr
+    toApp meta [] = ENil meta
+    toApp meta (e1 : es) = EApp meta e1 es
+syntaxToExpr (R.Unquote m _) = todo m "unquote is not implemented yet"
+syntaxToExpr (R.UnquoteSplice m stx) = todo m "unquote-splice is not implemented yet"
+
+
 toExprs :: [Syntax] -> Result [Expr]
 toExprs = mapM syntaxToExpr
 

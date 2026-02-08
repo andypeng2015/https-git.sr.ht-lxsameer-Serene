@@ -57,13 +57,11 @@ main pipeline compiler = do
               loop compilerState
 
 
-evalMain :: CompilerState -> IO ()
-evalMain = main evalPipeline
-
+-- evalMain :: CompilerState -> IO ()
+-- evalMain = main evalPipeline
 
 analysisMain :: CompilerState -> IO ()
 analysisMain = main analysisPipeline
 
-
-debugMain :: CompilerState -> IO ()
-debugMain = main debugEvalPipeline
+-- debugMain :: CompilerState -> IO ()
+-- debugMain = main debugEvalPipeline

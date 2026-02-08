@@ -43,14 +43,13 @@ makeCompilerState =
     }
 
 
-evalPass :: [Expr] -> PassT IO (Env, [Value])
-evalPass exprs = StateT $ \st -> evaluate st
-  where
-    evaluate :: CompilerState -> ResultIO ((Env, [Value]), CompilerState)
-    evaluate compilerState = do
-      res <- mapEval (root compilerState) exprs
-      ok (res, compilerState)
-
+-- evalPass :: [Expr] -> PassT IO (Env, [Value])
+-- evalPass exprs = StateT $ \st -> evaluate st
+--   where
+--     evaluate :: CompilerState -> ResultIO ((Env, [Value]), CompilerState)
+--     evaluate compilerState = do
+--       res <- mapEval (root compilerState) exprs
+--       ok (res, compilerState)
 
 analysisPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
 analysisPipeline compilerState input =
@@ -63,32 +62,30 @@ analysisPipeline compilerState input =
     compilerState
 
 
-evalPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
-evalPipeline compilerState input =
-  runStateT
-    ( do
-        stxs <- mapStateT transform $ readStringPass input
-        exprs <- mapStateT transform $ analyzePass stxs
-        (env, values) <- evalPass exprs
-        withStateT (\cstate -> cstate {root = env}) $ printerPass values
-    )
-    compilerState
+-- evalPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
+-- evalPipeline compilerState input =
+--   runStateT
+--     ( do
+--         stxs <- mapStateT transform $ readStringPass input
+--         exprs <- mapStateT transform $ analyzePass stxs
+--         (env, values) <- evalPass exprs
+--         withStateT (\cstate -> cstate {root = env}) $ printerPass values
+--     )
+--     compilerState
 
-
-debugEvalPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
-debugEvalPipeline compilerState input =
-  runStateT
-    ( do
-        stxs <- mapStateT transform $ readStringPass input
-        exprs <- mapStateT transform $ analyzePass stxs
-        (env, values) <- evalPass exprs
-        withStateT (\cstate -> cstate {root = env}) $
-          case viaNonEmpty last values of
-            Just v -> debugPrinterPass v
-            Nothing -> pure ""
-    )
-    compilerState
-
+-- debugEvalPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
+-- debugEvalPipeline compilerState input =
+--   runStateT
+--     ( do
+--         stxs <- mapStateT transform $ readStringPass input
+--         exprs <- mapStateT transform $ analyzePass stxs
+--         (env, values) <- evalPass exprs
+--         withStateT (\cstate -> cstate {root = env}) $
+--           case viaNonEmpty last values of
+--             Just v -> debugPrinterPass v
+--             Nothing -> pure ""
+--     )
+--     compilerState
 
 printError :: (Show a) => Text -> a -> IO ()
 printError _ = putTextLn . show @Text
@@ -99,7 +96,7 @@ runMain :: FilePath -> CompilerState -> IO ()
 runMain file state_ = do
   content <- readFileBS file
   code <- wrapper content
-  result <- runResultIO $ run state_ evalPipeline code
+  result <- runResultIO $ run state_ analysisPipeline code
   case result of
     Left err -> printError (decodeUtf8 content) err
     Right (output, _) -> putTextLn output

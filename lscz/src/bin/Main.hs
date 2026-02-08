@@ -41,7 +41,7 @@ commonOptsParser =
           <> metavar "PIPELINE"
           <> value "serene"
           <> showDefault
-          <> value "evaluation"
+          <> value "analysis"
           <> help "What pipeline to use (default 'serene)"
       )
 
@@ -85,7 +85,7 @@ main = execParser opts >>= run
 run :: Command -> IO ()
 run (Repl (CommonOpts {pipeline = p}))
   | p == "analysis" = R.analysisMain makeCompilerState
-  | p == "evaluation" = R.evalMain makeCompilerState
-  | p == "debug" = R.debugMain makeCompilerState
+  -- \| p == "evaluation" = R.evalMain makeCompilerState
+  -- \| p == "debug" = R.debugMain makeCompilerState
   | otherwise = putTextLn "Error: The give pipeline does not exist"
 run (Run file) = runMain file makeCompilerState
