@@ -87,3 +87,12 @@ printerPass x = StateT $ \st -> printInput st
     printEntry = print
     printInput :: CompilerState -> ResultIO (Text, CompilerState)
     printInput compilerState = ok (printEntry x, compilerState)
+
+
+evalPass :: [Expr] -> PassT Identity (Env, [Value])
+evalPass exprs = StateT $ \st -> evaluate st
+  where
+    evaluate :: CompilerState -> Result ((Env, [Value]), CompilerState)
+    evaluate compilerState = do
+      res <- mapEval (root compilerState) exprs
+      ok (res, compilerState)

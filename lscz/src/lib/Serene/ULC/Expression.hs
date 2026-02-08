@@ -102,3 +102,12 @@ eval env (EApp m f arg) = do
       (_, arg') <- eval env' arg
       eval (expand callsiteEnv sym arg') body
     _otherwise -> failure m Can'tCall "Can't call anything beside functions"
+
+
+mapEval :: Env -> [Expr] -> Result (Env, [Value])
+mapEval env = foldlM evalMany (env, [])
+  where
+    evalMany :: (Env, [Value]) -> Expr -> Result (Env, [Value])
+    evalMany (env', values) expr = do
+      (env'', v) <- eval env' expr
+      ok (env'', values ++ [v])

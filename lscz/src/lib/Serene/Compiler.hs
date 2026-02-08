@@ -74,6 +74,18 @@ analysisPipelineULC compilerState input =
     compilerState
 
 
+evalPipelineULC :: CompilerState -> Text -> ResultIO (Text, CompilerState)
+evalPipelineULC compilerState input =
+  runStateT
+    ( do
+        stxs <- mapStateT transform $ readStringPass input
+        exprs <- mapStateT transform $ analyzePass stxs
+        (env, values) <- ULC.evalPass exprs
+        withStateT (\cstate -> cstate {root = env}) $ printerPass values
+    )
+    compilerState
+
+
 -- evalPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
 -- evalPipeline compilerState input =
 --   runStateT
