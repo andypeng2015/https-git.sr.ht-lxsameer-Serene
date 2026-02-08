@@ -42,6 +42,8 @@ library
     Serene.Repl
     Serene.Result
     Serene.Semantics
+    Serene.ULC.Expression
+    Serene.ULC.Semantics
 
   other-modules:      Paths_serene
   autogen-modules:    Paths_serene
@@ -166,6 +168,8 @@ test-suite tests
     Serene.Result
     Serene.ResultTests
     Serene.Semantics
+    Serene.ULC.Expression
+    Serene.ULC.Semantics
 
   autogen-modules:    Paths_serene
   hs-source-dirs:     src/lib test/

@@ -16,6 +16,7 @@ import Serene.Pipeline
 import Serene.Reader
 import Serene.Result
 import Serene.Semantics
+import Serene.ULC.Semantics qualified as ULC
 
 
 rootEnvironment :: Env
@@ -58,6 +59,17 @@ analysisPipeline compilerState input =
         stxs <- mapStateT transform $ readStringPass input
         exprs <- mapStateT transform $ analyzePass stxs
         withStateT id $ printerPass exprs
+    )
+    compilerState
+
+
+analysisPipelineULC :: CompilerState -> Text -> ResultIO (Text, CompilerState)
+analysisPipelineULC compilerState input =
+  runStateT
+    ( do
+        stxs <- mapStateT transform $ readStringPass input
+        exprs <- mapStateT transform $ ULC.analyzePass stxs
+        withStateT id $ ULC.printerPass exprs
     )
     compilerState
 

@@ -85,6 +85,7 @@ main = execParser opts >>= run
 run :: Command -> IO ()
 run (Repl (CommonOpts {pipeline = p}))
   | p == "analysis" = R.analysisMain makeCompilerState
+  | p == "analysisULC" = R.analysisULCMain makeCompilerState
   -- \| p == "evaluation" = R.evalMain makeCompilerState
   -- \| p == "debug" = R.debugMain makeCompilerState
   | otherwise = putTextLn "Error: The give pipeline does not exist"

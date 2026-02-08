@@ -63,5 +63,9 @@ main pipeline compiler = do
 analysisMain :: CompilerState -> IO ()
 analysisMain = main analysisPipeline
 
+
+analysisULCMain :: CompilerState -> IO ()
+analysisULCMain = main analysisPipelineULC
+
 -- debugMain :: CompilerState -> IO ()
 -- debugMain = main debugEvalPipeline

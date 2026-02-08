@@ -53,6 +53,17 @@ data Syntax
   deriving anyclass (NFData)
 
 
+instance HasMetadata Syntax where
+  metadata (Atom m _) = m
+  metadata (List m _) = m
+  metadata (Quote m _) = m
+  metadata (QuasiQuote m _) = m
+  metadata (Unquote m _) = m
+  metadata (UnquoteSplice m _) = m
+  metadata (Vector m _) = m
+  metadata (String m _) = m
+
+
 type Parser = ParsecT Void Text (R.Reader ParserEnv)
 
 

@@ -305,6 +305,6 @@ instance Printable Expr where
   print (EDef _ name expr) = "(def " <> print name <> " " <> print expr <> ")"
   print (ELiteral _ (LNum (NI n))) = show n
   print (ELiteral _ (LNum (NF f))) = show f
-  print (ELambda _ params body) = "(λ " <> print params <> print body <> ")"
+  print (ELambda _ params body) = "(λ " <> print params <> " " <> print body <> ")"
   print (EAnn _ b v) = "(: " <> print b <> print v <> ")"
-  print (ENil _) = "Nil"
+  print (ENil _) = "nil"
