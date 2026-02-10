@@ -11,44 +11,58 @@ Portability :  portable
 -}
 module Serene.Pipeline where
 
-import Serene.Compiler.State
 import Serene.Expression (Printable (..))
 import Serene.Result
 import Prelude hiding (print)
 
 
-type PassT m = StateT CompilerState (ResultT m)
-type Pass = PassT Identity
+newtype PassT a m b = Pass {runPass :: (Monad m) => a -> ResultT m b}
 
 
-type Pipeline m a b =
-  CompilerState -> a -> m (b, CompilerState)
+type Pass a b = PassT a Identity b
 
 
-textPrinterPass :: (Show a) => a -> PassT IO Text
-textPrinterPass x = StateT $ \st -> printInput st
+instance (Monad m) => Functor (PassT a m) where
+  fmap f (Pass g) = Pass $ \a -> do
+    b <- g a
+    pure $ f b
+
+
+infixl 1 >>>
+(>>>) :: PassT a m b -> PassT b m c -> PassT a m c
+pa >>> pb = Pass $ \a -> do
+  b <- runPass pa a
+  runPass pb b
+
+
+newtype PipelineT a m b = Pipeline {runPipeline :: (Monad m) => a -> ResultT m b}
+type Pipeline a b = PipelineT a Identity b
+
+
+-- type Pipeline m a b =
+--   CompilerState -> a -> m (b, CompilerState)
+
+showPass :: (Show a) => Pass a Text
+showPass = Pass printInput
   where
-    printInput :: CompilerState -> ResultIO (Text, CompilerState)
-    printInput compilerState = ok (show @Text x, compilerState)
+    printInput :: (Show a) => a -> Result Text
+    printInput x = ok $ show @Text x
 
 
-debugPrinterPass :: (Printable a) => a -> PassT IO Text
-debugPrinterPass x = StateT $ \st -> printInput st
+debugPrinterPass :: (Printable a) => Pass a Text
+debugPrinterPass = Pass printInput
   where
     printEntry :: (Printable a) => a -> Text
     printEntry e = "Repr: \n" <> show e <> "\n\n" <> (toText . print) e
-    printInput :: CompilerState -> ResultIO (Text, CompilerState)
-    printInput compilerState = ok (printEntry x, compilerState)
+
+    printInput :: (Printable a) => a -> Result Text
+    printInput = ok . printEntry
 
 
-printerPass :: (Printable a) => a -> PassT IO Text
-printerPass x = StateT $ \st -> printInput st
+printerPass :: (Printable a) => Pass a Text
+printerPass = Pass printInput
   where
     printEntry :: (Printable a) => a -> Text
     printEntry = toText . print
-    printInput :: CompilerState -> ResultIO (Text, CompilerState)
-    printInput compilerState = ok (printEntry x, compilerState)
-
-
-run :: (Monad m) => CompilerState -> Pipeline m a b -> a -> m (b, CompilerState)
-run compilerState pipeline = pipeline compilerState
+    printInput :: (Printable a) => a -> Result Text
+    printInput = ok . printEntry
