@@ -28,7 +28,6 @@ library
     Serene.Builtins
     Serene.Compiler
     Serene.Compiler.Core
-    Serene.Compiler.State
     Serene.Core
     Serene.Diagnostics
     Serene.Environment
@@ -152,7 +151,6 @@ test-suite test-serene
     Serene.Builtins
     Serene.Compiler
     Serene.Compiler.Core
-    Serene.Compiler.State
     Serene.Core
     Serene.Diagnostics
     Serene.Environment

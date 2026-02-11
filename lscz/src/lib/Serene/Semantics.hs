@@ -18,7 +18,6 @@ module Serene.Semantics (
 import Data.Char (isDigit)
 import Data.List.Split
 import Data.Text qualified as T
-import Serene.Compiler.State
 import Serene.Errors
 import Serene.Expression
 import Serene.Metadata

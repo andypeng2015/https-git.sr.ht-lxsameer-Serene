@@ -10,8 +10,6 @@ Portability :  portable
 module Serene.Repl where
 
 import Serene.Compiler
-import Serene.Compiler.State
-import Serene.Expression
 
 import Serene.Core
 import Serene.Pipeline ((|>), (|>>))

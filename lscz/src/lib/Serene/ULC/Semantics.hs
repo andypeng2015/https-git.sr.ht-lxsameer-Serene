@@ -16,7 +16,6 @@ module Serene.ULC.Semantics (
 
 import Data.List qualified as L
 import Data.Text qualified as T
-import Serene.Compiler.State
 import Serene.Errors
 import Serene.Metadata
 import Serene.Pipeline hiding (printerPass)
