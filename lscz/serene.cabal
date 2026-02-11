@@ -144,7 +144,7 @@ executable lscz
 
   default-language:   GHC2021
 
-test-suite tests
+test-suite test-serene
   type:               exitcode-stdio-1.0
   main-is:            Main.hs
   other-modules:
@@ -163,6 +163,7 @@ test-suite tests
     Serene.Kernel
     Serene.Metadata
     Serene.Pipeline
+    Serene.PipelineTests
     Serene.Reader
     Serene.Repl
     Serene.Result

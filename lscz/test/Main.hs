@@ -10,8 +10,8 @@ Portability :  portable
 module Main where
 
 import Serene.ExpressionTests
+import Serene.PipelineTests
 import Serene.ResultTests
-
 import Test.Tasty
 
 
@@ -23,5 +23,6 @@ tests =
   testGroup
     "Tests"
     [ resultTests,
+      pipelineTests,
       expressionTests
     ]

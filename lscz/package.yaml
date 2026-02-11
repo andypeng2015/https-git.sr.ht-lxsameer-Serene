@@ -79,7 +79,7 @@ executables:
     dependencies:
       - serene
 tests:
-  tests:
+  test-serene:
     language: GHC2021
     main: Main.hs
     source-dirs:
