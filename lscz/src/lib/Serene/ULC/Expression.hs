@@ -86,6 +86,11 @@ instance Printable Value where
   print (Nil _) = "nil"
 
 
+instance Printable [Value] where
+  print [] = ""
+  print (v : vs) = print v <> "\n" <> print vs
+
+
 eval :: Env -> Expr -> Result (Env, Value)
 eval env (EAtom m sym) = case lookup env sym of
   Nothing -> failure m Can'tResolveSymbol sym

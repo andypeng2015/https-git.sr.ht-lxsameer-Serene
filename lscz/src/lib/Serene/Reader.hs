@@ -18,11 +18,8 @@ import Data.Char (isPrint, isSpace)
 import Data.Set qualified as Set
 import Data.Text qualified as T
 import Data.Void
-import Serene.Compiler.State
-import Serene.Errors
-import Serene.Metadata
+import Serene.Core
 import Serene.Pipeline
-import Serene.Result
 import Text.Megaparsec hiding (failure)
 import Text.Megaparsec.Char
 import Text.Megaparsec.Char.Lexer qualified as L
@@ -205,12 +202,12 @@ parseText ns content =
    in R.runReader (runParserT allExprs (toString ns) content) pe
 
 
-readStringPass :: Text -> Pass [Syntax]
-readStringPass input = StateT $ \st -> readString st
+readStringPass :: Pass (NamespaceName, Text) (NamespaceName, [Syntax])
+readStringPass = Pass readString
   where
-    readString :: CompilerState -> Result ([Syntax], CompilerState)
-    readString compilerState = case parseText (inNS compilerState) input of
-      Right syntaxes -> ok (syntaxes, compilerState)
+    readString :: (NamespaceName, Text) -> Result (NamespaceName, [Syntax])
+    readString (ns, input) = case parseText ns input of
+      Right syntaxes -> ok (ns, syntaxes)
       Left err -> failure absurdMetadata Can'tParse $ show @Text err
 
 -- readStringPass :: Pass Text [Syntax]

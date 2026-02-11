@@ -126,13 +126,13 @@ toExprs :: [Syntax] -> Result [Expr]
 toExprs = mapM syntaxToExpr
 
 
-analyzePass :: [Syntax] -> Pass [Expr]
-analyzePass syntaxes = StateT $ \st -> analyze st
+analyzePass :: Pass [Syntax] [Expr]
+analyzePass = Pass analyze
   where
-    analyze :: CompilerState -> Result ([Expr], CompilerState)
-    analyze compilerState = do
+    analyze :: [Syntax] -> Result [Expr]
+    analyze syntaxes = do
       exprs <- toExprs syntaxes
-      ok (exprs, compilerState)
+      ok exprs
 
 -- analyzePass :: Pass [Syntax] [Expr]
 -- analyzePass = Pass "Analysis" runPass

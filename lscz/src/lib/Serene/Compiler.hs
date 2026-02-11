@@ -10,38 +10,13 @@
 module Serene.Compiler where
 
 import Control.Monad.State.Strict (mapStateT, withStateT)
-import Serene.Compiler.State
+import Serene.Core
 import Serene.Expression
 import Serene.Pipeline
 import Serene.Reader
-import Serene.Result
 import Serene.Semantics
 import Serene.ULC.Semantics qualified as ULC
 
-
-rootEnvironment :: Env
-rootEnvironment = mempty
-
-
--- mkEnv
---   Nothing
---   []
-
--- Serene.Core.stringType,
--- Serene.Core.atomType,
--- Serene.Core.string,
--- Serene.Core.fn,
--- Serene.Core.quote,
--- Serene.Core.apply,
--- Serene.Core.eval
--- Serene.Core.read
-
-makeCompilerState :: CompilerState
-makeCompilerState =
-  CompilerState
-    { root = rootEnvironment,
-      inNS = "serene.core"
-    }
 
 -- evalPass :: [Expr] -> PassT IO (Env, [Value])
 -- evalPass exprs = StateT $ \st -> evaluate st
@@ -71,16 +46,28 @@ makeCompilerState =
 --     )
 --     compilerState
 
--- evalPipelineULC :: CompilerState -> Text -> ResultIO (Text, CompilerState)
--- evalPipelineULC compilerState input =
---   runStateT
---     ( do
---         stxs <- mapStateT transform $ readStringPass input
---         exprs <- mapStateT transform $ analyzePass stxs
---         (env, values) <- ULC.evalPass exprs
---         withStateT (\cstate -> cstate {root = env}) $ printerPass values
---     )
---     compilerState
+evalPipelineULC :: Pass (NamespaceName, Text) Text
+evalPipelineULC = Pass pipeline
+  where
+    pipeline :: (NamespaceName, Text) -> Result Text
+    pipeline =
+      runPass
+        ( readStringPass
+            |> makePass snd
+            |> ULC.analyzePass
+            |> ULC.evalPass
+            |> makePass snd
+            |> ULC.printerPass
+        )
+
+-- runStateT
+--   ( do
+--       stxs <- mapStateT transform $ readStringPass input
+--       exprs <- mapStateT transform $ analyzePass stxs
+--       (env, values) <- ULC.evalPass exprs
+--       withStateT (\cstate -> cstate {root = env}) $ printerPass values
+--   )
+--   compilerState
 
 -- -- evalPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
 -- -- evalPipeline compilerState input =

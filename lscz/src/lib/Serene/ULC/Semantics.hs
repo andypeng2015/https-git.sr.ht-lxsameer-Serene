@@ -10,6 +10,7 @@ Portability :  portable
 module Serene.ULC.Semantics (
   analyzePass,
   printerPass,
+  evalPass,
   module Serene.ULC.Expression,
 ) where
 
@@ -71,28 +72,27 @@ toExprs :: [Syntax] -> Result [Expr]
 toExprs = mapM syntaxToExpr
 
 
-analyzePass :: [Syntax] -> Pass [Expr]
-analyzePass syntaxes = StateT $ \st -> analyze st
+analyzePass :: Pass [Syntax] [Expr]
+analyzePass = Pass analyze
   where
-    analyze :: CompilerState -> Result ([Expr], CompilerState)
-    analyze compilerState = do
-      exprs <- toExprs syntaxes
-      ok (exprs, compilerState)
+    analyze :: [Syntax] -> Result [Expr]
+    analyze stxs = do
+      exprs <- toExprs stxs
+      ok exprs
 
 
-printerPass :: (Printable a) => a -> PassT IO Text
-printerPass x = StateT $ \st -> printInput st
+-- Just because the Printable typeclass here is different than the original one
+printerPass :: (Printable a) => Pass a Text
+printerPass = makePass printEntry
   where
     printEntry :: (Printable a) => a -> Text
-    printEntry = print
-    printInput :: CompilerState -> ResultIO (Text, CompilerState)
-    printInput compilerState = ok (printEntry x, compilerState)
+    printEntry e = "Repr: \n" <> show e <> "\n\n" <> (toText . print) e
 
 
-evalPass :: [Expr] -> PassT Identity (Env, [Value])
-evalPass exprs = StateT $ \st -> evaluate st
+evalPass :: Pass [Expr] (Env, [Value])
+evalPass = Pass evaluate
   where
-    evaluate :: CompilerState -> Result ((Env, [Value]), CompilerState)
-    evaluate compilerState = do
-      res <- mapEval (root compilerState) exprs
-      ok (res, compilerState)
+    evaluate :: [Expr] -> Result (Env, [Value])
+    evaluate exprs = do
+      res <- mapEval mempty exprs
+      ok res
