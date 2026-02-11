@@ -11,6 +11,7 @@
 module Serene.Core (
   Identifier,
   NamespaceName,
+  HasNamespace (..),
   module Serene.Errors,
   module Serene.Metadata,
   module Serene.Result,
@@ -24,3 +25,7 @@ import Prelude hiding (absurd, intercalate)
 
 type Identifier = Text
 type NamespaceName = Text
+
+
+class HasNamespace a where
+  getNamespaceName :: a -> NamespaceName

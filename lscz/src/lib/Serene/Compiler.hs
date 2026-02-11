@@ -26,25 +26,31 @@ import Serene.ULC.Semantics qualified as ULC
 --       res <- mapEval (root compilerState) exprs
 --       ok (res, compilerState)
 
--- analysisPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
--- analysisPipeline compilerState input =
---   runStateT
---     ( do
---         stxs <- mapStateT transform $ readStringPass input
---         exprs <- mapStateT transform $ analyzePass stxs
---         withStateT id $ printerPass exprs
---     )
---     compilerState
+analysisPipeline :: Pass (NamespaceName, Text) Text
+analysisPipeline = Pass pipeline
+  where
+    pipeline :: (NamespaceName, Text) -> Result Text
+    pipeline =
+      runPass
+        ( readStringPass
+            |> makePass snd
+            |> analyzePass
+            |> printerPass
+        )
 
--- analysisPipelineULC :: CompilerState -> Text -> ResultIO (Text, CompilerState)
--- analysisPipelineULC compilerState input =
---   runStateT
---     ( do
---         stxs <- mapStateT transform $ readStringPass input
---         exprs <- mapStateT transform $ ULC.analyzePass stxs
---         withStateT id $ ULC.printerPass exprs
---     )
---     compilerState
+
+analysisPipelineULC :: Pass (NamespaceName, Text) Text
+analysisPipelineULC = Pass pipeline
+  where
+    pipeline :: (NamespaceName, Text) -> Result Text
+    pipeline =
+      runPass
+        ( readStringPass
+            |> makePass snd
+            |> ULC.analyzePass
+            |> ULC.printerPass
+        )
+
 
 evalPipelineULC :: Pass (NamespaceName, Text) Text
 evalPipelineULC = Pass pipeline
@@ -60,14 +66,6 @@ evalPipelineULC = Pass pipeline
             |> ULC.printerPass
         )
 
--- runStateT
---   ( do
---       stxs <- mapStateT transform $ readStringPass input
---       exprs <- mapStateT transform $ analyzePass stxs
---       (env, values) <- ULC.evalPass exprs
---       withStateT (\cstate -> cstate {root = env}) $ printerPass values
---   )
---   compilerState
 
 -- -- evalPipeline :: CompilerState -> Text -> ResultIO (Text, CompilerState)
 -- -- evalPipeline compilerState input =
@@ -94,8 +92,8 @@ evalPipelineULC = Pass pipeline
 -- --     )
 -- --     compilerState
 
--- printError :: (Show a) => Text -> a -> IO ()
--- printError _ = putTextLn . show @Text
+printError :: (Show a) => Text -> a -> IO ()
+printError _ = putTextLn . show @Text
 
 -- -- Load the given file and runs the main function in it.
 -- runMain :: FilePath -> CompilerState -> IO ()

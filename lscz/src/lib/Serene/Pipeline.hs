@@ -41,6 +41,7 @@ pipeline = parse |> elaborate |> typecheck
 -}
 module Serene.Pipeline where
 
+import Control.Monad
 import Serene.Expression (Printable (..))
 import Serene.Result
 import Prelude hiding (print)
@@ -87,6 +88,30 @@ The operator associates to the left.
 pa |> pb = Pass $ \a -> do
   b <- runPass pa a
   runPass pb b
+
+
+infixl 9 |>>
+
+
+{- | Compose two passes that contain  different inner monads,
+lifting the first pass into the monad of the second.
+
+Requires a natural transformation from @m@ to @n@ via @TransformResult@.
+
+Example:
+
+passA :: Pass a b
+passB :: PassT a IO b
+
+passC :: PassT a IO b
+passC =  passA |>> passB
+-}
+(|>>) ::
+  (Monad m, Monad n, TransformResult m n) =>
+  PassT a m b ->
+  PassT b n c ->
+  PassT a n c
+Pass f |>> Pass g = Pass $ \a -> ((transform . f) >=> g) a
 
 
 showPass :: (Show a) => Pass a Text

@@ -13,8 +13,9 @@ import Serene.Compiler
 import Serene.Compiler.State
 import Serene.Expression
 
+import Serene.Core
+import Serene.Pipeline ((|>), (|>>))
 import Serene.Pipeline qualified as P
-import Serene.Result
 import System.Console.Haskeline
 import System.Environment
 import System.FilePath
@@ -30,42 +31,53 @@ mkSettings home = do
     }
 
 
-type TextPipeline = CompilerState -> Text -> ResultIO (Text, CompilerState)
-
-
-main :: TextPipeline -> CompilerState -> IO ()
-main pipeline compiler = do
+main :: (HasNamespace state) => P.Pass (NamespaceName, Text) (Text, a) -> state -> IO ()
+main pipeline st = do
   home <- getEnv "HOME"
   let settings :: Settings IO = mkSettings $ home </> ".serene.history"
-  runInputT settings $ loop compiler
+  runInputT settings $ loop st
   where
     -- TODO: Choose the correct pipeline based on the command line arguments.
-    loop :: CompilerState -> InputT IO ()
+    loop :: state -> InputT IO ()
     loop s = do
-      minput <- getInputLine . toString $ inNS s <> "> "
+      minput <- getInputLine . toString $ getNamespaceName st <> "> "
       case minput of
         Nothing -> return ()
         Just ":quit" -> return ()
         Just input -> do
-          res <- lift $ runResultIO $ P.run s pipeline (toText input)
+          let res = runIdentity $ runResultT $ P.runPass pipeline (getNamespaceName st, toText input)
           case res of
             Left err -> do
               lift $ printError (toText input) err
               loop s
-            Right (output, compilerState) -> do
+            Right (output, s') -> do
               lift $ putTextLn output
-              loop compilerState
+              loop s'
 
 
--- evalMain :: CompilerState -> IO ()
--- evalMain = main evalPipeline
-
-analysisMain :: CompilerState -> IO ()
-analysisMain = main analysisPipeline
+-- A Dummy ns type for pipelines that don't need a namespace
+-- like untyped lambda calculus
+newtype DummyNS = DummyNS NamespaceName
 
 
-analysisULCMain :: CompilerState -> IO ()
-analysisULCMain = main analysisPipelineULC
+instance HasNamespace DummyNS where
+  getNamespaceName (DummyNS ns) = ns
+
+
+constNSPass :: (HasNamespace a) => a -> P.Pass Text (Text, a)
+constNSPass x = P.Pass $ \y -> ok (y, x)
+
+
+-- analysisMain :: IO ()
+-- analysisMain = main (analysisPipeline)
+
+analysisULCMain :: IO ()
+analysisULCMain =
+  let ns = DummyNS "Seren.ulc"
+   in main (analysisPipelineULC |> constNSPass ns) ns
 
 -- debugMain :: CompilerState -> IO ()
 -- debugMain = main debugEvalPipeline
+
+-- evalMain :: CompilerState -> IO ()
+-- evalMain = main evalPipeline
