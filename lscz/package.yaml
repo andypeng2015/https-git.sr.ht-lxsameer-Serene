@@ -8,7 +8,7 @@ license: GPL-3.0-or-later
 license-file: LICENSE
 author: "Sameer Rahmani"
 maintainer: "Sameer Rahmani"
-copyright: "2019-2025 Sameer Rahmani <lxsameer@lxsameer.com>"
+copyright: "2019-2026 Sameer Rahmani <lxsameer@lxsameer.com>"
 category: "Compiler"
 stability: alpha
 build-type: Simple
