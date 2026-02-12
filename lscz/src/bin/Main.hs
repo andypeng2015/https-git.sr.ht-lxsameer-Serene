@@ -86,7 +86,7 @@ run :: Command -> IO ()
 run (Repl (CommonOpts {pipeline = p}))
   -- \| p == "analysis" = R.analysisMain
   | p == "ULC.analysis" = R.analysisULCMain
-  | p == "ULC.eval" = R.analysisULCMain
+  | p == "ULC.eval" = R.evalULCMain
   -- \| p == "evaluation" = R.evalMain makeCompilerState
   -- \| p == "debug" = R.debugMain makeCompilerState
   | otherwise = putTextLn "Error: The give pipeline does not exist"

@@ -71,8 +71,14 @@ constNSPass x = P.Pass $ \y -> ok (y, x)
 
 analysisULCMain :: IO ()
 analysisULCMain =
-  let ns = DummyNS "Seren.ulc"
+  let ns = DummyNS "seren.ulc"
    in main (analysisPipelineULC |> constNSPass ns) ns
+
+
+evalULCMain :: IO ()
+evalULCMain =
+  let ns = DummyNS "seren.ulc"
+   in main (evalPipelineULC |> constNSPass ns) ns
 
 -- debugMain :: CompilerState -> IO ()
 -- debugMain = main debugEvalPipeline
