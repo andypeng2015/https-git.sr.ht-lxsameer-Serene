@@ -36,15 +36,13 @@ main pipeline st = do
   let settings :: Settings IO = mkSettings $ home </> ".serene.history"
   runInputT settings $ loop st
   where
-    -- TODO: Choose the correct pipeline based on the command line arguments.
-    loop :: state -> InputT IO ()
     loop s = do
-      minput <- getInputLine . toString $ getNamespaceName st <> "> "
+      minput <- getInputLine . toString $ getNamespaceName s <> "> "
       case minput of
         Nothing -> return ()
         Just ":quit" -> return ()
         Just input -> do
-          let res = runIdentity $ runResultT $ P.runPass pipeline (st, toText input)
+          let res = runIdentity $ runResultT $ P.runPass pipeline (s, toText input)
           case res of
             Left err -> do
               lift $ printError (toText input) err
