@@ -55,7 +55,7 @@ syntaxToExpr (R.Atom m atom) = ok $ EAtom m atom
 -- as possible, and having some functions defined in Haskell, help us
 -- with that
 syntaxToExpr (R.List m (R.Atom _ "def" : xs)) = defExpr m xs
-syntaxToExpr (R.List m (R.Atom _ "λ" : xs)) = lambdaExpr m xs
+syntaxToExpr (R.List m (R.Atom _ "l" : xs)) = lambdaExpr m xs
 syntaxToExpr (R.List m syntaxes) = do
   elems <- toExprs syntaxes
   toApp m elems
@@ -71,13 +71,13 @@ toExprs :: [Syntax] -> Result [Expr]
 toExprs = mapM syntaxToExpr
 
 
-analyzePass :: Pass [Syntax] [Expr]
+analyzePass :: Pass (a, [Syntax]) (a, [Expr])
 analyzePass = Pass analyze
   where
-    analyze :: [Syntax] -> Result [Expr]
-    analyze stxs = do
+    analyze :: (a, [Syntax]) -> Result (a, [Expr])
+    analyze (env, stxs) = do
       exprs <- toExprs stxs
-      ok exprs
+      ok (env, exprs)
 
 
 -- Just because the Printable typeclass here is different than the original one
@@ -88,10 +88,10 @@ printerPass = makePass printEntry
     printEntry e = "Repr: \n" <> show e <> "\n\n" <> (toText . print) e
 
 
-evalPass :: Pass [Expr] (Env, [Value])
+evalPass :: Pass (Env, [Expr]) (Env, [Value])
 evalPass = Pass evaluate
   where
-    evaluate :: [Expr] -> Result (Env, [Value])
-    evaluate exprs = do
-      res <- mapEval mempty exprs
+    evaluate :: (Env, [Expr]) -> Result (Env, [Value])
+    evaluate (env, exprs) = do
+      res <- mapEval env exprs
       ok res

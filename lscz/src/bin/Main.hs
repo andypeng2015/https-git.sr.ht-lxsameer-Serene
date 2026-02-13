@@ -85,7 +85,7 @@ main = execParser opts >>= run
 run :: Command -> IO ()
 run (Repl (CommonOpts {pipeline = p}))
   -- \| p == "analysis" = R.analysisMain
-  | p == "ULC.analysis" = R.analysisULCMain
+  -- \| p == "ULC.analysis" = R.analysisULCMain
   | p == "ULC.eval" = R.evalULCMain
   -- \| p == "evaluation" = R.evalMain makeCompilerState
   -- \| p == "debug" = R.debugMain makeCompilerState

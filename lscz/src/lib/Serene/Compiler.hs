@@ -10,6 +10,7 @@
 module Serene.Compiler where
 
 import Control.Monad.State.Strict (mapStateT, withStateT)
+import Data.Bifunctor
 import Serene.Core
 import Serene.Expression
 import Serene.Pipeline
@@ -26,44 +27,42 @@ import Serene.ULC.Semantics qualified as ULC
 --       res <- mapEval (root compilerState) exprs
 --       ok (res, compilerState)
 
-analysisPipeline :: Pass (NamespaceName, Text) Text
-analysisPipeline = Pass pipeline
-  where
-    pipeline :: (NamespaceName, Text) -> Result Text
-    pipeline =
-      runPass
-        ( readStringPass
-            |> makePass snd
-            |> analyzePass
-            |> printerPass
-        )
+-- analysisPipeline :: Pass (NamespaceName, Text) Text
+-- analysisPipeline = Pass pipeline
+--   where
+--     pipeline :: (NamespaceName, Text) -> Result Text
+--     pipeline =
+--       runPass
+--         ( readStringPass
+--             |> makePass snd
+--             |> analyzePass
+--             |> printerPass
+--         )
 
-
-analysisPipelineULC :: Pass (NamespaceName, Text) Text
+analysisPipelineULC :: Pass (ULC.Env, Text) (ULC.Env, Text)
 analysisPipelineULC = Pass pipeline
   where
-    pipeline :: (NamespaceName, Text) -> Result Text
+    env :: ULC.Env
+    env = mempty
+    pipeline :: (ULC.Env, Text) -> Result (ULC.Env, Text)
     pipeline =
       runPass
         ( readStringPass
-            |> makePass snd
             |> ULC.analyzePass
-            |> ULC.printerPass
+            |> makePass (second ULC.print) -- ULC.printerPass
         )
 
 
-evalPipelineULC :: Pass (NamespaceName, Text) Text
+evalPipelineULC :: Pass (ULC.Env, Text) (ULC.Env, Text)
 evalPipelineULC = Pass pipeline
   where
-    pipeline :: (NamespaceName, Text) -> Result Text
+    pipeline :: (ULC.Env, Text) -> Result (ULC.Env, Text)
     pipeline =
       runPass
         ( readStringPass
-            |> makePass snd
             |> ULC.analyzePass
             |> ULC.evalPass
-            |> makePass snd
-            |> ULC.printerPass
+            |> makePass (second ULC.print) -- Pass (\(env, es) -> ok (env, ULC.print es))
         )
 
 

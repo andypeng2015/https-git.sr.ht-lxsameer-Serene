@@ -202,11 +202,11 @@ parseText ns content =
    in R.runReader (runParserT allExprs (toString ns) content) pe
 
 
-readStringPass :: Pass (NamespaceName, Text) (NamespaceName, [Syntax])
+readStringPass :: (HasNamespace a) => Pass (a, Text) (a, [Syntax])
 readStringPass = Pass readString
   where
-    readString :: (NamespaceName, Text) -> Result (NamespaceName, [Syntax])
-    readString (ns, input) = case parseText ns input of
+    readString :: (HasNamespace a) => (a, Text) -> Result (a, [Syntax])
+    readString (ns, input) = case parseText (getNamespaceName ns) input of
       Right syntaxes -> ok (ns, syntaxes)
       Left err -> failure absurdMetadata Can'tParse $ show @Text err
 

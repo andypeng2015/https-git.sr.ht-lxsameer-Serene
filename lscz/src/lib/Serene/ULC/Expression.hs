@@ -12,8 +12,7 @@ Portability :  portable
 module Serene.ULC.Expression where
 
 import Data.List qualified as L
-import Serene.Metadata
-import Serene.Result
+import Serene.Core
 import Prelude hiding (print)
 
 
@@ -47,6 +46,12 @@ lookup (Env {bindings = bs}) sym = L.lookup sym bs
 
 instance Monoid Env where
   mempty = Env {bindings = [], depth = 0}
+
+
+instance HasNamespace Env where
+  getNamespaceName _ = "serene.ulc"
+
+
 data Expr
   = EAtom Metadata Symbol
   | ELambda Metadata Symbol Expr
@@ -82,7 +87,7 @@ instance Printable [Expr] where
 
 
 instance Printable Value where
-  print (Closure _ e s expr) = "(closure: var " <> s <> "| depth " <> (show . depth) e <> print expr <> ")"
+  print (Closure _ e s expr) = "(closure: var " <> s <> "| depth " <> (show . depth) e <> " " <> print expr <> ")"
   print (Nil _) = "nil"
 
 

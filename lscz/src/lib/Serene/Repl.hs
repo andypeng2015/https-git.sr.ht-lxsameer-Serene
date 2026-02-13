@@ -14,6 +14,7 @@ import Serene.Compiler
 import Serene.Core
 import Serene.Pipeline ((|>), (|>>))
 import Serene.Pipeline qualified as P
+import Serene.ULC.Expression qualified as ULC
 import System.Console.Haskeline
 import System.Environment
 import System.FilePath
@@ -29,7 +30,7 @@ mkSettings home = do
     }
 
 
-main :: (HasNamespace state) => P.Pass (NamespaceName, Text) (Text, a) -> state -> IO ()
+main :: (HasNamespace state) => P.Pass (state, Text) (state, Text) -> state -> IO ()
 main pipeline st = do
   home <- getEnv "HOME"
   let settings :: Settings IO = mkSettings $ home </> ".serene.history"
@@ -43,42 +44,47 @@ main pipeline st = do
         Nothing -> return ()
         Just ":quit" -> return ()
         Just input -> do
-          let res = runIdentity $ runResultT $ P.runPass pipeline (getNamespaceName st, toText input)
+          let res = runIdentity $ runResultT $ P.runPass pipeline (st, toText input)
           case res of
             Left err -> do
               lift $ printError (toText input) err
               loop s
-            Right (output, s') -> do
+            Right (s', output) -> do
               lift $ putTextLn output
               loop s'
 
 
 -- A Dummy ns type for pipelines that don't need a namespace
 -- like untyped lambda calculus
-newtype DummyNS = DummyNS NamespaceName
+-- newtype DummyNS = DummyNS NamespaceName
 
+-- instance HasNamespace DummyNS where
+--   getNamespaceName (DummyNS ns) = ns
 
-instance HasNamespace DummyNS where
-  getNamespaceName (DummyNS ns) = ns
-
-
-constNSPass :: (HasNamespace a) => a -> P.Pass Text (Text, a)
-constNSPass x = P.Pass $ \y -> ok (y, x)
-
+-- constNSPass :: (HasNamespace a) => a -> P.Pass (b, Text) (a, Text)
+-- constNSPass x = P.Pass $ \() y -> ok (x, y)
 
 -- analysisMain :: IO ()
 -- analysisMain = main (analysisPipeline)
 
 analysisULCMain :: IO ()
-analysisULCMain =
-  let ns = DummyNS "seren.ulc"
-   in main (analysisPipelineULC |> constNSPass ns) ns
+analysisULCMain = main analysisPipelineULC env
+  where
+    env :: ULC.Env
+    env = mempty
 
+
+-- let ns = DummyNS "serene.ulc"
+--  in main (analysisPipelineULC |> constNSPass ns) ns
 
 evalULCMain :: IO ()
-evalULCMain =
-  let ns = DummyNS "seren.ulc"
-   in main (evalPipelineULC |> constNSPass ns) ns
+evalULCMain = main evalPipelineULC env
+  where
+    env :: ULC.Env
+    env = mempty
+
+-- let ns = DummyNS "serene.ulc"
+--  in main (evalPipelineULC |> constNSPass ns) ns
 
 -- debugMain :: CompilerState -> IO ()
 -- debugMain = main debugEvalPipeline
