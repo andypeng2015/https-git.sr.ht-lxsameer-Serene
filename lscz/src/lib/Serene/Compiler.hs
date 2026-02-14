@@ -12,6 +12,7 @@ module Serene.Compiler where
 import Control.Monad.State.Strict (mapStateT, withStateT)
 import Data.Bifunctor
 import Serene.Core
+import Serene.CoreTT.Semantics qualified as CoreTT
 import Serene.Expression
 import Serene.Pipeline
 import Serene.Reader
@@ -53,6 +54,17 @@ analysisPipelineULC = Pass pipeline
         )
 
 
+evalPipelineCoreTT :: Pass (CoreTT.Env, Text) (CoreTT.Env, Text)
+evalPipelineCoreTT = Pass pipeline
+  where
+    pipeline :: (CoreTT.Env, Text) -> Result (CoreTT.Env, Text)
+    pipeline =
+      runPass
+        ( readStringPass
+            |> CoreTT.analyzePass
+            |> CoreTT.evalPass
+            |> makePass (second CoreTT.print)
+        )
 evalPipelineULC :: Pass (ULC.Env, Text) (ULC.Env, Text)
 evalPipelineULC = Pass pipeline
   where

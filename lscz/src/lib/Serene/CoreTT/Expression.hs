@@ -160,6 +160,10 @@ emptyEnv :: Env
 emptyEnv = Env [] []
 
 
+instance HasNamespace Env where
+  getNamespaceName _ = "serene.corett"
+
+
 envLevel :: Env -> Int
 envLevel Env {typeCtx} = length typeCtx
 

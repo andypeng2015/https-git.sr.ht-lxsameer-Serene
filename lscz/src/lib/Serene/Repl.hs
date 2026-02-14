@@ -12,6 +12,7 @@ module Serene.Repl where
 import Serene.Compiler
 
 import Serene.Core
+import Serene.CoreTT.Expression qualified as CoreTT
 import Serene.Pipeline ((|>), (|>>))
 import Serene.Pipeline qualified as P
 import Serene.ULC.Expression qualified as ULC
@@ -75,6 +76,8 @@ analysisULCMain = main analysisPipelineULC env
 -- let ns = DummyNS "serene.ulc"
 --  in main (analysisPipelineULC |> constNSPass ns) ns
 
+evalCoreTTMain :: IO ()
+evalCoreTTMain = main evalPipelineCoreTT CoreTT.emptyEnv
 evalULCMain :: IO ()
 evalULCMain = main evalPipelineULC env
   where
