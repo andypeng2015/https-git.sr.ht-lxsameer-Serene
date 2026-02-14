@@ -9,6 +9,7 @@ Portability :  portable
 -}
 module Main where
 
+import Serene.CoreTTTests
 import Serene.ExpressionTests
 import Serene.PipelineTests
 import Serene.ResultTests
@@ -24,5 +25,6 @@ tests =
     "Tests"
     [ resultTests,
       pipelineTests,
-      expressionTests
+      expressionTests,
+      coreTTTests
     ]

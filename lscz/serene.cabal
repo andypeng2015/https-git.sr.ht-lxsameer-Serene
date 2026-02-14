@@ -29,6 +29,8 @@ library
     Serene.Compiler
     Serene.Compiler.Core
     Serene.Core
+    Serene.CoreTT.Expression
+    Serene.CoreTT.Semantics
     Serene.Diagnostics
     Serene.Environment
     Serene.Errors
@@ -152,6 +154,9 @@ test-suite test-serene
     Serene.Compiler
     Serene.Compiler.Core
     Serene.Core
+    Serene.CoreTT.Expression
+    Serene.CoreTT.Semantics
+    Serene.CoreTTTests
     Serene.Diagnostics
     Serene.Environment
     Serene.Errors
