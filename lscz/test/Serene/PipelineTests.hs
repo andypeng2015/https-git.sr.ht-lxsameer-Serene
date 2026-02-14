@@ -9,7 +9,11 @@ Portability :  portable
 -}
 module Serene.PipelineTests where
 
+import Serene.Compiler (elaboratePass)
 import Serene.Core
+import Serene.CoreTT.Expression qualified as CoreTT
+import Serene.Expression
+import Serene.Metadata
 import Serene.Pipeline
 import Test.Tasty
 import Test.Tasty.HUnit
@@ -47,5 +51,11 @@ pipelineTests =
               v <- runResultIO $ runPass comp 4
               case v of
                 Right x -> x @=? "4!!"
-                _otherwise -> assertFailure "Should not happen"
+                _otherwise -> assertFailure "Should not happen",
+      testCase "Elaborate high-level serene into CoreTT" $
+        let exprs = [EApp absurdMetadata (EAtom absurdMetadata (Atom "pair")) [EAtom absurdMetadata (Atom "0"), EAtom absurdMetadata (Atom "1")]]
+         in case runResult $ runPass elaboratePass exprs of
+              Right [tm] -> tm @=? CoreTT.Pair absurdMetadata (CoreTT.Var absurdMetadata 0) (CoreTT.Var absurdMetadata 1)
+              Right _ -> assertFailure "Expected a single elaborated term"
+              Left _ -> assertFailure "Expected successful elaboration"
     ]

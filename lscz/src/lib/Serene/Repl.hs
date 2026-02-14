@@ -76,6 +76,10 @@ analysisULCMain = main analysisPipelineULC env
 -- let ns = DummyNS "serene.ulc"
 --  in main (analysisPipelineULC |> constNSPass ns) ns
 
+elaborateCoreTTMain :: IO ()
+elaborateCoreTTMain = main elaboratePipelineCoreTT CoreTT.emptyEnv
+
+
 evalCoreTTMain :: IO ()
 evalCoreTTMain = main evalPipelineCoreTT CoreTT.emptyEnv
 evalULCMain :: IO ()

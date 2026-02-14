@@ -15,7 +15,7 @@ import Serene.Core
 import Serene.CoreTT.Semantics qualified as CoreTT
 import Serene.Expression
 import Serene.Pipeline
-import Serene.Reader
+import Serene.Reader qualified as Reader
 import Serene.Semantics qualified as High
 import Serene.ULC.Semantics qualified as ULC
 
@@ -40,7 +40,7 @@ import Serene.ULC.Semantics qualified as ULC
 --             |> printerPass
 --         )
 
-highAnalyzePass :: Pass (a, [Syntax]) (a, [Expr])
+highAnalyzePass :: Pass (a, [Reader.Syntax]) (a, [Expr])
 highAnalyzePass = Pass analyze
   where
     analyze (state, stxs) = do
@@ -54,7 +54,7 @@ preparePipelineCoreTT = Pass pipeline
     pipeline :: (CoreTT.Env, Text) -> Result (CoreTT.Env, [CoreTT.ElaboratedProgram])
     pipeline =
       runPass
-        ( readStringPass
+        ( Reader.readStringPass
             |> highAnalyzePass
             |> CoreTT.elaboratePass
         )
@@ -66,10 +66,73 @@ analysisPipelineULC = Pass pipeline
     pipeline :: (ULC.Env, Text) -> Result (ULC.Env, Text)
     pipeline =
       runPass
-        ( readStringPass
+        ( Reader.readStringPass
             |> ULC.analyzePass
             |> makePass (second ULC.print) -- ULC.printerPass
         )
+
+
+elaboratePipelineCoreTT :: Pass (CoreTT.Env, Text) (CoreTT.Env, Text)
+elaboratePipelineCoreTT = Pass pipeline
+  where
+    pipeline :: (CoreTT.Env, Text) -> Result (CoreTT.Env, Text)
+    pipeline =
+      runPass
+        ( Reader.readStringPass
+            |> makePass snd
+            |> High.analyzePass
+            |> elaboratePass
+            |> makePass (\terms -> (CoreTT.emptyEnv, CoreTT.print terms))
+        )
+
+
+elaboratePass :: Pass [Expr] [CoreTT.Term]
+elaboratePass = Pass elaborate
+  where
+    elaborate :: [Expr] -> Result [CoreTT.Term]
+    elaborate = mapM elaborateExpr
+
+
+elaborateExpr :: Expr -> Result CoreTT.Term
+elaborateExpr expr = case expr of
+  EAtom m (Atom "U") -> ok $ CoreTT.Universe m 0
+  EAtom m (Atom idxTxt) -> CoreTT.Var m <$> parseIndex m idxTxt
+  ELiteral m (LNum (NI n)) -> CoreTT.Var m <$> parseNaturalIndex m n
+  EApp m (EAtom _ (Atom ":")) [tm, ty] -> CoreTT.Ann m <$> elaborateExpr tm <*> elaborateExpr ty
+  EApp m (EAtom _ (Atom "l")) [body] -> CoreTT.Lam m <$> elaborateExpr body
+  EApp m (EAtom _ (Atom "pi")) [a, b] -> CoreTT.Pi m <$> elaborateExpr a <*> elaborateExpr b
+  EApp m (EAtom _ (Atom "sigma")) [a, b] -> CoreTT.Sigma m <$> elaborateExpr a <*> elaborateExpr b
+  EApp m (EAtom _ (Atom "pair")) [x, y] -> CoreTT.Pair m <$> elaborateExpr x <*> elaborateExpr y
+  EApp m (EAtom _ (Atom "fst")) [p] -> CoreTT.Fst m <$> elaborateExpr p
+  EApp m (EAtom _ (Atom "snd")) [p] -> CoreTT.Snd m <$> elaborateExpr p
+  EApp m (EAtom _ (Atom "U")) [level] -> CoreTT.Universe m <$> elaborateUniverseLevel level
+  EApp m f [x] -> CoreTT.App m <$> elaborateExpr f <*> elaborateExpr x
+  EApp m _ xs ->
+    failure m ArityMismatch $ "CoreTT application expects exactly 1 argument, got: " <> show (length xs)
+  _ ->
+    failure (metadata expr) NotImplemented "Unsupported high-level Serene form for CoreTT elaboration"
+
+
+parseIndex :: Metadata -> Text -> Result Int
+parseIndex m t =
+  maybe
+    (failure m TypeMismatch $ "Expected a de Bruijn index integer, got: " <> t)
+    ok
+    (readMaybe $ toString t)
+
+
+parseNaturalIndex :: Metadata -> Integer -> Result Int
+parseNaturalIndex m n
+  | n < 0 = failure m TypeMismatch $ "Expected a non-negative integer index, got: " <> show n
+  | n > toInteger (maxBound @Int) = failure m TypeMismatch $ "Index is too large: " <> show n
+  | otherwise = ok (fromInteger n)
+
+
+elaborateUniverseLevel :: Expr -> Result Int
+elaborateUniverseLevel expr = case expr of
+  EAtom m (Atom lvlTxt) -> parseIndex m lvlTxt
+  ELiteral m (LNum (NI n)) -> parseNaturalIndex m n
+  _ -> failure (metadata expr) TypeMismatch "Universe level should be an integer"
 
 
 evalPipelineCoreTT :: Pass (CoreTT.Env, Text) (CoreTT.Env, Text)
@@ -78,7 +141,7 @@ evalPipelineCoreTT = Pass pipeline
     pipeline :: (CoreTT.Env, Text) -> Result (CoreTT.Env, Text)
     pipeline =
       runPass
-        ( readStringPass
+        ( Reader.readStringPass
             |> CoreTT.analyzePass
             |> CoreTT.evalPass
             |> makePass (second CoreTT.print)
@@ -89,7 +152,7 @@ evalPipelineULC = Pass pipeline
     pipeline :: (ULC.Env, Text) -> Result (ULC.Env, Text)
     pipeline =
       runPass
-        ( readStringPass
+        ( Reader.readStringPass
             |> ULC.analyzePass
             |> ULC.evalPass
             |> makePass (second ULC.print) -- Pass (\(env, es) -> ok (env, ULC.print es))
