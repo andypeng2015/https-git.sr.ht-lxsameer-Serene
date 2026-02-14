@@ -58,6 +58,13 @@ defExpr m [R.Atom m' name, stx] = do
 defExpr m _ = failure m MalformedSpecialForm "'def' has the following form: '(def SYMBOL EXPR)'"
 
 
+annExpr :: Metadata -> [Syntax] -> Result Expr
+annExpr m [R.Atom _ name, ty] = do
+  ty' <- syntaxToExpr ty
+  ok $ EAnn m (Atom name) ty'
+annExpr m _ = failure m MalformedSpecialForm "':' has the following form: '(: SYMBOL TYPE)'"
+
+
 lambdaExpr :: Metadata -> [Syntax] -> Result Expr
 lambdaExpr m [params, body] = do
   params' <- syntaxToExpr params
@@ -109,6 +116,7 @@ syntaxToExpr (R.Vector m es) = do
 -- with that
 syntaxToExpr (R.List m (R.Atom _ "def" : xs)) = defExpr m xs
 syntaxToExpr (R.List m (R.Atom _ "λ" : xs)) = lambdaExpr m xs
+syntaxToExpr (R.List m (R.Atom _ ":" : xs)) = annExpr m xs
 -- Now, just a function application
 syntaxToExpr (R.List m syntaxes) = do
   elems <- toExprs syntaxes

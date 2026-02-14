@@ -14,15 +14,26 @@ module Serene.CoreTT.Expression (
   Term (..),
   Value (..),
   Neutral (..),
+  ElaboratedProgram (..),
   Env,
   emptyEnv,
   eval,
   infer,
   check,
   normalize,
+  elaborate,
+  elaborateProgram,
+  elaboratePass,
+  elaborateAndPrepare,
 ) where
 
+import Data.List (elemIndex, foldl', lookup)
+import Data.Text qualified as T
 import Serene.Core
+import Serene.Errors (ErrorType (MalformedSpecialForm))
+import Serene.Expression qualified as High
+import Serene.Pipeline (Pass, PassT (Pass))
+import Text.Read (readMaybe)
 import Prelude hiding (print)
 
 
@@ -357,3 +368,182 @@ check env tm ty =
 
 normalize :: Env -> Term -> Result Term
 normalize env tm = eval env tm >>= quote (envLevel env)
+
+
+{- | A fully prepared CoreTT artifact that can be consumed by later phases
+(e.g. code generation or lowering to a backend IR).
+
+We keep both inferred type and normalized term because downstream passes
+typically need both pieces: the type drives code generation decisions while
+normalized terms simplify many transformations.
+-}
+data ElaboratedProgram = ElaboratedProgram
+  { rawCoreTerm :: Term,
+    inferredType :: Value,
+    normalizedCoreTerm :: Term
+  }
+  deriving stock (Eq, Generic, Show)
+  deriving anyclass (NFData)
+
+
+{- | Internal context for elaboration from the surface language.
+
+Why this exists:
+The high-level expression language uses symbolic names, while CoreTT uses
+de Bruijn indices. During elaboration we need a name context to map binders
+to indices and a small global table to inline module-level definitions.
+-}
+data ElabCtx = ElabCtx
+  { boundNames :: [High.Identifier],
+    globalTerms :: [(High.Identifier, Term)]
+  }
+
+
+emptyElabCtx :: ElabCtx
+emptyElabCtx = ElabCtx [] []
+
+
+lookupBoundName :: Metadata -> ElabCtx -> High.Identifier -> Result Int
+lookupBoundName m ElabCtx {boundNames = names} name =
+  maybe
+    (failure m Can'tResolveSymbol $ "Unknown variable during elaboration: " <> name)
+    ok
+    (elemIndex name names)
+
+
+lookupGlobalTerm :: ElabCtx -> High.Identifier -> Maybe Term
+lookupGlobalTerm ElabCtx {globalTerms = globals} name = lookup name globals
+
+
+bindName :: ElabCtx -> High.Identifier -> ElabCtx
+bindName ctx@ElabCtx {boundNames} name = ctx {boundNames = name : boundNames}
+
+
+bindGlobalTerm :: ElabCtx -> High.Identifier -> Term -> ElabCtx
+bindGlobalTerm ctx@ElabCtx {globalTerms} name tm = ctx {globalTerms = (name, tm) : globalTerms}
+
+
+elaborateParam :: ElabCtx -> Metadata -> High.Expr -> Result High.Identifier
+elaborateParam ctx m = \case
+  High.EAtom _ (High.Atom name) -> ok name
+  High.EAnn _ (High.Atom name) ty -> do
+    -- We accept annotated binders and elaborate the annotation so malformed
+    -- parameter types are rejected early, even though this stage still lowers
+    -- to an unannotated CoreTT lambda term.
+    _ <- elaborateWith ctx ty
+    ok name
+  _ -> failure m MalformedSpecialForm "Lambda parameter must be an atom"
+
+
+elaborateAnnotation :: ElabCtx -> Metadata -> High.Atom -> High.Expr -> Result Term
+elaborateAnnotation ctx m (High.Atom name) ty = do
+  tm <- maybe (Var m <$> lookupBoundName m ctx name) ok (lookupGlobalTerm ctx name)
+  ty' <- elaborateWith ctx ty
+  ok $ Ann m tm ty'
+
+
+elaborateApp :: ElabCtx -> Metadata -> High.Expr -> [High.Expr] -> Result Term
+elaborateApp ctx m f args =
+  case (f, args) of
+    (High.EAtom _ (High.Atom "Pi"), [a, b]) -> Pi m <$> elaborateWith ctx a <*> elaborateWith ctx b
+    (High.EAtom _ (High.Atom "Sigma"), [a, b]) -> Sigma m <$> elaborateWith ctx a <*> elaborateWith ctx b
+    (High.EAtom _ (High.Atom "Pair"), [x, y]) -> Pair m <$> elaborateWith ctx x <*> elaborateWith ctx y
+    (High.EAtom _ (High.Atom "fst"), [p]) -> Fst m <$> elaborateWith ctx p
+    (High.EAtom _ (High.Atom "snd"), [p]) -> Snd m <$> elaborateWith ctx p
+    _ -> do
+      f' <- elaborateWith ctx f
+      args' <- traverse (elaborateWith ctx) args
+      pure $ foldl' (App m) f' args'
+
+
+{- | Elaborate high-level Serene expressions into CoreTT terms.
+
+Examples:
+
+* @\x -> \y -> x y@ becomes
+  @Lam (Lam (App (Var 1) (Var 0)))@
+* @(: Type Type1)@ becomes
+  @Ann (Universe 0) (Universe 1)@
+
+Supported surface constructs (stage-0 subset):
+
+* Variables/atoms -> de Bruijn vars or inlined top-level definitions
+* @Type@ / @TypeN@ atoms -> universes
+* Lambda (single argument, optionally annotated)
+* Application (left-associated)
+* Pi/Sigma/Pair/fst/snd as constructor-style applications
+
+Other constructs fail explicitly because CoreTT currently has no direct
+equivalent in this bootstrap implementation.
+-}
+elaborate :: High.Expr -> Result Term
+elaborate = elaborateWith emptyElabCtx
+
+
+elaborateWith :: ElabCtx -> High.Expr -> Result Term
+elaborateWith ctx = \case
+  High.EAtom m (High.Atom "Type") -> ok $ Universe m 0
+  High.EAtom m (High.Atom name) ->
+    case T.stripPrefix "Type" name >>= readMaybe . toString of
+      Just n -> ok $ Universe m n
+      Nothing ->
+        case lookupGlobalTerm ctx name of
+          Just tm -> ok tm
+          Nothing -> Var m <$> lookupBoundName m ctx name
+  High.EApp m f args -> elaborateApp ctx m f args
+  High.ELambda m param body -> do
+    -- Lambda binders are introduced into elaboration context so occurrences
+    -- in the body can be translated to de Bruijn indices.
+    name <- elaborateParam ctx m param
+    body' <- elaborateWith (bindName ctx name) body
+    ok $ Lam m body'
+  High.EAnn m atom ty -> elaborateAnnotation ctx m atom ty
+  High.ENil m -> failure m MalformedSpecialForm "nil does not have a CoreTT encoding yet"
+  High.EQuote m _ -> failure m MalformedSpecialForm "quote is not part of CoreTT"
+  High.EDef m _ _ -> failure m MalformedSpecialForm "def requires a module-level elaboration pass"
+  High.ELiteral m _ -> failure m MalformedSpecialForm "literal elaboration is not implemented in CoreTT yet"
+
+
+elaborateProgram :: [High.Expr] -> Result [ElaboratedProgram]
+elaborateProgram = go emptyElabCtx []
+  where
+    go _ acc [] = ok $ reverse acc
+    go ctx acc (expr : rest) =
+      case expr of
+        High.EDef _ (High.EAtom _ (High.Atom name)) rhs -> do
+          tm <- elaborateWith ctx rhs
+          go (bindGlobalTerm ctx name tm) acc rest
+        High.EDef m _ _ -> failure m MalformedSpecialForm "def expects an atom as the binding name"
+        _ -> do
+          program <- elaborateAndPrepareWith ctx expr
+          go ctx (program : acc) rest
+
+
+elaboratePass :: Pass (a, [High.Expr]) (a, [ElaboratedProgram])
+elaboratePass = Pass $ \(state, exprs) -> do
+  prepared <- elaborateProgram exprs
+  ok (state, prepared)
+
+
+elaborateAndPrepareWith :: ElabCtx -> High.Expr -> Result ElaboratedProgram
+elaborateAndPrepareWith ctx expr = do
+  core <- elaborateWith ctx expr
+  ty <- infer emptyEnv core
+  normalized <- normalize emptyEnv core
+  ok
+    ElaboratedProgram
+      { rawCoreTerm = core,
+        inferredType = ty,
+        normalizedCoreTerm = normalized
+      }
+
+
+{- | End-to-end preparation pass:
+  1. Elaborate from high-level syntax into CoreTT
+  2. Infer/check the CoreTT type
+  3. Normalize the term
+
+This result is a convenient handoff point for code-generation pipelines.
+-}
+elaborateAndPrepare :: High.Expr -> Result ElaboratedProgram
+elaborateAndPrepare = elaborateAndPrepareWith emptyElabCtx

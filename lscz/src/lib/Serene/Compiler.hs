@@ -16,7 +16,7 @@ import Serene.CoreTT.Semantics qualified as CoreTT
 import Serene.Expression
 import Serene.Pipeline
 import Serene.Reader
-import Serene.Semantics
+import Serene.Semantics qualified as High
 import Serene.ULC.Semantics qualified as ULC
 
 
@@ -40,11 +40,29 @@ import Serene.ULC.Semantics qualified as ULC
 --             |> printerPass
 --         )
 
+highAnalyzePass :: Pass (a, [Syntax]) (a, [Expr])
+highAnalyzePass = Pass analyze
+  where
+    analyze (state, stxs) = do
+      exprs <- runPass High.analyzePass stxs
+      ok (state, exprs)
+
+
+preparePipelineCoreTT :: Pass (CoreTT.Env, Text) (CoreTT.Env, [CoreTT.ElaboratedProgram])
+preparePipelineCoreTT = Pass pipeline
+  where
+    pipeline :: (CoreTT.Env, Text) -> Result (CoreTT.Env, [CoreTT.ElaboratedProgram])
+    pipeline =
+      runPass
+        ( readStringPass
+            |> highAnalyzePass
+            |> CoreTT.elaboratePass
+        )
+
+
 analysisPipelineULC :: Pass (ULC.Env, Text) (ULC.Env, Text)
 analysisPipelineULC = Pass pipeline
   where
-    env :: ULC.Env
-    env = mempty
     pipeline :: (ULC.Env, Text) -> Result (ULC.Env, Text)
     pipeline =
       runPass
