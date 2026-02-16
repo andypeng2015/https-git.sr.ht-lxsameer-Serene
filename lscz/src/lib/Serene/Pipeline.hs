@@ -161,3 +161,44 @@ Use this when:
 -}
 makePass :: (a -> b) -> Pass a b
 makePass f = Pass $ \a -> ok (f a)
+
+
+{- |
+Identity pass that lets you observe values flowing through a pipeline.
+
+This is useful for debugging or instrumentation where we want to
+"tap" into the current value without changing it.
+
+Example:
+
+@
+pipeline :: PassT Input IO Output
+pipeline =
+  parse
+    |> tapPass (liftIO . putTextLn . ("after parse: " <>) . show)
+    |> lower
+    |> tapPass (liftIO . putTextLn . ("after lower: " <>) . show)
+@
+-}
+tapPass :: (Monad m) => (a -> ResultT m ()) -> PassT a m a
+tapPass tap = Pass $ \a -> do
+  tapped <- tap a
+  tapped `seq` ok a
+
+
+{- |
+Specialized tap pass that prints the current value using 'Printable'.
+
+Insert this pass between pipeline stages to print each intermediate output.
+-}
+printTapPass :: (MonadIO m, Printable a) => PassT a m a
+printTapPass = tapPass (liftIO . putTextLn . toText . print)
+
+
+{- |
+Specialized tap pass that emits a trace line using a custom renderer.
+
+Useful in pure pipelines where `MonadIO` is not available.
+-}
+traceTapPass :: (Monad m) => (a -> Text) -> PassT a m a
+traceTapPass render = tapPass $ \a -> ok $ trace (toString $ "[TAP] " <> render a) ()

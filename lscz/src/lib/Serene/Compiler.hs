@@ -9,8 +9,6 @@
 -- Portability :  portable
 module Serene.Compiler where
 
-import Control.Monad.State.Strict (mapStateT, withStateT)
-import Data.Bifunctor
 import Serene.Core
 import Serene.CoreTT.LLVM qualified as CoreTTLLVM
 import Serene.CoreTT.Semantics qualified as CoreTT
@@ -72,6 +70,7 @@ analysisPipelineULC = Pass pipeline
       runPass
         ( Reader.readStringPass
             |> ULC.analyzePass
+            |> traceTapPass (ULC.print . snd)
             |> makePass (second ULC.print) -- ULC.printerPass
         )
 
@@ -113,7 +112,7 @@ elaborateExpr expr = case expr of
   EApp m f [x] -> CoreTT.App m <$> elaborateExpr f <*> elaborateExpr x
   EApp m _ xs ->
     failure m ArityMismatch $ "CoreTT application expects exactly 1 argument, got: " <> show (length xs)
-  _ ->
+  _otherwise ->
     failure (metadata expr) NotImplemented "Unsupported high-level Serene form for CoreTT elaboration"
 
 
@@ -136,7 +135,7 @@ elaborateUniverseLevel :: Expr -> Result Int
 elaborateUniverseLevel expr = case expr of
   EAtom m (Atom lvlTxt) -> parseIndex m lvlTxt
   ELiteral m (LNum (NI n)) -> parseNaturalIndex m n
-  _ -> failure (metadata expr) TypeMismatch "Universe level should be an integer"
+  _otherwise -> failure (metadata expr) TypeMismatch "Universe level should be an integer"
 
 
 evalPipelineCoreTT :: Pass (CoreTT.Env, Text) (CoreTT.Env, Text)

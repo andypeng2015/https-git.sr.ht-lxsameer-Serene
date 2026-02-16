@@ -9,6 +9,7 @@ Portability :  portable
 -}
 module Serene.PipelineTests where
 
+import Control.Monad.IO.Class (liftIO)
 import Serene.Compiler (elaboratePass)
 import Serene.Core
 import Serene.CoreTT.Expression qualified as CoreTT
@@ -52,6 +53,27 @@ pipelineTests =
               case v of
                 Right x -> x @=? "4!!"
                 _otherwise -> assertFailure "Should not happen",
+      testCase "tapPass observes values without changing pipeline output" $ do
+        seen <- newIORef ([] :: [Text])
+        let passAIO :: PassT Int IO Text
+            passAIO = Pass $ \a -> ok (show a)
+            passBIO :: PassT Text IO Text
+            passBIO = Pass $ \t -> ok (t <> "!!")
+            tap = tapPass $ \x -> do
+              liftIO $ modifyIORef' seen (<> [x])
+              ok ()
+            comp = passAIO |> tap |> passBIO
+        v <- runResultIO $ runPass comp 4
+        case v of
+          Right x -> x @=? "4!!"
+          _otherwise -> assertFailure "Should not happen"
+        values <- readIORef seen
+        values @=? ["4"],
+      testCase "traceTapPass keeps output unchanged" $
+        let comp = passA |> traceTapPass id |> passB
+         in case runResult $ runPass comp 4 of
+              Right x -> x @=? "4!!"
+              _otherwise -> assertFailure "Should not happen",
       testCase "Elaborate high-level serene into CoreTT" $
         let exprs = [EApp absurdMetadata (EAtom absurdMetadata (Atom "pair")) [EAtom absurdMetadata (Atom "0"), EAtom absurdMetadata (Atom "1")]]
          in case runResult $ runPass elaboratePass exprs of
