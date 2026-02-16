@@ -89,6 +89,7 @@ run (Repl (CommonOpts {pipeline = p}))
   | p == "ULC.eval" = R.evalULCMain
   | p == "CoreTT.elaborate" = R.elaborateCoreTTMain
   | p == "CoreTT.eval" = R.evalCoreTTMain
+  | p == "CoreTT.llvm" = R.llvmCoreTTMain
   -- \| p == "evaluation" = R.evalMain makeCompilerState
   -- \| p == "debug" = R.debugMain makeCompilerState
   | otherwise = putTextLn "Error: The give pipeline does not exist"

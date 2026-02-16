@@ -1,7 +1,8 @@
 module Serene.CoreTTTests where
 
-import Serene.Compiler (preparePipelineCoreTT)
+import Serene.Compiler (llvmPipelineCoreTT, preparePipelineCoreTT)
 import Serene.CoreTT.Expression
+import Serene.CoreTT.LLVM (compilePreparedPrograms)
 import Serene.Expression qualified as High
 import Serene.Metadata
 import Serene.Pipeline (runPass)
@@ -76,6 +77,47 @@ coreTTTests =
         let stx = [Reader.List absurdMetadata [Reader.Atom absurdMetadata ":", Reader.Atom absurdMetadata "x", Reader.Atom absurdMetadata "Type"]]
         runResult (runPass HighSem.analyzePass stx)
           @?= Right [High.EAnn absurdMetadata (High.Atom "x") (High.EAtom absurdMetadata (High.Atom "Type"))],
+      testCase "compile prepared program to LLVM IR" $ do
+        let prepared =
+              ElaboratedProgram
+                { rawCoreTerm = Universe absurdMetadata 0,
+                  inferredType = VUniverse absurdMetadata 1,
+                  normalizedCoreTerm = Universe absurdMetadata 0
+                }
+            expected =
+              unlines
+                [ "; ModuleID = 'serene.corett'",
+                  "source_filename = \"serene.corett\"",
+                  "",
+                  "; raw: (U 0)",
+                  "; normalized: (U 0)",
+                  "; inferred-type: (U 1)",
+                  "define fastcc i64 @serene_expr_0() {",
+                  "entry:",
+                  "  ret i64 0",
+                  "}",
+                  ""
+                ]
+        runResult (compilePreparedPrograms [prepared]) @?= Right expected,
+      testCase "llvm pipeline emits module for prepared expression" $ do
+        let input = "(: Type Type1)"
+        case runResult (runPass llvmPipelineCoreTT (emptyEnv, input)) of
+          Right (_, output) ->
+            output
+              @?= unlines
+                [ "; ModuleID = 'serene.corett'",
+                  "source_filename = \"serene.corett\"",
+                  "",
+                  "; raw: (ann (U 0) (U 1))",
+                  "; normalized: (U 0)",
+                  "; inferred-type: (U 1)",
+                  "define fastcc i64 @serene_expr_0() {",
+                  "entry:",
+                  "  ret i64 0",
+                  "}",
+                  ""
+                ]
+          Left _ -> assertFailure "Expected llvm pipeline to succeed",
       testCase "prepare pipeline parses/analyzes/elaborates program" $ do
         let input = "(def id (λ x x)) (id Type)"
         case runResult (runPass preparePipelineCoreTT (emptyEnv, input)) of

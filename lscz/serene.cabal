@@ -30,6 +30,7 @@ library
     Serene.Compiler.Core
     Serene.Core
     Serene.CoreTT.Expression
+    Serene.CoreTT.LLVM
     Serene.CoreTT.Semantics
     Serene.Diagnostics
     Serene.Environment
@@ -155,6 +156,7 @@ test-suite test-serene
     Serene.Compiler.Core
     Serene.Core
     Serene.CoreTT.Expression
+    Serene.CoreTT.LLVM
     Serene.CoreTT.Semantics
     Serene.CoreTTTests
     Serene.Diagnostics

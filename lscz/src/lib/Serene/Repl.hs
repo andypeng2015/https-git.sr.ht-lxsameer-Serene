@@ -82,6 +82,10 @@ elaborateCoreTTMain = main elaboratePipelineCoreTT CoreTT.emptyEnv
 
 evalCoreTTMain :: IO ()
 evalCoreTTMain = main evalPipelineCoreTT CoreTT.emptyEnv
+
+
+llvmCoreTTMain :: IO ()
+llvmCoreTTMain = main llvmPipelineCoreTT CoreTT.emptyEnv
 evalULCMain :: IO ()
 evalULCMain = main evalPipelineULC env
   where
