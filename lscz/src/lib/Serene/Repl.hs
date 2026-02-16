@@ -15,6 +15,7 @@ import Serene.Core
 import Serene.CoreTT.Expression qualified as CoreTT
 import Serene.Pipeline ((|>), (|>>))
 import Serene.Pipeline qualified as P
+import Serene.Reader qualified as Reader
 import Serene.ULC.Expression qualified as ULC
 import System.Console.Haskeline
 import System.Environment
@@ -86,6 +87,12 @@ evalCoreTTMain = main evalPipelineCoreTT CoreTT.emptyEnv
 
 llvmCoreTTMain :: IO ()
 llvmCoreTTMain = main llvmPipelineCoreTT CoreTT.emptyEnv
+
+
+llvmExprCoreTTMain :: IO ()
+llvmExprCoreTTMain = main (Reader.readStringPass |> highAnalyzePass |> llvmPipelineExprCoreTT) CoreTT.emptyEnv
+
+
 evalULCMain :: IO ()
 evalULCMain = main evalPipelineULC env
   where

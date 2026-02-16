@@ -61,6 +61,17 @@ preparePipelineCoreTT = Pass pipeline
         )
 
 
+llvmPipelineExprCoreTT :: Pass (CoreTT.Env, [Expr]) (CoreTT.Env, Text)
+llvmPipelineExprCoreTT = Pass pipeline
+  where
+    pipeline :: (CoreTT.Env, [Expr]) -> Result (CoreTT.Env, Text)
+    pipeline =
+      runPass
+        ( CoreTT.elaboratePass
+            |> CoreTTLLVM.codegenPass
+        )
+
+
 llvmPipelineCoreTT :: Pass (CoreTT.Env, Text) (CoreTT.Env, Text)
 llvmPipelineCoreTT = Pass pipeline
   where
@@ -69,8 +80,7 @@ llvmPipelineCoreTT = Pass pipeline
       runPass
         ( Reader.readStringPass
             |> highAnalyzePass
-            |> CoreTT.elaboratePass
-            |> CoreTTLLVM.codegenPass
+            |> llvmPipelineExprCoreTT
         )
 
 

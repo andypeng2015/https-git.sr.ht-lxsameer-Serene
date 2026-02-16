@@ -1,11 +1,11 @@
 module Serene.CoreTTTests where
 
-import Serene.Compiler (llvmPipelineCoreTT, preparePipelineCoreTT)
+import Serene.Compiler (highAnalyzePass, llvmPipelineCoreTT, llvmPipelineExprCoreTT, preparePipelineCoreTT)
 import Serene.CoreTT.Expression
 import Serene.CoreTT.LLVM (compilePreparedPrograms)
 import Serene.Expression qualified as High
 import Serene.Metadata
-import Serene.Pipeline (runPass)
+import Serene.Pipeline (runPass, (|>))
 import Serene.Reader qualified as Reader
 import Serene.Result
 import Serene.Semantics qualified as HighSem
@@ -51,6 +51,24 @@ coreTTTests =
                 { rawCoreTerm = Ann absurdMetadata (Universe absurdMetadata 0) (Universe absurdMetadata 1),
                   inferredType = VUniverse absurdMetadata 1,
                   normalizedCoreTerm = Universe absurdMetadata 0
+                }
+        runResult (elaborateAndPrepare high) @?= Right expected,
+      testCase "elaborate i64 literal" $ do
+        let high = High.ELiteral absurdMetadata (High.LNum (High.NI 42))
+            expected =
+              ElaboratedProgram
+                { rawCoreTerm = LitI64 absurdMetadata 42,
+                  inferredType = VTyI64 absurdMetadata,
+                  normalizedCoreTerm = LitI64 absurdMetadata 42
+                }
+        runResult (elaborateAndPrepare high) @?= Right expected,
+      testCase "elaborate string literal" $ do
+        let high = High.ELiteral absurdMetadata (High.LStr "hello")
+            expected =
+              ElaboratedProgram
+                { rawCoreTerm = LitString absurdMetadata "hello",
+                  inferredType = VTyString absurdMetadata,
+                  normalizedCoreTerm = LitString absurdMetadata "hello"
                 }
         runResult (elaborateAndPrepare high) @?= Right expected,
       testCase "elaborate program supports top-level def inlining" $ do
@@ -99,6 +117,52 @@ coreTTTests =
                   ""
                 ]
         runResult (compilePreparedPrograms [prepared]) @?= Right expected,
+      testCase "compile f64 literal to LLVM IR" $ do
+        let prepared =
+              ElaboratedProgram
+                { rawCoreTerm = LitF64 absurdMetadata 3.5,
+                  inferredType = VTyF64 absurdMetadata,
+                  normalizedCoreTerm = LitF64 absurdMetadata 3.5
+                }
+            expected =
+              unlines
+                [ "; ModuleID = 'serene.corett'",
+                  "source_filename = \"serene.corett\"",
+                  "",
+                  "; raw: 3.5",
+                  "; normalized: 3.5",
+                  "; inferred-type: f64",
+                  "define fastcc double @serene_expr_0() {",
+                  "entry:",
+                  "  ret double 3.5",
+                  "}",
+                  ""
+                ]
+        runResult (compilePreparedPrograms [prepared]) @?= Right expected,
+      testCase "compile string literal to LLVM IR" $ do
+        let prepared =
+              ElaboratedProgram
+                { rawCoreTerm = LitString absurdMetadata "a",
+                  inferredType = VTyString absurdMetadata,
+                  normalizedCoreTerm = LitString absurdMetadata "a"
+                }
+            expected =
+              unlines
+                [ "; ModuleID = 'serene.corett'",
+                  "source_filename = \"serene.corett\"",
+                  "",
+                  "@serene_str_0 = private unnamed_addr constant [2 x i8] c\"\\61\\00\"",
+                  "",
+                  "; raw: \"a\"",
+                  "; normalized: \"a\"",
+                  "; inferred-type: Str",
+                  "define fastcc i8* @serene_expr_0() {",
+                  "entry:",
+                  "  ret i8* getelementptr inbounds ([2 x i8], [2 x i8]* @serene_str_0, i64 0, i64 0)",
+                  "}",
+                  ""
+                ]
+        runResult (compilePreparedPrograms [prepared]) @?= Right expected,
       testCase "llvm pipeline emits module for prepared expression" $ do
         let input = "(: Type Type1)"
         case runResult (runPass llvmPipelineCoreTT (emptyEnv, input)) of
@@ -118,6 +182,44 @@ coreTTTests =
                   ""
                 ]
           Left _ -> assertFailure "Expected llvm pipeline to succeed",
+      testCase "llvm expr pipeline emits module from analyzed expression" $ do
+        let exprs = [High.ELiteral absurdMetadata (High.LNum (High.NI 9))]
+        case runResult (runPass llvmPipelineExprCoreTT (emptyEnv, exprs)) of
+          Right (_, output) ->
+            output
+              @?= unlines
+                [ "; ModuleID = 'serene.corett'",
+                  "source_filename = \"serene.corett\"",
+                  "",
+                  "; raw: 9",
+                  "; normalized: 9",
+                  "; inferred-type: i64",
+                  "define fastcc i64 @serene_expr_0() {",
+                  "entry:",
+                  "  ret i64 9",
+                  "}",
+                  ""
+                ]
+          Left _ -> assertFailure "Expected llvm expr pipeline to succeed",
+      testCase "highAnalyzePass + llvm expr pipeline works end-to-end from syntax" $ do
+        let stx = [Reader.Atom absurdMetadata "1.5"]
+        case runResult (runPass (highAnalyzePass |> llvmPipelineExprCoreTT) (emptyEnv, stx)) of
+          Right (_, output) ->
+            output
+              @?= unlines
+                [ "; ModuleID = 'serene.corett'",
+                  "source_filename = \"serene.corett\"",
+                  "",
+                  "; raw: 1.5",
+                  "; normalized: 1.5",
+                  "; inferred-type: f64",
+                  "define fastcc double @serene_expr_0() {",
+                  "entry:",
+                  "  ret double 1.5",
+                  "}",
+                  ""
+                ]
+          Left _ -> assertFailure "Expected highAnalyzePass + llvm expr pipeline to succeed",
       testCase "prepare pipeline parses/analyzes/elaborates program" $ do
         let input = "(def id (λ x x)) (id Type)"
         case runResult (runPass preparePipelineCoreTT (emptyEnv, input)) of

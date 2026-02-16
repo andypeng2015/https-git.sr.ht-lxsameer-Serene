@@ -28,6 +28,7 @@ module Serene.CoreTT.Expression (
   elaborateAndPrepare,
 ) where
 
+import Data.Int (Int64)
 import Data.List (elemIndex, foldl', lookup)
 import Data.Text qualified as T
 import Serene.Core
@@ -47,6 +48,12 @@ class (Show a) => Printable a where
 -- | CoreTT syntax in de Bruijn form.
 data Term
   = Var Metadata Int
+  | TyI64 Metadata
+  | TyF64 Metadata
+  | TyString Metadata
+  | LitI64 Metadata Int64
+  | LitF64 Metadata Double
+  | LitString Metadata High.Str
   | Ann Metadata Term Term
   | App Metadata Term Term
   | Lam Metadata Term
@@ -63,6 +70,12 @@ data Term
 instance HasMetadata Term where
   metadata = \case
     Var m _ -> m
+    TyI64 m -> m
+    TyF64 m -> m
+    TyString m -> m
+    LitI64 m _ -> m
+    LitF64 m _ -> m
+    LitString m _ -> m
     Ann m _ _ -> m
     App m _ _ -> m
     Lam m _ -> m
@@ -77,6 +90,12 @@ instance HasMetadata Term where
 instance Printable Term where
   print = \case
     Var _ i -> "(var " <> show i <> ")"
+    TyI64 _ -> "i64"
+    TyF64 _ -> "f64"
+    TyString _ -> "Str"
+    LitI64 _ n -> show n
+    LitF64 _ n -> show n
+    LitString _ s -> "\"" <> toText s <> "\""
     Ann _ t ty -> "(ann " <> print t <> " " <> print ty <> ")"
     App _ f x -> "(" <> print f <> " " <> print x <> ")"
     Lam _ b -> "(lam " <> print b <> ")"
@@ -129,6 +148,12 @@ instance Printable Neutral where
 -- | Semantic values produced by evaluation.
 data Value
   = VNeutral Metadata Neutral
+  | VTyI64 Metadata
+  | VTyF64 Metadata
+  | VTyString Metadata
+  | VLitI64 Metadata Int64
+  | VLitF64 Metadata Double
+  | VLitString Metadata High.Str
   | VLam Metadata Closure
   | VPi Metadata Value Closure
   | VSigma Metadata Value Closure
@@ -141,6 +166,12 @@ data Value
 instance HasMetadata Value where
   metadata = \case
     VNeutral m _ -> m
+    VTyI64 m -> m
+    VTyF64 m -> m
+    VTyString m -> m
+    VLitI64 m _ -> m
+    VLitF64 m _ -> m
+    VLitString m _ -> m
     VLam m _ -> m
     VPi m _ _ -> m
     VSigma m _ _ -> m
@@ -151,6 +182,12 @@ instance HasMetadata Value where
 instance Printable Value where
   print = \case
     VNeutral _ n -> print n
+    VTyI64 _ -> "i64"
+    VTyF64 _ -> "f64"
+    VTyString _ -> "Str"
+    VLitI64 _ n -> show n
+    VLitF64 _ n -> show n
+    VLitString _ s -> "\"" <> toText s <> "\""
     VLam _ _ -> "<closure>"
     VPi _ a _ -> "(Π _ : " <> print a <> ". <closure>)"
     VSigma _ a _ -> "(Σ _ : " <> print a <> ". <closure>)"
@@ -256,6 +293,12 @@ vSnd m _ = failure m TypeMismatch "Trying to project snd from a non-pair"
 eval :: Env -> Term -> Result Value
 eval env = \case
   Var m i -> lookupValue m env i
+  TyI64 m -> ok $ VTyI64 m
+  TyF64 m -> ok $ VTyF64 m
+  TyString m -> ok $ VTyString m
+  LitI64 m n -> ok $ VLitI64 m n
+  LitF64 m n -> ok $ VLitF64 m n
+  LitString m s -> ok $ VLitString m s
   Ann _ t _ -> eval env t
   App m f x -> do
     f' <- eval env f
@@ -285,6 +328,12 @@ quoteNeutral lvl = \case
 quote :: Int -> Value -> Result Term
 quote lvl = \case
   VNeutral _ n -> quoteNeutral lvl n
+  VTyI64 m -> ok $ TyI64 m
+  VTyF64 m -> ok $ TyF64 m
+  VTyString m -> ok $ TyString m
+  VLitI64 m n -> ok $ LitI64 m n
+  VLitF64 m n -> ok $ LitF64 m n
+  VLitString m s -> ok $ LitString m s
   VLam m clo -> do
     let x = mkVar m lvl
     body <- applyClosure clo x >>= quote (lvl + 1)
@@ -321,6 +370,12 @@ infer :: Env -> Term -> Result Value
 infer env tm =
   case tm of
     Var m i -> lookupType m env i
+    TyI64 m -> ok $ VUniverse m 0
+    TyF64 m -> ok $ VUniverse m 0
+    TyString m -> ok $ VUniverse m 0
+    LitI64 m _ -> ok $ VTyI64 m
+    LitF64 m _ -> ok $ VTyF64 m
+    LitString m _ -> ok $ VTyString m
     Ann m t ty -> do
       _ <- infer env ty >>= expectUniverse m
       tyV <- eval env ty
@@ -502,6 +557,9 @@ elaborate = elaborateWith emptyElabCtx
 elaborateWith :: ElabCtx -> High.Expr -> Result Term
 elaborateWith ctx = \case
   High.EAtom m (High.Atom "Type") -> ok $ Universe m 0
+  High.EAtom m (High.Atom "i64") -> ok $ TyI64 m
+  High.EAtom m (High.Atom "f64") -> ok $ TyF64 m
+  High.EAtom m (High.Atom "Str") -> ok $ TyString m
   High.EAtom m (High.Atom name) ->
     case T.stripPrefix "Type" name >>= readMaybe . toString of
       Just n -> ok $ Universe m n
@@ -520,7 +578,15 @@ elaborateWith ctx = \case
   High.ENil m -> failure m MalformedSpecialForm "nil does not have a CoreTT encoding yet"
   High.EQuote m _ -> failure m MalformedSpecialForm "quote is not part of CoreTT"
   High.EDef m _ _ -> failure m MalformedSpecialForm "def requires a module-level elaboration pass"
-  High.ELiteral m _ -> failure m MalformedSpecialForm "literal elaboration is not implemented in CoreTT yet"
+  High.ELiteral m lit ->
+    case lit of
+      High.LNum (High.NI n)
+        | n < toInteger (minBound :: Int64) || n > toInteger (maxBound :: Int64) ->
+            failure m TypeMismatch "Integer literal is out of i64 range"
+        | otherwise -> ok $ LitI64 m (fromInteger n)
+      High.LNum (High.NF n) -> ok $ LitF64 m n
+      High.LStr s -> ok $ LitString m s
+      High.LSeq _ -> failure m MalformedSpecialForm "sequence literal elaboration is not implemented in CoreTT yet"
 
 
 {- | Elaborate a sequence of surface expressions.
