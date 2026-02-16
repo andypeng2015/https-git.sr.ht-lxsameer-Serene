@@ -1,4 +1,5 @@
 {-# LANGUAGE DeriveAnyClass #-}
+{-# LANGUAGE StrictData #-}
 
 {- |
 Module      :  Serene
@@ -184,6 +185,7 @@ lookupIx xs i
   | i < 0 = Nothing
   | otherwise = go xs i
   where
+    go :: [a] -> Int -> Maybe a
     go [] _ = Nothing
     go (y : _) 0 = Just y
     go (_ : ys) n = go ys (n - 1)
@@ -215,12 +217,12 @@ lookupType m Env {typeCtx} i =
     (lookupIx typeCtx i)
 
 
-instantiate :: Closure -> Value -> Result Value
-instantiate (Closure env body) arg = eval env {valueEnv = arg : valueEnv env} body
+applyClosure :: Closure -> Value -> Result Value
+applyClosure (Closure env body) arg = eval env {valueEnv = arg : valueEnv env} body
 
 
 vApp :: Metadata -> Value -> Value -> Result Value
-vApp _ (VLam _ clo) x = instantiate clo x
+vApp _ (VLam _ clo) x = applyClosure clo x
 vApp m (VNeutral _ n) x = ok $ VNeutral m (NApp m n x)
 vApp m _ _ = failure m Can'tCall "Trying to apply a non-function value"
 
@@ -271,17 +273,17 @@ quote lvl = \case
   VNeutral _ n -> quoteNeutral lvl n
   VLam m clo -> do
     let x = mkVar m lvl
-    body <- instantiate clo x >>= quote (lvl + 1)
+    body <- applyClosure clo x >>= quote (lvl + 1)
     ok $ Lam m body
   VPi m a clo -> do
     a' <- quote lvl a
     let x = mkVar m lvl
-    b' <- instantiate clo x >>= quote (lvl + 1)
+    b' <- applyClosure clo x >>= quote (lvl + 1)
     ok $ Pi m a' b'
   VSigma m a clo -> do
     a' <- quote lvl a
     let x = mkVar m lvl
-    b' <- instantiate clo x >>= quote (lvl + 1)
+    b' <- applyClosure clo x >>= quote (lvl + 1)
     ok $ Sigma m a' b'
   VPair m x y -> Pair m <$> quote lvl x <*> quote lvl y
   VUniverse m n -> ok $ Universe m n
@@ -297,7 +299,7 @@ conv env x y = do
 expectUniverse :: Metadata -> Value -> Result Int
 expectUniverse m = \case
   VUniverse _ n -> ok n
-  _ -> failure m TypeMismatch "Expected a universe"
+  _otherwise -> failure m TypeMismatch "Expected a universe"
 
 
 infer :: Env -> Term -> Result Value
@@ -315,8 +317,8 @@ infer env tm =
         VPi _ a clo -> do
           check env x a
           xV <- eval env x
-          instantiate clo xV
-        _ -> failure m TypeMismatch "Expected Pi type in application"
+          applyClosure clo xV
+        _otherwise -> failure m TypeMismatch "Expected Pi type in application"
     Lam m _ -> failure m TypeMismatch "Cannot infer lambda without annotation"
     Pi m a b -> do
       u1 <- infer env a >>= expectUniverse m
@@ -335,15 +337,15 @@ infer env tm =
       pTy <- infer env p
       case pTy of
         VSigma _ a _ -> ok a
-        _ -> failure m TypeMismatch "Expected Sigma type in fst projection"
+        _otherwise -> failure m TypeMismatch "Expected Sigma type in fst projection"
     Snd m p -> do
       pTy <- infer env p
       case pTy of
         VSigma _ _ clo -> do
           pV <- eval env p
           x <- vFst m pV
-          instantiate clo x
-        _ -> failure m TypeMismatch "Expected Sigma type in snd projection"
+          applyClosure clo x
+        _otherwise -> failure m TypeMismatch "Expected Sigma type in snd projection"
     Universe m n -> ok $ VUniverse m (n + 1)
 
 
@@ -353,14 +355,14 @@ check env tm ty =
     (Lam m body, VPi _ a clo) -> do
       let env' = bindVar env a
           x = mkVar m (envLevel env)
-      bTy <- instantiate clo x
+      bTy <- applyClosure clo x
       check env' body bTy
     (Pair _ x y, VSigma _ a clo) -> do
       check env x a
       xV <- eval env x
-      bTy <- instantiate clo xV
+      bTy <- applyClosure clo xV
       check env y bTy
-    _ -> do
+    _otherwise -> do
       inferred <- infer env tm
       isEq <- conv env inferred ty
       if isEq then ok () else failure (metadata tm) TypeMismatch "Type mismatch"
@@ -432,7 +434,7 @@ elaborateParam ctx m = \case
     -- to an unannotated CoreTT lambda term.
     _ <- elaborateWith ctx ty
     ok name
-  _ -> failure m MalformedSpecialForm "Lambda parameter must be an atom"
+  _otherwise -> failure m MalformedSpecialForm "Lambda parameter must be an atom"
 
 
 elaborateAnnotation :: ElabCtx -> Metadata -> High.Atom -> High.Expr -> Result Term
@@ -450,7 +452,7 @@ elaborateApp ctx m f args =
     (High.EAtom _ (High.Atom "Pair"), [x, y]) -> Pair m <$> elaborateWith ctx x <*> elaborateWith ctx y
     (High.EAtom _ (High.Atom "fst"), [p]) -> Fst m <$> elaborateWith ctx p
     (High.EAtom _ (High.Atom "snd"), [p]) -> Snd m <$> elaborateWith ctx p
-    _ -> do
+    _otherwise -> do
       f' <- elaborateWith ctx f
       args' <- traverse (elaborateWith ctx) args
       pure $ foldl' (App m) f' args'
@@ -514,7 +516,7 @@ elaborateProgram = go emptyElabCtx []
           tm <- elaborateWith ctx rhs
           go (bindGlobalTerm ctx name tm) acc rest
         High.EDef m _ _ -> failure m MalformedSpecialForm "def expects an atom as the binding name"
-        _ -> do
+        _otherwise -> do
           program <- elaborateAndPrepareWith ctx expr
           go ctx (program : acc) rest
 
