@@ -468,8 +468,8 @@ de Bruijn indices. During elaboration we need a name context to map binders
 to indices and a small global table to inline module-level definitions.
 -}
 data ElabCtx = ElabCtx
-  { boundNames :: [High.Identifier],
-    globalTerms :: [(High.Identifier, Term)]
+  { boundNames :: [Identifier],
+    globalTerms :: [(Identifier, Term)]
   }
 
 
@@ -477,7 +477,7 @@ emptyElabCtx :: ElabCtx
 emptyElabCtx = ElabCtx [] []
 
 
-lookupBoundName :: Metadata -> ElabCtx -> High.Identifier -> Result Int
+lookupBoundName :: Metadata -> ElabCtx -> Identifier -> Result Int
 lookupBoundName m ElabCtx {boundNames = names} name =
   maybe
     (failure m Can'tResolveSymbol $ "Unknown variable during elaboration: " <> name)
@@ -485,19 +485,19 @@ lookupBoundName m ElabCtx {boundNames = names} name =
     (elemIndex name names)
 
 
-lookupGlobalTerm :: ElabCtx -> High.Identifier -> Maybe Term
+lookupGlobalTerm :: ElabCtx -> Identifier -> Maybe Term
 lookupGlobalTerm ElabCtx {globalTerms = globals} name = lookup name globals
 
 
-bindName :: ElabCtx -> High.Identifier -> ElabCtx
+bindName :: ElabCtx -> Identifier -> ElabCtx
 bindName ctx@ElabCtx {boundNames} name = ctx {boundNames = name : boundNames}
 
 
-bindGlobalTerm :: ElabCtx -> High.Identifier -> Term -> ElabCtx
+bindGlobalTerm :: ElabCtx -> Identifier -> Term -> ElabCtx
 bindGlobalTerm ctx@ElabCtx {globalTerms} name tm = ctx {globalTerms = (name, tm) : globalTerms}
 
 
-elaborateParam :: ElabCtx -> Metadata -> High.Expr -> Result High.Identifier
+elaborateParam :: ElabCtx -> Metadata -> High.Expr -> Result Identifier
 elaborateParam ctx m = \case
   High.EAtom _ (High.Atom name) -> ok name
   High.EAnn _ (High.Atom name) ty -> do
