@@ -23,6 +23,7 @@ import Serene.Reader qualified as R
 import Prelude hiding (print)
 
 
+-- | Parse a de Bruijn index from text.
 parseIndex :: Metadata -> Text -> Result Int
 parseIndex m t =
   maybe
@@ -31,6 +32,7 @@ parseIndex m t =
     (readMaybe $ toString t)
 
 
+-- | Convert low-level reader 'Syntax' into CoreTT 'Term'.
 syntaxToTerm :: Syntax -> Result Term
 syntaxToTerm = \case
   R.Atom m "U" -> ok $ Universe m 0
@@ -52,15 +54,22 @@ syntaxToTerm = \case
   stx -> failure (metadata stx) NotImplemented "Unsupported CoreTT syntax"
 
 
+{- | Build a binary application node from a list.
+
+CoreTT application is binary in this encoding, so this helper validates
+arity and reports an error for any other shape.
+-}
 toApp :: Metadata -> [Term] -> Result Term
 toApp m (f : [x]) = ok $ App m f x
 toApp m xs = failure m ArityMismatch $ "application expects exactly 2 terms, got: " <> show (L.length xs)
 
 
+-- | Convert a list of reader forms into CoreTT terms.
 toTerms :: [Syntax] -> Result [Term]
 toTerms = mapM syntaxToTerm
 
 
+-- | Analysis pass that parses reader syntax into CoreTT terms.
 analyzePass :: Pass (a, [Syntax]) (a, [Term])
 analyzePass = Pass analyze
   where
@@ -69,10 +78,18 @@ analyzePass = Pass analyze
       ok (env, terms)
 
 
+{- | Pretty-printer pass showing both derived 'Show' and custom 'Printable'
+renderings.
+-}
 printerPass :: (Printable a) => Pass a Text
 printerPass = makePass $ \e -> "Repr: \n" <> show e <> "\n\n" <> print e
 
 
+{- | Evaluation pass for a batch of terms.
+
+Terms are evaluated left-to-right in a shared environment; each resulting
+value is appended to the output list.
+-}
 evalPass :: Pass (Env, [Term]) (Env, [Value])
 evalPass = Pass evaluate
   where

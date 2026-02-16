@@ -38,10 +38,13 @@ import Text.Read (readMaybe)
 import Prelude hiding (print)
 
 
+-- | Types that have a compact textual representation for debugging and logs.
 class (Show a) => Printable a where
+  -- | Render a value to Serene's textual / s-expression style representation.
   print :: a -> Text
 
 
+-- | CoreTT syntax in de Bruijn form.
 data Term
   = Var Metadata Int
   | Ann Metadata Term Term
@@ -95,6 +98,9 @@ data Closure = Closure Env Term
   deriving anyclass (NFData)
 
 
+{- | Neutral terms are values that cannot reduce further because they are
+blocked on a variable.
+-}
 data Neutral
   = NVar Metadata Int
   | NApp Metadata Neutral Value
@@ -120,6 +126,7 @@ instance Printable Neutral where
     NSnd _ n -> "(nsnd " <> print n <> ")"
 
 
+-- | Semantic values produced by evaluation.
 data Value
   = VNeutral Metadata Neutral
   | VLam Metadata Closure
@@ -156,6 +163,11 @@ instance Printable [Value] where
   print (x : xs) = print x <> "\n" <> print xs
 
 
+{- | Runtime/typechecking environment.
+
+* 'valueEnv' is used by evaluation.
+* 'typeCtx' is used by inference/checking.
+-}
 data Env = Env
   { valueEnv :: [Value],
     typeCtx :: [Value]
@@ -168,6 +180,7 @@ instance HasMetadata Env where
   metadata _ = absurdMetadata
 
 
+-- | Empty environment with no bound values or types.
 emptyEnv :: Env
 emptyEnv = Env [] []
 
@@ -239,6 +252,7 @@ vSnd m (VNeutral _ n) = ok $ VNeutral m (NSnd m n)
 vSnd m _ = failure m TypeMismatch "Trying to project snd from a non-pair"
 
 
+-- | Evaluate a CoreTT 'Term' to its semantic 'Value'.
 eval :: Env -> Term -> Result Value
 eval env = \case
   Var m i -> lookupValue m env i
@@ -302,6 +316,7 @@ expectUniverse m = \case
   _otherwise -> failure m TypeMismatch "Expected a universe"
 
 
+-- | Infer the type of a CoreTT term.
 infer :: Env -> Term -> Result Value
 infer env tm =
   case tm of
@@ -349,6 +364,7 @@ infer env tm =
     Universe m n -> ok $ VUniverse m (n + 1)
 
 
+-- | Check that a term has an expected type.
 check :: Env -> Term -> Value -> Result ()
 check env tm ty =
   case (tm, ty) of
@@ -368,6 +384,7 @@ check env tm ty =
       if isEq then ok () else failure (metadata tm) TypeMismatch "Type mismatch"
 
 
+-- | Normalize a term by evaluating and then quoting it back to syntax.
 normalize :: Env -> Term -> Result Term
 normalize env tm = eval env tm >>= quote (envLevel env)
 
@@ -506,6 +523,11 @@ elaborateWith ctx = \case
   High.ELiteral m _ -> failure m MalformedSpecialForm "literal elaboration is not implemented in CoreTT yet"
 
 
+{- | Elaborate a sequence of surface expressions.
+
+Top-level @def@ entries extend the elaboration context for subsequent
+expressions and are not emitted as standalone 'ElaboratedProgram' values.
+-}
 elaborateProgram :: [High.Expr] -> Result [ElaboratedProgram]
 elaborateProgram = go emptyElabCtx []
   where
@@ -521,6 +543,7 @@ elaborateProgram = go emptyElabCtx []
           go ctx (program : acc) rest
 
 
+-- | Pipeline pass that elaborates and prepares high-level expressions.
 elaboratePass :: Pass (a, [High.Expr]) (a, [ElaboratedProgram])
 elaboratePass = Pass $ \(state, exprs) -> do
   prepared <- elaborateProgram exprs
