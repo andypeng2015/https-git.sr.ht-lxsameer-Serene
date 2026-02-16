@@ -14,21 +14,10 @@ Portability :  portable
 -}
 module Serene.Expression where
 
-import Control.Monad
 import Data.List qualified as L
-import Data.List.Split
-import Serene.Metadata
-import Serene.Result
-import Text.Show qualified as S
-import Prelude hiding (Type, absurd, first, intercalate, print, universe)
+import Serene.Core
+import Prelude hiding (absurd, first, intercalate, print, universe)
 
-
--- The original idea was to support patterns on the bootstrap version as well
--- but with the change of bootstrapping strategy the goal is not to have a
--- fullFledged Serene implementation. We just need to start hosting the compiler
--- in Serene itself as soon as possible. And complete it incrementally.
--- With that in mind, we will stick to a dynamic simple Serene'ish lisp for
--- stage zero
 
 {- $header
 Since the only user of the bootstrap version of Serene is only us, we make
@@ -43,8 +32,6 @@ This way we can make some shortcuts while keeping the semantics intact.
 -------------------------------------------------------------------------------
 --- Lisp Environment
 -------------------------------------------------------------------------------
-type Identifier = Text
-
 
 data Env = Env
   { -- there definitely will be more fields
@@ -88,7 +75,7 @@ instance Monoid Env where
 --     _otherwise -> todo (metadata param) $ "Make pattern matching possible for " <> show param
 
 -------------------------------------------------------------------------------
---- Expressions and Values
+--- Expressions
 -------------------------------------------------------------------------------
 --- Strings
 -------------------------------------------------------------------------------
@@ -174,73 +161,8 @@ instance Printable Macro where
 
 
 -------------------------------------------------------------------------------
---- Type stuff
+--- Expr
 -------------------------------------------------------------------------------
-
-data ExprType
-  = TAtom
-  | TInteger
-  | TDouble
-  | TList
-  | TUniverse Natural
-  | TString
-  | TFn [ExprType] ExprType
-  | TPi [ExprType] ExprType
-  | TUnit
-  | TQuote
-  | TQuasiQuote
-  | TSeq
-  | TUnknown
-  | TApp Expr
-  | TPlaceholder
-  deriving stock (Eq, Generic, Show)
-  deriving anyclass (NFData)
-
-
-class HasType a where
-  typeOf :: a -> ExprType
-
-
-instance HasType ExprType where
-  typeOf TAtom = TUniverse 0
-  typeOf TInteger = TUniverse 0
-  typeOf TDouble = TUniverse 0
-  typeOf TList = TUniverse 0
-  typeOf (TUniverse n) = TUniverse $ n + 1
-  typeOf TString = TUniverse 0
-  typeOf (TFn _ _) = TUniverse 0
-  typeOf TUnit = TUniverse 0
-  typeOf TQuote = TUniverse 0
-  typeOf TQuasiQuote = TUniverse 0
-  typeOf TSeq = TUniverse 0
-  typeOf (TPi _ _) = TUniverse 0 -- TODO: it has to be in the level of max(args levels, return level)
-  typeOf TPlaceholder = TUniverse 0
-  typeOf TUnknown = TUniverse 0
-  typeOf (TApp _) = TUniverse 0
-
-
-instance Printable ExprType where
-  print TAtom = "Atom"
-  print TInteger = "Integer"
-  print TDouble = "Double"
-  print TList = "List"
-  print TSeq = "Seq"
-  print (TUniverse n) = "Universe" <> show n
-  print (TFn param ret) = "(-> " <> print param <> " " <> print ret <> ")"
-  print (TPi args ret) = "(Π " <> print args <> " " <> print ret <> ")"
-  print TString = "String"
-  print TUnit = "Unit"
-  print TQuote = "Quote"
-  print TQuasiQuote = "QuasiQuote"
-  print TPlaceholder = "It's type placeholder. If you're seeing this report it as a bug"
-  print TUnknown = "Unknown"
-  print (TApp _) = "App"
-
-
-instance Printable [ExprType] where
-  print [] = ""
-  print (t : ts) = print t <> " " <> print ts
-
 
 data Literal
   = LSeq [Expr]
@@ -249,10 +171,6 @@ data Literal
   deriving stock (Eq, Generic, Show)
   deriving anyclass (NFData)
 
-
--------------------------------------------------------------------------------
---- Expr
--------------------------------------------------------------------------------
 
 data Expr
   = EAtom Metadata Atom
@@ -268,28 +186,15 @@ data Expr
 
 
 instance HasMetadata Expr where
-  metadata (EAtom m _) = m
-  metadata (EQuote m _) = m
-  metadata (ELiteral m _) = m
-  metadata (EDef m _ _) = m
-  metadata (ELambda m _ _) = m
-  metadata (EAnn m _ _) = m
-  metadata (EApp m _ _) = m
-  metadata (ENil m) = m
-
-
-instance HasType Expr where
-  typeOf (EAtom _ _) = TAtom
-  typeOf (EAnn _ _ t) = typeOf t
-  typeOf (EQuote _ _) = TQuote
-  typeOf (ELiteral _ (LStr _)) = TString
-  typeOf (ELiteral _ (LSeq _)) = TSeq
-  typeOf (EDef _ _ e) = typeOf e
-  typeOf (ELiteral _ (LNum (NI _))) = TInteger
-  typeOf (ELiteral _ (LNum (NF _))) = TDouble
-  typeOf (ELambda _ params body) = TFn [typeOf params] (typeOf body)
-  typeOf (EApp _ f _) = TApp f
-  typeOf (ENil _) = TUnit
+  metadata = \case
+    EAtom m _ -> m
+    EQuote m _ -> m
+    ELiteral m _ -> m
+    EDef m _ _ -> m
+    ELambda m _ _ -> m
+    EAnn m _ _ -> m
+    EApp m _ _ -> m
+    ENil m -> m
 
 
 instance Printable [Expr] where
@@ -297,14 +202,15 @@ instance Printable [Expr] where
 
 
 instance Printable Expr where
-  print (EAtom _ sym) = print sym
-  print (EApp _ f arg) = "(" <> print f <> " " <> print arg <> ")"
-  print (ELiteral _ (LSeq exprs)) = Str $ "[" <> unwords (map (toText . print) exprs) <> "]"
-  print (EQuote _ e) = "'" <> print e
-  print (ELiteral _ (LStr content)) = "\"" <> content <> "\""
-  print (EDef _ name expr) = "(def " <> print name <> " " <> print expr <> ")"
-  print (ELiteral _ (LNum (NI n))) = show n
-  print (ELiteral _ (LNum (NF f))) = show f
-  print (ELambda _ params body) = "(λ " <> print params <> " " <> print body <> ")"
-  print (EAnn _ b v) = "(: " <> print b <> print v <> ")"
-  print (ENil _) = "nil"
+  print = \case
+    EAtom _ sym -> print sym
+    EApp _ f arg -> "(" <> print f <> " " <> print arg <> ")"
+    ELiteral _ (LSeq exprs) -> Str $ "[" <> unwords (map (toText . print) exprs) <> "]"
+    EQuote _ e -> "'" <> print e
+    ELiteral _ (LStr content) -> "\"" <> content <> "\""
+    EDef _ name expr -> "(def " <> print name <> " " <> print expr <> ")"
+    ELiteral _ (LNum (NI n)) -> show n
+    ELiteral _ (LNum (NF f)) -> show f
+    ELambda _ params body -> "(λ " <> print params <> " " <> print body <> ")"
+    EAnn _ b v -> "(: " <> print b <> print v <> ")"
+    ENil _ -> "nil"

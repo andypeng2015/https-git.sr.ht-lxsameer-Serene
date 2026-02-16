@@ -16,7 +16,6 @@ module Serene.Semantics (
 ) where
 
 import Data.Char (isDigit)
-import Data.List.Split
 import Data.Text qualified as T
 import Serene.Errors
 import Serene.Expression
@@ -126,7 +125,7 @@ syntaxToExpr (R.List m syntaxes) = do
     toApp meta [] = ENil meta
     toApp meta (e1 : es) = EApp meta e1 es
 syntaxToExpr (R.Unquote m _) = todo m "unquote is not implemented yet"
-syntaxToExpr (R.UnquoteSplice m stx) = todo m "unquote-splice is not implemented yet"
+syntaxToExpr (R.UnquoteSplice m _) = todo m "unquote-splice is not implemented yet"
 
 
 toExprs :: [Syntax] -> Result [Expr]
@@ -140,11 +139,3 @@ analyzePass = Pass analyze
     analyze syntaxes = do
       exprs <- toExprs syntaxes
       ok exprs
-
--- analyzePass :: Pass [Syntax] [Expr]
--- analyzePass = Pass "Analysis" runPass
---   where
---     runPass :: PassFn [Syntax] [Expr]
---     runPass compilerState syntaxes = do
---       exprs <- toExprs syntaxes
---       ok (compilerState, exprs)
