@@ -12,7 +12,7 @@ Maintainer  :  lxsameer@gnu.org
 Stability   :  alpha
 Portability :  portable
 -}
-module Serene.Expression where
+module Serene.HighLevel.Expression where
 
 import Data.List qualified as L
 import Serene.Core

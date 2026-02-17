@@ -33,7 +33,7 @@ import Data.List (elemIndex, foldl', lookup)
 import Data.Text qualified as T
 import Serene.Core
 import Serene.Errors (ErrorType (MalformedSpecialForm))
-import Serene.Expression qualified as High
+import Serene.HighLevel.Expression qualified as High
 import Serene.Pipeline (Pass, PassT (Pass))
 import Text.Read (readMaybe)
 import Prelude hiding (print)

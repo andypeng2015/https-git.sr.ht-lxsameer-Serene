@@ -30,7 +30,7 @@
       systems = import inputs.systems;
 
       imports = [
-        # inputs.treefmt-nix.flakeModule
+        ./docs/spec
       ];
 
       perSystem = { config, pkgs, self', system, ... }:

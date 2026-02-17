@@ -13,13 +13,26 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-{ ... }:
 {
-  perSystem = { pkgs, ... }: {
-    devShells.spec = pkgs.mkShell {
-      nativeBuildInputs = [
-        pkgs.texlive.combined.scheme-full
-      ];
-    };
+  description = "Serene programming language - runtime";
+  inputs = {
+    nixpkgs.url = "github:nixos/nixpkgs/nixos-unstable";
+    systems.url = "github:nix-systems/default";
+    flake-parts.url = "github:hercules-ci/flake-parts";
   };
+
+  outputs = inputs:
+    inputs.flake-parts.lib.mkFlake { inherit inputs; } {
+      systems = import inputs.systems;
+
+      imports = [ ];
+
+      perSystem = { pkgs, ... }: {
+        devShells.default = pkgs.mkShell {
+          nativeBuildInputs = [
+            pkgs.texlive.combined.scheme-full
+          ];
+        };
+      };
+    };
 }

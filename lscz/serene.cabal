@@ -29,6 +29,7 @@ library
     Serene.Compiler
     Serene.Compiler.Core
     Serene.Core
+    Serene.CoreTT
     Serene.CoreTT.Expression
     Serene.CoreTT.LLVM
     Serene.CoreTT.Semantics
@@ -36,14 +37,17 @@ library
     Serene.Environment
     Serene.Errors
     Serene.Evaluation
-    Serene.Expression
+    Serene.HighLevel
+    Serene.HighLevel.Elab
+    Serene.HighLevel.Expression
+    Serene.HighLevel.Passes
+    Serene.HighLevel.Semantics
     Serene.Kernel
     Serene.Metadata
     Serene.Pipeline
     Serene.Reader
     Serene.Repl
     Serene.Result
-    Serene.Semantics
     Serene.ULC.Expression
     Serene.ULC.Semantics
 
@@ -155,6 +159,7 @@ test-suite test-serene
     Serene.Compiler
     Serene.Compiler.Core
     Serene.Core
+    Serene.CoreTT
     Serene.CoreTT.Expression
     Serene.CoreTT.LLVM
     Serene.CoreTT.Semantics
@@ -163,8 +168,12 @@ test-suite test-serene
     Serene.Environment
     Serene.Errors
     Serene.Evaluation
-    Serene.Expression
     Serene.ExpressionTests
+    Serene.HighLevel
+    Serene.HighLevel.Elab
+    Serene.HighLevel.Expression
+    Serene.HighLevel.Passes
+    Serene.HighLevel.Semantics
     Serene.Kernel
     Serene.Metadata
     Serene.Pipeline
@@ -173,7 +182,6 @@ test-suite test-serene
     Serene.Repl
     Serene.Result
     Serene.ResultTests
-    Serene.Semantics
     Serene.ULC.Expression
     Serene.ULC.Semantics
 

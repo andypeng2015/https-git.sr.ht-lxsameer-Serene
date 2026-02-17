@@ -9,7 +9,7 @@ Portability :  portable
 -}
 module Serene.ExpressionTests where
 
-import Serene.Expression
+import Serene.HighLevel.Expression
 import Serene.Metadata
 import Serene.Result
 import Test.Tasty

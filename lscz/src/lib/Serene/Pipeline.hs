@@ -42,7 +42,7 @@ pipeline = parse |> elaborate |> typecheck
 module Serene.Pipeline where
 
 import Control.Monad
-import Serene.Expression (Printable (..))
+import Serene.HighLevel.Expression (Printable (..))
 import Serene.Result
 import Prelude hiding (print)
 

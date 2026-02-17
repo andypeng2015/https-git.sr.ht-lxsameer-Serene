@@ -3,12 +3,12 @@ module Serene.CoreTTTests where
 import Serene.Compiler (highAnalyzePass, llvmPipelineCoreTT, llvmPipelineExprCoreTT, preparePipelineCoreTT)
 import Serene.CoreTT.Expression
 import Serene.CoreTT.LLVM (compilePreparedPrograms)
-import Serene.Expression qualified as High
+
+import Serene.HighLevel qualified as High
 import Serene.Metadata
 import Serene.Pipeline (runPass, (|>))
 import Serene.Reader qualified as Reader
 import Serene.Result
-import Serene.Semantics qualified as HighSem
 import Test.Tasty
 import Test.Tasty.HUnit
 import Prelude hiding (print)
@@ -93,7 +93,7 @@ coreTTTests =
           Left _ -> assertFailure "Expected successful elaboration",
       testCase "high-level annotation form is produced by semantics" $ do
         let stx = [Reader.List absurdMetadata [Reader.Atom absurdMetadata ":", Reader.Atom absurdMetadata "x", Reader.Atom absurdMetadata "Type"]]
-        runResult (runPass HighSem.analyzePass stx)
+        runResult (runPass High.analyzePass stx)
           @?= Right [High.EAnn absurdMetadata (High.Atom "x") (High.EAtom absurdMetadata (High.Atom "Type"))],
       testCase "compile prepared program to LLVM IR" $ do
         let prepared =

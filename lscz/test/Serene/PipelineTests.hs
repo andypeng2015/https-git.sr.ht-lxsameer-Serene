@@ -10,10 +10,10 @@ Portability :  portable
 module Serene.PipelineTests where
 
 import Control.Monad.IO.Class (liftIO)
-import Serene.Compiler (elaboratePass)
 import Serene.Core
 import Serene.CoreTT.Expression qualified as CoreTT
-import Serene.Expression
+import Serene.HighLevel (elaboratePass)
+import Serene.HighLevel.Expression
 import Serene.Metadata
 import Serene.Pipeline
 import Test.Tasty

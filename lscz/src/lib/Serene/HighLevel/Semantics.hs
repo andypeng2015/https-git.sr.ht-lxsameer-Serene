@@ -11,16 +11,14 @@ Maintainer  :  lxsameer@gnu.org
 Stability   :  alpha
 Portability :  portable
 -}
-module Serene.Semantics (
-  analyzePass,
-) where
+module Serene.HighLevel.Semantics where
 
 import Data.Char (isDigit)
 import Data.Text qualified as T
 import Serene.Errors
-import Serene.Expression
+import Serene.HighLevel.Expression
 import Serene.Metadata
-import Serene.Pipeline
+
 import Serene.Reader (Syntax)
 import Serene.Reader qualified as R
 import Serene.Result
@@ -130,12 +128,3 @@ syntaxToExpr (R.UnquoteSplice m _) = todo m "unquote-splice is not implemented y
 
 toExprs :: [Syntax] -> Result [Expr]
 toExprs = mapM syntaxToExpr
-
-
-analyzePass :: Pass [Syntax] [Expr]
-analyzePass = Pass analyze
-  where
-    analyze :: [Syntax] -> Result [Expr]
-    analyze syntaxes = do
-      exprs <- toExprs syntaxes
-      ok exprs

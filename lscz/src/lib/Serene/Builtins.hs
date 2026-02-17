@@ -7,8 +7,3 @@
 -- Portability :  portable
 module Serene.Builtins where
 
-import Serene.Errors
-import Serene.Expression
-import Serene.Metadata
-import Prelude hiding (absurd)
-
