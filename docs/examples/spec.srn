@@ -1,0 +1,60 @@
+;;; Terms
+;; t ::= x  (Atoms)
+;;     | b x : t.t  (Binders)
+;;     | (t1 t2)    (Application)
+;;     | Universes
+;;     | _          (Erased)
+
+
+;; Atoms
+foo
+
+;;; Binders
+;; b ::= λ | Π | pat (pattern variable) | pty (Pattern Type)
+
+;;; Program
+;; Programsare mapping from env -> expression -> result, thus a function of (env, expression)
+
+
+;;; Terms
+;; Application
+(f args...)
+
+;; Functions, `λ` itself is a function and a data constructor
+(λ arg body)
+
+;; String literals
+"foo"
+
+;; Universes (not decided on the name yet)
+Type ;; -> Type 0
+;; Or
+U
+
+(Type 1)
+;; Or
+(U 1)
+
+;; General example
+(def (: main (Π [(: x U) (: y (List String))] (IO x)))
+     (λ [argc argv] (put-text "foo")))
+
+;; Protocols/Typeclasses (not decided on the name yet)
+(protocol Printable [(: x (U (: x Nat)))]
+  (: print (Π [x] Text)))
+
+
+;; Pattern Matching for functions
+(def
+ (: foo (Π [(: a Type)] (Π [a] a)))
+ (λ [(= a Int)] inc
+    [(= a String)] <>
+    [x] x)
+
+ (: bar Int ) 4)
+
+
+(def (: -> [U U] Syntax) (μ [a b] (syntax `(Π [(: _ ,a)] ,b))))
+
+;;; Holes
+(λ [x] ?somehole)

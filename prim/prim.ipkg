@@ -1,0 +1,35 @@
+package prim
+version = 0.1.0
+authors = "Sameer Rahmani"
+license = "GPL-3-or-latre"
+brief = "A typed lisp"
+readme = "README.md"
+homepage = "https://serene-lang.org/"
+sourceloc = "https://git.sr.ht/~lxsameer/Serene"
+bugtracker = "https://todo.sr.ht/~lxsameer/Serene"
+
+langversion >= 0.5.1
+main = Main
+executable = "prim"
+-- opts =
+sourcedir = "src"
+-- builddir =
+-- outputdir =
+
+-- script to run before building
+-- prebuild =
+
+-- script to run after building
+-- postbuild =
+
+-- script to run after building, before installing
+-- preinstall =
+
+-- script to run after installing
+-- postinstall =
+
+-- script to run before cleaning
+-- preclean =
+
+-- script to run after cleaning
+-- postclean =

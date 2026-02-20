@@ -1,0 +1,10 @@
+[custom.all.prim]
+type = "local"
+path = "."
+ipkg = "prim.ipkg"
+test = "test/test.ipkg"
+
+[custom.all.prim-test]
+type = "local"
+path = "test"
+ipkg = "test.ipkg"
