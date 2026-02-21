@@ -1,4 +1,4 @@
-package prim-test
+package zero-test
 version = 0.1.0
 authors = "Sameer Rahmani"
 -- maintainers =
@@ -13,7 +13,7 @@ authors = "Sameer Rahmani"
 -- langversion
 
 -- packages to add to search path
-depends = prim
+depends = zero
 
 -- modules to install
 -- modules =
@@ -22,7 +22,7 @@ depends = prim
 main = Main
 
 -- name of executable
-executable = "prim-test"
+executable = "zero-test"
 -- opts =
 sourcedir = "src"
 -- builddir =

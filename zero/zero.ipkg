@@ -1,4 +1,4 @@
-package prim
+package zero
 version = 0.1.0
 authors = "Sameer Rahmani"
 license = "GPL-3-or-latre"
@@ -10,7 +10,7 @@ bugtracker = "https://todo.sr.ht/~lxsameer/Serene"
 
 langversion >= 0.5.1
 main = Main
-executable = "prim"
+executable = "zero"
 -- opts =
 sourcedir = "src"
 
