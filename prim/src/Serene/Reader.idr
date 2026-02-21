@@ -36,12 +36,14 @@ import Serene.Core
 
 public export
 data Syntax : Type where
-  Atom : Location -> String -> Syntax       -- e.g., foo, +, lambda
-  List : Location -> List Syntax -> Syntax  -- e.g., (+ 1 2)
-  Quote : Location -> Syntax -> Syntax      -- e.g., 'x or '(a b c)
-  QuasiQuote : Location -> Syntax -> Syntax -- e.g., `x or `(a ,b c)
-  Seq : Location -> List Syntax -> Syntax   -- e.g., [x y z]
-  Str : Location -> String -> Syntax        -- e.g., "hello world"
+  Atom : Location -> String -> Syntax            -- e.g., foo, +, lambda
+  List : Location -> List Syntax -> Syntax       -- e.g., (+ 1 2)
+  Quote : Location -> Syntax -> Syntax           -- e.g., 'x or '(a b c)
+  QuasiQuote : Location -> Syntax -> Syntax      -- e.g., `x or `(a ,b c)
+  Unquote : Location -> Syntax -> Syntax         -- e.g., ,x
+  UnquoteSplice : Location -> Syntax -> Syntax   -- e.g., ,@x
+  Seq : Location -> List Syntax -> Syntax        -- e.g., [x y z]
+  Str : Location -> String -> Syntax             -- e.g., "hello world"
 
 {-
   Parser State
@@ -287,7 +289,7 @@ parseList = do
 {-
   Seq Parsing
   ============
-  Parses squar brackets into sequences.
+  Parses square brackets into sequences.
 
   Example: [+ 1 2] -> Seq _ [Atom _ "+", Atom _ "1", Atom _ "2"]
 -}
@@ -345,6 +347,21 @@ parseQuasiQuote = do
   expr <- parseSyntax
   pure $ QuasiQuote loc expr
 
+covering
+parseUnquote : Parser Syntax
+parseUnquote = do
+  loc <- getLocation
+  parseChar ','
+  mc <- peek
+  case mc of
+    Just '@' => do
+      advance
+      expr <- parseSyntax
+      pure $ UnquoteSplice loc expr
+    _ => do
+      expr <- parseSyntax
+      pure $ Unquote loc expr
+
 -- Main syntax parser - dispatches based on next character
 parseSyntax = do
   skipWhitespaceAndComments
@@ -356,6 +373,7 @@ parseSyntax = do
     Just '"' => parseString     -- String literal
     Just '\'' => parseQuote     -- Quote form
     Just '`' => parseQuasiQuote -- Quasiquote form
+    Just ',' => parseUnquote    -- Unquote / unquote splice
     Just _ => parseAtom         -- Default: parse as atom
     Nothing => fail loc "Unexpected end of input"
 
@@ -378,7 +396,7 @@ parseMany = do
 -}
 
 -- Parse a string containing potentially multiple expressions
--- Returns a single expression or a Seq node containing multiple expressions
+-- Returns every top-level expression from the given input
 public export
 covering
 parse : String -> Result (List Syntax)

@@ -13,6 +13,9 @@ main = Main
 executable = "prim"
 -- opts =
 sourcedir = "src"
+
+-- modules to install
+modules = Serene.Core, Serene.Reader, Serene.Core.Metadata, Serene.Core.Error, Serene.Core.Result
 -- builddir =
 -- outputdir =
 
