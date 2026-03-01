@@ -34,21 +34,25 @@
           version = "1.0.0";
           hpkgs = pkgs.haskell.packages.ghc98;
           drv = hpkgs.callCabal2nix "lscz" ./. { };
+          agda' = pkgs.agda.withPackages (p: [ p.standard-library p.agdarsec ]);
 
         in
         {
-          devShells.default = pkgs.mkShell
-            {
-              packages = (with hpkgs;[
-                cabal-install
-                ghcid
-                cabal-fmt
-                hpack
-                ghc
-                haskell-language-server
-                hlint
-              ]);
-            };
+          devShells.default = pkgs.mkShell {
+            AGDA_PATH = "${agda'}/bin/agda";
+            AGDA_MODE_PATH = "${agda'}/bin/agda-mode";
+
+            packages = (with hpkgs;[
+              cabal-install
+              ghcid
+              cabal-fmt
+              hpack
+              ghc
+              haskell-language-server
+              hlint
+              agda'
+            ]);
+          };
           packages.default = drv;
         };
     };

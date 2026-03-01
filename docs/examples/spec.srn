@@ -58,3 +58,30 @@ U
 
 ;;; Holes
 (λ [x] ?somehole)
+
+
+
+
+;;;;;; Examples
+
+(def (: Vec (Π [(: t Type) (: n Nat)] Type))
+     (λ [t n]
+        (make-constructors
+         empty [t 0]
+         :: (Π [(: x t) (: xs (Vec t n))] (Vec t (suc n))))))
+
+(type Vec [[(: t Type) (: n Nat)]]
+      (: empty [Vec t 0])
+)
+
+
+Let's do a thought experiment. Imagine a Lisp, with only the following forms.
+
+- (def X Y) defines X to be Y
+- (: X Y) annotates X to have the type Y
+- (λ [x] x) lambda definition
+- (Π [x] x) Pi type
+- (make-constructors  [X [...]] [Y [...]]) defines data constructors
+- Type the universe type
+
+how would you define a classic dependent vector type?
