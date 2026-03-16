@@ -82,10 +82,9 @@ elaboratePipelineCoreTT = Pass pipeline
     pipeline =
       runPass
         ( Reader.readStringPass
-            |> makePass snd
-            |> High.analyzePass
-            |> High.elaboratePass
-            |> makePass (\terms -> (CoreTT.emptyEnv, CoreTT.print terms))
+            |> highAnalyzePass
+            |> CoreTT.elaboratePass
+            |> makePass (second (CoreTT.print . map CoreTT.rawCoreTerm))
         )
 
 

@@ -39,10 +39,9 @@ commonOptsParser =
     <*> strOption
       ( long "pipeline"
           <> metavar "PIPELINE"
-          <> value "serene"
-          <> showDefault
           <> value "analysis"
-          <> help "What pipeline to use (default 'serene)"
+          <> showDefault
+          <> help "What pipeline to use (default 'analysis')"
       )
 
 
@@ -93,5 +92,5 @@ run (Repl (CommonOpts {pipeline = p}))
   | p == "CoreTT.llvm.expr" = R.llvmExprCoreTTMain
   -- \| p == "evaluation" = R.evalMain makeCompilerState
   -- \| p == "debug" = R.debugMain makeCompilerState
-  | otherwise = putTextLn "Error: The give pipeline does not exist"
+  | otherwise = putTextLn "Error: The given pipeline does not exist"
 run (Run file) = putTextLn "Not implemented yet"
