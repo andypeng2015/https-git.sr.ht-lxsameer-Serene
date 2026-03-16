@@ -146,6 +146,12 @@ instance Printable Fn where
   print (Fn _ params body) = "(λ " <> print params <> " " <> print body <> ")"
 
 
+data Pattern
+  = Var Metadata Identifier
+  | Const Metadata Literal
+  | Constructor Metadata [Pattern]
+
+
 -------------------------------------------------------------------------------
 --- Macros
 -------------------------------------------------------------------------------
