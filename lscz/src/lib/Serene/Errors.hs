@@ -30,6 +30,10 @@ data ErrorType
   | Can'tParse
   | ArityMismatch
   | TypeMismatch
+  | UnboundVariable
+  | UniverseLevelMismatch
+  | NotAType
+  | InferenceFailure
   | NotImplemented
   | WrongNumberOfArguments
   | MalformedSpecialForm

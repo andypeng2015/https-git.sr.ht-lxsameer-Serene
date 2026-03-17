@@ -34,16 +34,40 @@ newtype Lvl = Lvl Int
 -- Env
 -----------------------------------------------------------------------------
 
-newtype Env = Env [Value]
+data Env
+  = Env
+  { binders :: [Value],
+    typesCtx :: [(Name, Value)]
+  }
   deriving stock (Show)
 
 
-envExtend :: Env -> Value -> Env
-envExtend (Env vs) v = Env (v : vs)
+emptyEnv :: Env
+emptyEnv =
+  Env
+    { binders = [],
+      typesCtx = []
+    }
 
 
-envLookup :: Env -> Ix -> Maybe Value
-envLookup (Env vs) (Ix i) = vs !!? i
+lookupBinder :: Env -> Ix -> Maybe Value
+lookupBinder (Env {binders}) (Ix ix) = binders !!? ix
+
+
+lookupType :: Env -> Ix -> Maybe Value
+lookupType (Env {typesCtx}) (Ix ix) = snd <$> typesCtx !!? ix
+
+
+extendBinders :: Env -> Value -> Env
+extendBinders env val = env {binders = val : binders env}
+
+
+extendTypes :: Env -> Name -> Value -> Env
+extendTypes env n ty = env {typesCtx = (n, ty) : typesCtx env}
+
+
+contextDepth :: Env -> Lvl
+contextDepth (Env {typesCtx}) = Lvl (length typesCtx)
 
 
 -----------------------------------------------------------------------------
@@ -88,7 +112,7 @@ data Neutral
 -----------------------------------------------------------------------------
 eval :: Env -> Term -> Result Value
 eval env = \case
-  Var ix -> case envLookup env ix of
+  Var ix -> case lookupBinder env ix of
     Just x -> ok x
     Nothing -> failure absurdMetadata OutOfRangeIndex (show ix)
   Lambda n t -> ok (VLam n $ Closure env t)
@@ -113,7 +137,7 @@ apply _ _ = failure absurdMetadata Can'tCall "Can't call anything beside functio
 
 
 openClosure :: Closure -> Value -> Result Value
-openClosure (Closure env body) arg = eval (envExtend env arg) body
+openClosure (Closure env body) arg = eval (extendBinders env arg) body
 
 
 -- ---------------------------------------------------------------------------

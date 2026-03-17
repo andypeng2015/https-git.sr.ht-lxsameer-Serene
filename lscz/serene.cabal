@@ -44,6 +44,7 @@ library
     Serene.HighLevel.Semantics
     Serene.Kernel
     Serene.Kernel.TT
+    Serene.Kernel.Typechecker
     Serene.Metadata
     Serene.Pipeline
     Serene.Reader
@@ -177,6 +178,7 @@ test-suite test-serene
     Serene.HighLevel.Semantics
     Serene.Kernel
     Serene.Kernel.TT
+    Serene.Kernel.Typechecker
     Serene.Metadata
     Serene.Pipeline
     Serene.PipelineTests
