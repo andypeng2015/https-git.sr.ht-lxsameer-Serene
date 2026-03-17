@@ -51,6 +51,8 @@ default-extensions:
   - ImportQualifiedPost
   - StrictData
 ghc-options:
+  - -fwrite-ide-info
+  - -hiedir=.hie
   - -threaded
   - -rtsopts
   - -with-rtsopts=-N

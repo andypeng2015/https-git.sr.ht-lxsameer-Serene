@@ -25,6 +25,7 @@ data ErrorType
   | TODO
   | NoDefinition
   | Can'tResolveSymbol
+  | OutOfRangeIndex
   | Can'tCall
   | Can'tParse
   | ArityMismatch

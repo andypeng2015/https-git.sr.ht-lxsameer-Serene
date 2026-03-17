@@ -68,7 +68,6 @@
         in
         {
           devShells.default = pkgs.mkShell {
-            UTOP_COMMAND = "${pkgs.ocamlPackages.utop}/bin/utop -emacs";
             shellHook = ''
               ${pre-commit-check.shellHook}
             '';
