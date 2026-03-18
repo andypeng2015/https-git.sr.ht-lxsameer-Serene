@@ -1,8 +1,13 @@
 cradle:
   cabal:
-    - path: "./src/bin/"
-      component: "exe:lscz"
-    - path: "./src/lib/"
+    - path: "src/lib/"
       component: "lib:serene"
-    - path: "./test/"
-      component: "test:tests"
+
+    - path: "src/bin/Main.hs"
+      component: "serene:exe:lscz"
+
+    - path: "src/lib"
+      component: "serene:test:test-serene"
+
+    - path: "test/"
+      component: "serene:test:test-serene"

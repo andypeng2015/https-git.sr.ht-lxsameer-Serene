@@ -10,4 +10,6 @@
                          (define-key c-ts-mode-map (kbd "C-c C-a") #'eglot-code-actions)
                          (setq compile-command
                                (format "meson compile -C %s/build"
-                                       (project-root (project-current)))))))))
+                                       (project-root (project-current))))))))
+ (haskell-mode . ((eval . (progn
+                            (setq haskell-process-args-cabal-repl '("test:test-serene")))))))
