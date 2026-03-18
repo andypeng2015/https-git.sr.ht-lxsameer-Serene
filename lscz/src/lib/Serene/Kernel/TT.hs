@@ -10,6 +10,7 @@ Portability :  portable
 module Serene.Kernel.TT where
 
 import Serene.Core
+import Text.Show qualified
 
 
 type Name = Identifier
@@ -81,11 +82,30 @@ data Term
   | Pi Name Term Term
   | U ULevel
   | Ann Term Term
-  deriving stock (Eq, Show)
+  deriving stock (Eq)
+
+
+instance Show Term where
+  show = \case
+    Var (Ix i) -> "%" <> show i
+    U i -> "(U " <> show i <> ")"
+    Ann t ty -> "(" <> show t <> " " <> show ty <> ")"
+    App f arg -> "(" <> show f <> " " <> show arg <> ")"
+    Lambda n body -> "(λ " <> show n <> ". " <> show body <> ")"
+    Pi n dom codom -> "(Π (" <> show n <> " : " <> show dom <> ") " <> show codom <> ")"
 
 
 data Closure = Closure Env Term
-  deriving stock (Show)
+
+
+instance Show Closure where
+  showsPrec p (Closure env body) =
+    case runResult (eval (extendBinders env freshVar) body >>= quote depth) of
+      Right t -> Text.Show.showsPrec p t
+      Left _ -> Text.Show.showsPrec p body
+    where
+      depth = Lvl (length (binders env) + 1)
+      freshVar = VNeutral (NVar (Lvl (length (binders env))))
 
 
 data Value
@@ -98,13 +118,25 @@ data Value
     VPi Name Value Closure
   | VU ULevel
   | VNeutral Neutral
-  deriving stock (Show)
+
+
+instance Show Value where
+  show = \case
+    VU i -> "(U " <> show i <> ")"
+    VNeutral n -> show n
+    VLam n cls -> "(λ " <> show n <> ". " <> show cls <> ")"
+    VPi n dom codom -> "(Π (" <> show n <> " : " <> show dom <> ") " <> show codom <> ")"
 
 
 data Neutral
   = NVar Lvl
   | NApp Neutral Value
-  deriving stock (Show)
+
+
+instance Show Neutral where
+  show = \case
+    NVar (Lvl l) -> "%" <> show l
+    NApp n arg -> "(" <> show n <> " " <> show arg <> ")"
 
 
 -----------------------------------------------------------------------------
@@ -175,3 +207,10 @@ quoteNeutral depth = \case
 -- ---------------------------------------------------------------------------
 defEq :: Lvl -> Value -> Value -> Result Bool
 defEq depth v1 v2 = (==) <$> quote depth v1 <*> quote depth v2
+
+
+-- ---------------------------------------------------------------------------
+-- Helpers
+-- ---------------------------------------------------------------------------
+normalize :: Env -> Term -> Result Term
+normalize env tm = eval env tm >>= quote (contextDepth env)
