@@ -35,40 +35,30 @@ newtype Lvl = Lvl Int
 -- Env
 -----------------------------------------------------------------------------
 
-data Env
+newtype Env
   = Env
-  { binders :: [Value],
-    typesCtx :: [(Name, Value)]
+  { {- | A list of binders  and types to be used with de bruijn indexes.
+    `Name` is for debugging and types only.
+    -}
+    binders :: [(Name, Value)]
   }
-  deriving stock (Show)
+  deriving stock (Eq, Show)
 
 
 emptyEnv :: Env
-emptyEnv =
-  Env
-    { binders = [],
-      typesCtx = []
-    }
+emptyEnv = Env {binders = []}
 
 
-lookupBinder :: Env -> Ix -> Maybe Value
-lookupBinder (Env {binders}) (Ix ix) = binders !!? ix
+lookup :: Env -> Ix -> Maybe (Name, Value)
+lookup (Env {binders}) (Ix ix) = binders !!? ix
 
 
-lookupType :: Env -> Ix -> Maybe Value
-lookupType (Env {typesCtx}) (Ix ix) = snd <$> typesCtx !!? ix
-
-
-extendBinders :: Env -> Value -> Env
-extendBinders env val = env {binders = val : binders env}
-
-
-extendTypes :: Env -> Name -> Value -> Env
-extendTypes env n ty = env {typesCtx = (n, ty) : typesCtx env}
+extendBinders :: Env -> Name -> Value -> Env
+extendBinders env name val = env {binders = (name, val) : binders env}
 
 
 contextDepth :: Env -> Lvl
-contextDepth (Env {typesCtx}) = Lvl (length typesCtx)
+contextDepth (Env {binders}) = Lvl (length binders)
 
 
 -----------------------------------------------------------------------------
@@ -79,6 +69,7 @@ data Term
   = Var Ix
   | Lambda Name Term
   | App Term Term
+  | Let Name Term Term
   | Pi Name Term Term
   | U ULevel
   | Ann Term Term
@@ -93,14 +84,17 @@ instance Show Term where
     App f arg -> "(" <> show f <> " " <> show arg <> ")"
     Lambda n body -> "(λ " <> show n <> ". " <> show body <> ")"
     Pi n dom codom -> "(Π (" <> show n <> " : " <> show dom <> ") " <> show codom <> ")"
+    Let n binder body -> "(let [" <> show n <> " " <> show binder <> "] " <> show body <> ")"
 
 
-data Closure = Closure Env Term
+-- Name is just for debugging purposes
+data Closure = Closure Name Env Term
+  deriving stock (Eq)
 
 
 instance Show Closure where
-  showsPrec p (Closure env body) =
-    case runResult (eval (extendBinders env freshVar) body >>= quote depth) of
+  showsPrec p (Closure n env body) =
+    case runResult (eval (extendBinders env n freshVar) body >>= quote depth) of
       Right t -> Text.Show.showsPrec p t
       Left _ -> Text.Show.showsPrec p body
     where
@@ -110,6 +104,7 @@ instance Show Closure where
 
 data Value
   = VLam Name Closure
+  | VNeutral Neutral
   | -- Pi contains a closure since we need a parameter later on to compute it
     -- Just like VLam.
     -- Also, the Value here correspond to the value that we get from evaluating the
@@ -117,20 +112,21 @@ data Value
     -- `Vec 3 Foo` to a value
     VPi Name Value Closure
   | VU ULevel
-  | VNeutral Neutral
+  deriving stock (Eq)
 
 
 instance Show Value where
   show = \case
     VU i -> "(U " <> show i <> ")"
+    VPi n dom codom -> "(Π (" <> show n <> " : " <> show dom <> ") " <> show codom <> ")"
     VNeutral n -> show n
     VLam n cls -> "(λ " <> show n <> ". " <> show cls <> ")"
-    VPi n dom codom -> "(Π (" <> show n <> " : " <> show dom <> ") " <> show codom <> ")"
 
 
 data Neutral
   = NVar Lvl
   | NApp Neutral Value
+  deriving stock (Eq)
 
 
 instance Show Neutral where
@@ -144,14 +140,17 @@ instance Show Neutral where
 -----------------------------------------------------------------------------
 eval :: Env -> Term -> Result Value
 eval env = \case
-  Var ix -> case lookupBinder env ix of
-    Just x -> ok x
+  Var ix -> case lookup env ix of
+    Just (_, x) -> ok x
     Nothing -> failure absurdMetadata OutOfRangeIndex (show ix)
-  Lambda n t -> ok (VLam n $ Closure env t)
+  Lambda n t -> ok (VLam n $ Closure n env t)
   Pi n a b -> do
     va <- eval env a
-    ok (VPi n va $ Closure env b)
+    ok (VPi n va $ Closure n env b)
   U lvl -> ok $ VU lvl
+  Let n tm body -> do
+    vtm <- eval env tm
+    eval (extendBinders env n vtm) body
   -- Since the type in Ann (second Term) has no computational value
   -- and the kernel terms should be well typed (second term should
   -- be in a normal form) We ignore it in evaluation.
@@ -163,13 +162,13 @@ eval env = \case
 
 
 apply :: Value -> Value -> Result Value
-apply (VLam _ cls) arg = openClosure cls arg
+apply (VLam _ cls) arg = applyClosure cls arg
 apply (VNeutral ntrl) arg = ok $ VNeutral $ NApp ntrl arg
 apply _ _ = failure absurdMetadata Can'tCall "Can't call anything beside functions"
 
 
-openClosure :: Closure -> Value -> Result Value
-openClosure (Closure env body) arg = eval (extendBinders env arg) body
+applyClosure :: Closure -> Value -> Result Value
+applyClosure (Closure n env body) arg = eval (extendBinders env n arg) body
 
 
 -- ---------------------------------------------------------------------------
@@ -181,13 +180,13 @@ quote depth = \case
   VNeutral ntrl -> quoteNeutral depth ntrl
   VLam n cls -> do
     let freshVar = VNeutral (NVar depth)
-    body <- openClosure cls freshVar
+    body <- applyClosure cls freshVar
     quotedBody <- let Lvl depth' = depth in quote (Lvl $ depth' + 1) body
     ok (Lambda n quotedBody)
   VPi n dom cod -> do
     let freshVar = VNeutral (NVar depth)
     quotedDom <- quote depth dom
-    codBody <- openClosure cod freshVar
+    codBody <- applyClosure cod freshVar
     quotedCod <- let Lvl depth' = depth in quote (Lvl $ depth' + 1) codBody
     ok (Pi n quotedDom quotedCod)
 
@@ -206,7 +205,50 @@ quoteNeutral depth = \case
 -- Definition equality check
 -- ---------------------------------------------------------------------------
 defEq :: Lvl -> Value -> Value -> Result Bool
-defEq depth v1 v2 = (==) <$> quote depth v1 <*> quote depth v2
+defEq depth v1 v2 = case (v1, v2) of
+  (VU i, VU j) ->
+    ok (i == j)
+  (VNeutral n1, VNeutral n2) ->
+    defEqNeutral depth n1 n2
+  (VPi _ dom1 cod1, VPi _ dom2 cod2) -> do
+    domEq <- defEq depth dom1 dom2
+    if not domEq
+      then ok False
+      else do
+        let x = VNeutral (NVar depth)
+            Lvl d = depth
+            depth' = Lvl (d + 1)
+        body1 <- applyClosure cod1 x
+        body2 <- applyClosure cod2 x
+        defEq depth' body1 body2
+
+  -- Compare functions extensionally / with eta:
+  -- f ≡ g  iff  f x ≡ g x  for a fresh neutral x
+  (VLam _ _, _) -> defEqFun depth v1 v2
+  (_, VLam _ _) -> defEqFun depth v1 v2
+  _otherwise -> ok False
+
+
+defEqFun :: Lvl -> Value -> Value -> Result Bool
+defEqFun depth f g = do
+  let x = VNeutral (NVar depth)
+      Lvl d = depth
+      depth' = Lvl (d + 1)
+  fx <- apply f x
+  gx <- apply g x
+  defEq depth' fx gx
+
+
+defEqNeutral :: Lvl -> Neutral -> Neutral -> Result Bool
+defEqNeutral depth n1 n2 = case (n1, n2) of
+  (NVar l1, NVar l2) ->
+    ok (l1 == l2)
+  (NApp f1 a1, NApp f2 a2) -> do
+    fEq <- defEqNeutral depth f1 f2
+    if not fEq
+      then ok False
+      else defEq depth a1 a2
+  _otherwise -> ok False
 
 
 -- ---------------------------------------------------------------------------

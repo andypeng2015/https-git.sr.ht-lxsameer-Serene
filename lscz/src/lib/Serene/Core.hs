@@ -12,6 +12,7 @@ module Serene.Core (
   Identifier,
   NamespaceName,
   HasNamespace (..),
+  replShow,
   module Serene.Errors,
   module Serene.Metadata,
   module Serene.Result,
@@ -29,3 +30,9 @@ type NamespaceName = Text
 
 class HasNamespace a where
   getNamespaceName :: a -> NamespaceName
+
+
+replShow :: (Show a) => Result a -> IO ()
+replShow a = case (runIdentity . runResultT) a of
+  Left es -> putTextLn $ showErrors es
+  Right x -> putTextLn $ show x

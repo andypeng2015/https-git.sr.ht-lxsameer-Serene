@@ -70,11 +70,12 @@ library
     StrictData
 
   ghc-options:
-    -fwrite-ide-info -hiedir=.hie -threaded -rtsopts -with-rtsopts=-N
-    -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns
-    -Wmissing-deriving-strategies -Wmissing-local-signature
-    -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds
-    -Wmissing-local-signatures -Wmonomorphism-restriction
+    -fwrite-ide-info -hiedir=.hie -haddock -threaded -rtsopts
+    -with-rtsopts=-N -Wall -Wextra -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wmissing-deriving-strategies
+    -Wmissing-local-signature -Wunused-foralls -fprint-explicit-foralls
+    -fprint-explicit-kinds -Wmissing-local-signatures
+    -Wmonomorphism-restriction
 
   build-depends:
     , async
@@ -120,11 +121,12 @@ executable lscz
     StrictData
 
   ghc-options:
-    -fwrite-ide-info -hiedir=.hie -threaded -rtsopts -with-rtsopts=-N
-    -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns
-    -Wmissing-deriving-strategies -Wmissing-local-signature
-    -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds
-    -Wmissing-local-signatures -Wmonomorphism-restriction
+    -fwrite-ide-info -hiedir=.hie -haddock -threaded -rtsopts
+    -with-rtsopts=-N -Wall -Wextra -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wmissing-deriving-strategies
+    -Wmissing-local-signature -Wunused-foralls -fprint-explicit-foralls
+    -fprint-explicit-kinds -Wmissing-local-signatures
+    -Wmonomorphism-restriction
 
   build-depends:
     , async
@@ -165,7 +167,6 @@ test-suite test-serene
     Serene.CoreTT.Expression
     Serene.CoreTT.LLVM
     Serene.CoreTT.Semantics
-    Serene.CoreTTTests
     Serene.Diagnostics
     Serene.Environment
     Serene.Errors
@@ -179,6 +180,7 @@ test-suite test-serene
     Serene.Kernel
     Serene.Kernel.TT
     Serene.Kernel.Typechecker
+    Serene.KernelTests
     Serene.Metadata
     Serene.Pipeline
     Serene.PipelineTests
@@ -205,11 +207,12 @@ test-suite test-serene
     StrictData
 
   ghc-options:
-    -fwrite-ide-info -hiedir=.hie -threaded -rtsopts -with-rtsopts=-N
-    -Wall -Wextra -Wincomplete-record-updates -Wincomplete-uni-patterns
-    -Wmissing-deriving-strategies -Wmissing-local-signature
-    -Wunused-foralls -fprint-explicit-foralls -fprint-explicit-kinds
-    -Wmissing-local-signatures -Wmonomorphism-restriction
+    -fwrite-ide-info -hiedir=.hie -haddock -threaded -rtsopts
+    -with-rtsopts=-N -Wall -Wextra -Wincomplete-record-updates
+    -Wincomplete-uni-patterns -Wmissing-deriving-strategies
+    -Wmissing-local-signature -Wunused-foralls -fprint-explicit-foralls
+    -fprint-explicit-kinds -Wmissing-local-signatures
+    -Wmonomorphism-restriction
 
   build-depends:
     , async

@@ -10,13 +10,13 @@ import Serene.Kernel.TT
 infer :: Env -> Term -> Result Value
 infer env = \case
   -- infer the type of value that Var is pointing to
-  Var ix -> case lookupType env ix of
+  Var ix -> case lookup env ix of
     Nothing ->
       failure
         absurdMetadata
         OutOfRangeIndex
         "unbound variable — this is a compiler bug"
-    Just ty -> ok ty
+    Just (_, ty) -> ok ty
   U i -> ok $ VU (i + 1)
   -- An annotation (t : T): evaluate T to a value, check t against it,
   -- return the evaluated type. This is the key mode-switch from check to infer.
@@ -42,7 +42,7 @@ infer env = \case
       VPi _ dom codom -> do
         check env arg dom
         varg <- eval env arg
-        openClosure codom varg
+        applyClosure codom varg
       _otherwise ->
         failure
           absurdMetadata
@@ -58,7 +58,8 @@ infer env = \case
     case type_of_a of
       VU i -> do
         va <- eval env a
-        let env' = extendBinders (extendTypes env n va) $ VNeutral (NVar (contextDepth env))
+        -- Do we need to: extendBinders (extendBinders env n va) n $ VNeutral (NVar (contextDepth env))
+        let env' = extendBinders env n va
         type_of_b <- infer env' b
         case type_of_b of
           VU j -> ok (VU (max i j))
@@ -83,6 +84,11 @@ infer env = \case
       absurdMetadata
       InferenceFailure
       "cannot infer the type of a lambda, add an annotation"
+  Let {} ->
+    failure
+      absurdMetadata
+      TODO
+      "TODO"
 
 
 -- Check a term against an expected type.
@@ -93,8 +99,9 @@ check env term expected = case (term, expected) of
   -- then check the body t against the opened codomain B.
   (Lambda n body, VPi _ dom codom) -> do
     let freshVar = VNeutral (NVar (contextDepth env))
-        env' = extendBinders (extendTypes env n dom) freshVar
-    type_of_codom <- openClosure codom freshVar
+        -- Do we need to: extendBinders (extendBinders env n dom) freshVar
+        env' = extendBinders env n dom
+    type_of_codom <- applyClosure codom freshVar
     check env' body type_of_codom
   -- In all other cases, infer the type and compare with defEq.
   _otherwise -> do
@@ -108,4 +115,7 @@ check env term expected = case (term, expected) of
         failure
           absurdMetadata
           TypeMismatch
-          "inferred type does not match expected type"
+          $ "inferred type does not match expected type, Expected: "
+            <> show expected
+            <> " got: "
+            <> show inferred

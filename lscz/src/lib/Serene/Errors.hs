@@ -59,5 +59,13 @@ instance Exception Error
 type ErrorList = NonEmpty Error
 
 
+showErrors :: ErrorList -> Text
+showErrors (x :| []) = show x
+showErrors es = foldl' showErr "" es
+  where
+    showErr :: Text -> Error -> Text
+    showErr acc e = acc <> " > " <> show e
+
+
 concatErrors :: ErrorList -> ErrorList -> ErrorList
 concatErrors (x :| xs) (y :| ys) = x :| (xs ++ (y : ys))
