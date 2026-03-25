@@ -12,4 +12,6 @@
                                (format "meson compile -C %s/build"
                                        (project-root (project-current))))))))
  (haskell-mode . ((eval . (progn
-                            (setq haskell-process-args-cabal-repl '("test:test-serene")))))))
+                            (setq haskell-process-args-cabal-repl '("test:test-serene"))))))
+ (idris2-mode . ((eval . (progn
+                           (setq idris2-load-packages '("contrib")))))))
