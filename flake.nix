@@ -22,6 +22,7 @@
     treefmt-nix.url = "github:numtide/treefmt-nix";
     pre-commit-hooks.url = "github:cachix/git-hooks.nix";
     lscz.url = ./lscz;
+    lscz2.url = ./lscz2;
     runtime.url = ./runtime;
   };
 
@@ -29,9 +30,6 @@
     inputs.flake-parts.lib.mkFlake { inherit inputs; } {
       systems = import inputs.systems;
 
-      imports = [
-        ./docs/spec
-      ];
 
       perSystem = { config, pkgs, self', system, ... }:
         let
@@ -76,6 +74,7 @@
             inputsFrom = [
               inputs.lscz.outputs.devShells.${system}.default
               inputs.runtime.outputs.devShells.${system}.default
+              inputs.lscz2.outputs.devShells.${system}.default
             ];
           };
 

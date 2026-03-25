@@ -21,6 +21,7 @@
     flake-parts.url = "github:hercules-ci/flake-parts";
     treefmt-nix.url = "github:numtide/treefmt-nix";
     pre-commit-hooks.url = "github:cachix/git-hooks.nix";
+    spec.url = ./spec;
   };
 
   outputs = inputs:
