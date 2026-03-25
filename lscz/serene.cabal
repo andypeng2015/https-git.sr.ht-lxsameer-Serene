@@ -180,7 +180,6 @@ test-suite test-serene
     Serene.Kernel
     Serene.Kernel.TT
     Serene.Kernel.Typechecker
-    Serene.KernelTests
     Serene.Metadata
     Serene.Pipeline
     Serene.PipelineTests

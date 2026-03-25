@@ -57,3 +57,4 @@ _minted
 *.pdf
 \.#*
 .serene_history
+*/build/

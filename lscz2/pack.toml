@@ -1,0 +1,12 @@
+# Pack configuration for lscz2
+# See: https://github.com/stefan-hoeck/idris2-pack
+
+[idris2]
+version = "0.8.0"
+
+[install]
+repl           = true
+with-src       = true
+with-docs      = false
+use-katla      = false
+codegen        = "chez"

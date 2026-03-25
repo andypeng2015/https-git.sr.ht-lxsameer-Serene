@@ -34,7 +34,7 @@
           version = "1.0.0";
           hpkgs = pkgs.haskell.packages.ghc98;
           drv = hpkgs.callCabal2nix "lscz" ./. { };
-          agda' = pkgs.agda.withPackages (p: [ p.standard-library p.agdarsec ]);
+          agda' = pkgs.agda.withPackages (p: [ p.standard-library ]);
 
         in
         {

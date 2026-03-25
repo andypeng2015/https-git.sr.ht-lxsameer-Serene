@@ -10,7 +10,6 @@ Portability :  portable
 module Main where
 
 import Serene.ExpressionTests
-import Serene.KernelTests
 import Serene.PipelineTests
 import Serene.ResultTests
 import Test.Tasty

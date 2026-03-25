@@ -1,0 +1,12 @@
+package lscz2
+
+version    = 0.1.0
+authors    = ""
+brief      = "lscz2 — Idris2 compiler"
+
+sourcedir  = "src"
+
+main       = Main
+executable = "lscz2"
+
+modules = Main
