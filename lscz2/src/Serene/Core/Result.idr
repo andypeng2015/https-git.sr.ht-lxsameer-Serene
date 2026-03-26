@@ -18,12 +18,40 @@ module Serene.Core.Result
 
 import Serene.Core.Errors
 import Serene.Core.Metadata
-import Control.Monad.Identity
+
 import Data.List1
 
 %default total
 
-{--- MonadResult interface ---}
+
+-------------------------------------------------------------------------------
+--- Identity Type
+-- Note: Idris2's Identity monad is a type level function and using
+-- it in MonadResult cased trouble when using `Result a` in a record
+-- type. The type checker requires a concerete data contructor.
+-- That's why we make ourown identity
+-------------------------------------------------------------------------------
+public export
+record Identity a where
+  constructor Id
+  runIdentity : a
+
+public export
+Functor Identity where
+  map f (Id x) = Id (f x)
+
+public export
+Applicative Identity where
+  pure = Id
+  (Id f) <*> (Id x) = Id (f x)
+
+public export
+Monad Identity where
+  (Id x) >>= f = f x
+
+-------------------------------------------------------------------------------
+--- MonadResult interface
+-------------------------------------------------------------------------------
 ||| Abstraction over monad transformers that can express pure failure
 ||| or success.
 |||
@@ -35,7 +63,9 @@ interface Monad m => MonadResult (r : (Type -> Type) -> Type -> Type) m where
   failure : HasMetadata md => md -> ErrorType -> String -> r m a
   ok : a -> r m a
 
-{--- ResultT ---}
+-------------------------------------------------------------------------------
+--- ResultT
+-------------------------------------------------------------------------------
 ||| A monad transformer whose inner computation may fail with a
 ||| non-empty list of errors.
 public export
@@ -84,7 +114,9 @@ Monad m => MonadResult ResultT m where
   failure md t msg = MkResultT $ pure $ Left $ MkError md t msg ::: []
   ok = pure
 
-{--- Type aliases ---}
+-------------------------------------------------------------------------------
+--- Type aliases
+-------------------------------------------------------------------------------
 ||| A pure result computation backed by the 'Identity' monad.
 ||| Equivalent to `Either ErrorList a`, but with a uniform interface.
 public export
@@ -117,8 +149,9 @@ public export
 todo : HasMetadata md => Monad m => md -> String -> ResultT m a
 todo m msg = failure m TODO msg
 
-{--- Transformers --}
-
+-------------------------------------------------------------------------------
+--- Transformers
+-------------------------------------------------------------------------------
 ||| Transform the inner monad of a 'ResultT' from `m` to `n`.
 |||
 ||| Instantiate this interface for each pair of monads you need to

@@ -17,6 +17,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 module Main
 
 import Serene.Core
+import Serene.Reader
 
 main : IO ()
 main = putStrLn "lscz2"

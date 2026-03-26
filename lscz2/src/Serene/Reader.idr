@@ -1,13 +1,28 @@
+{- Serene programming language
+Copyright (C) 2019-2026 Sameer Rahmani <lxsameer@lxsameer.com>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+-}
 module Serene.Reader
 
 import Data.Nat
 import Data.List
 import Data.List1
 import Data.String
-import Data.Vect
-import Text.Parser
 
-%default covering
+import Serene.Core
+
 --------------------------------------------------------------------------------
 -- Syntax
 --------------------------------------------------------------------------------
@@ -33,7 +48,7 @@ Show Number where
 
 mutual
   showSyntax : Syntax -> String
-  showSyntax (SList xs)   = "[" ++ showSyntaxList xs ++ "]"
+  showSyntax (SList xs)   = "[\{showSyntaxList xs}]"
   showSyntax (SSymbol s)  = s
   showSyntax (SFloat d)   = show d
   showSyntax (SString s)  = show s
@@ -43,16 +58,17 @@ mutual
   showSyntaxList : List Syntax -> String
   showSyntaxList []        = ""
   showSyntaxList [x]       = showSyntax x
-  showSyntaxList (x :: xs) = showSyntax x ++ ", " ++ showSyntaxList xs
+  showSyntaxList (x :: xs) = "\{showSyntax x}, \{showSyntaxList xs}"
 
 
 public export
 Show Syntax where
   show = showSyntax
 
---------------------------------------------------------------------------------
+
+-------------------------------------------------------------------------------
 -- Helpers
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 isDelimiter : Char -> Bool
 isDelimiter c =
      isSpace c
@@ -62,14 +78,16 @@ isDelimiter c =
   || c == '\''
   || c == ';'
 
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 -- Parser
---------------------------------------------------------------------------------
--- ||| The Parser data type - takes a string argument
--- ||| and produces a result and the unconsumed string
--- public export
--- data Parser : Type -> Type where
---   MkParser : (String -> List (a, String)) -> Parser a
+-------------------------------------------------------------------------------
+||| The Parser data type - takes a string argument
+||| and produces a result and the unconsumed string
+public export
+record Parser a where
+  constructor MkParser
+  runParser : String -> (String, Result a)
+
 
 -- ||| Helper function to apply a parser
 -- export
