@@ -48,7 +48,7 @@ Show Number where
 
 mutual
   showSyntax : Syntax -> String
-  showSyntax (SList xs)   = "[\{showSyntaxList xs}]"
+  showSyntax (SList xs)   = "(\{showSyntaxList xs})"
   showSyntax (SSymbol s)  = s
   showSyntax (SFloat d)   = show d
   showSyntax (SString s)  = show s
@@ -58,7 +58,7 @@ mutual
   showSyntaxList : List Syntax -> String
   showSyntaxList []        = ""
   showSyntaxList [x]       = showSyntax x
-  showSyntaxList (x :: xs) = "\{showSyntax x}, \{showSyntaxList xs}"
+  showSyntaxList (x :: xs) = "\{showSyntax x} \{showSyntaxList xs}"
 
 
 public export
@@ -81,62 +81,58 @@ isDelimiter c =
 -------------------------------------------------------------------------------
 -- Parser
 -------------------------------------------------------------------------------
+record State where
+  constructor MkState
+  line, col : Nat
+  rest : String
+
+
 ||| The Parser data type - takes a string argument
 ||| and produces a result and the unconsumed string
-public export
 record Parser a where
   constructor MkParser
-  runParser : String -> (String, Result a)
+  -- The Maybe Monad is used to let us create empty parsers
+  runParser : State -> Maybe (State, Result a)
 
 
--- ||| Helper function to apply a parser
--- export
--- parse : Parser a -> String -> List (a, String)
--- parse (MkParser p) inp = p inp
+||| Helper function to apply a parser
+parse : Parser a -> State -> Maybe (State, Result a)
+parse (MkParser p) inp = p inp
 
--- ||| A parser that consumes a single character
--- export
--- item : Parser Char
--- item = MkParser (\inp => case (unpack inp) of
---                             [] => []
---                             (c :: cs) => [(c, pack cs)])
 
--- --- making the Parser types a monad so that we can
--- --- use the `do` notation
+Functor Parser where
+  map f p = MkParser go
+    where
+      go st = do
+        (st', result_p) <- parse p st
+        Just (st', map f result_p)
 
--- public export
--- Functor Parser where
---   -- fmap : (a -> b) -> Parser a -> Parser b
---    map f p = MkParser (\inp => case parse p inp of
---                                     [(v, out)] => [(f v, out)]
---                                     _ => [])
 
--- public export
--- Applicative Parser where
---   -- pure : a -> Parser a
---   pure v = MkParser (\inp => [(v, inp)])
+Applicative Parser where
+  pure v = MkParser $ \st => Just (st, ok v)
+  pf <*> p = MkParser go
+    where
+      go st = do
+        (st', result_pf) <- parse pf st
+        (st'', result_p) <- parse p st'
+        Just (st'', result_pf <*> result_p)
 
---   -- (<*>) : Parser (a -> b) -> Parser a -> Parser b
---   pf <*> p = MkParser (\inp => case parse pf inp of
---                                   [(f, out)] => parse (map f p) out
---                                   _ => [])
 
--- public export
--- Monad Parser where
---   -- (>>=) : Parser a -> (a -> Parser b) -> Parser b
---   p >>= f = MkParser (\inp => case parse p inp of
---                                   [(v, out)] => parse (f v) out
---                                   _ => [])
+Monad Parser where
+  p >>= f = MkParser go
+    where
+      go st = do
+        (st', result_p) <- parse p st
+        case runResult result_p of
+          Left err => Just (st', MkResultT $ pure $ Left err)
+          Right x => parse (f x) st'
 
--- -- make the Parser an instance of the Alternative class so that
--- -- we can use choice and epsilon (no choice) operators
 
--- public export
--- Alternative Parser where
---   -- empty : Parser a
---   empty = MkParser (\_ => [])
+Alternative Parser where
+  empty = MkParser $ \_ => Nothing
 
---   -- (<|>) : Parser a -> Parser a -> Parser a
---   p <|> q = MkParser (\inp => case parse p inp of
---                                 [(v, out)] => [(v, out)]
---                                 _ => parse q inp )
+  p1 <|> p2 = MkParser $ \st => do
+    (st', r1) <- parse p1 st
+    case runResult r1 of
+        Right _ => Just (st', r1)
+        Left _  => parse p2 st

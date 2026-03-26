@@ -45,6 +45,7 @@ data ErrorType
   | MalformedPattern
   | NoExpressionToMatch
   | NoMatchFound
+  | EmptyParser
 
 public export
 Eq ErrorType where
@@ -67,6 +68,7 @@ Eq ErrorType where
   MalformedPattern       == MalformedPattern       = True
   NoExpressionToMatch    == NoExpressionToMatch    = True
   NoMatchFound           == NoMatchFound           = True
+  EmptyParser            == EmptyParser            = True
   _                      == _                      = False
 
 public export
@@ -90,6 +92,7 @@ Show ErrorType where
   show MalformedPattern       = "MalformedPattern"
   show NoExpressionToMatch    = "NoExpressionToMatch"
   show NoMatchFound           = "NoMatchFound"
+  show EmptyParser            = "EmptyParser"
 
 -- ------------------------------------------------------------------ --
 -- Error
