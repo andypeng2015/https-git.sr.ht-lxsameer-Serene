@@ -30,6 +30,28 @@
       perSystem = { pkgs, system, ... }:
         let
           idris2Pkgs = idris2.packages.${system};
+          buildIdris = idris2.buildIdris.${system};
+
+          #   sourceRoot = "source/evince";
+          #   idrisLibraries = [ ];
+          # };
+          # evince = buildIdris {
+          #   ipkgName = "evince";
+          #   src = pkgs.fetchFromGitHub {
+          #     owner = "bio-aeon";
+          #     repo = "evince";
+          #     rev = "main";
+          #     hash = "sha256-HOmkDRlRN7oCpkONge19wINAg1xA3QjQWU4KyONjZFc=";
+          #   };
+
+          #   sourceRoot = "source/evince";
+          #   idrisLibraries = [ ];
+          # };
+
+          # idrPkgs = idris2Pkgs.idris2.withPackages (p: (with p; [
+          #   p.support
+          #   p.idris2Api
+          # ]));
         in
         {
           devShells.default = pkgs.mkShell {
@@ -47,6 +69,7 @@
               echo "pack   $(pack --version)"
             '';
           };
+
 
           packages.default = idris2.buildIdris.${system} {
             ipkgName = "lscz";
