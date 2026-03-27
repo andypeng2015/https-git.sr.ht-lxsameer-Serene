@@ -496,10 +496,11 @@ pNumber = label "number" $ do
   let wholePart = pack (sign ++ whole)
   case mFrac of
     Just frac =>
-      let raw = wholePart ++ "." ++ pack frac
-      in case parseDouble raw of
-           Just d  => pure (SFloat d)
-           Nothing => fail CantParse "invalid float: \{raw}"
+      let unsigned = pack whole ++ "." ++ pack frac
+          negative = sign == ['-']
+      in case parseDouble unsigned of
+           Just d  => pure (SFloat (if negative then -d else d))
+           Nothing => fail CantParse "invalid float: \{unsigned}"
     Nothing =>
       case parseInteger wholePart of
         Just n  => pure (SNumber (I64 n))
