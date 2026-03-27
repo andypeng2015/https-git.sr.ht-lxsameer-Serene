@@ -179,26 +179,26 @@ metadataTests =
         Right []       => pure False
         Right (x :: _) => assertEqual "serene.core" (metadata x).namespace_
 
-  , test "symbol at start of input is at 1:1" $
-      checkLoc "foo" (At 1 1)
+  , test "symbol at start of input is at 1:1, length 3" $
+      checkLoc "foo" (At 1 1 3)
 
   , test "symbol after leading whitespace has correct column" $
-      checkLoc "  foo" (At 1 3)
+      checkLoc "  foo" (At 1 3 3)
 
   , test "symbol after a newline is on line 2" $
-      checkLoc "\nfoo" (At 2 1)
+      checkLoc "\nfoo" (At 2 1 3)
 
-  , test "list metadata is at the opening paren" $
-      checkLoc "(foo)" (At 1 1)
+  , test "list metadata is at the opening paren, spans full list" $
+      checkLoc "(foo)" (At 1 1 5)
 
-  , test "string metadata is at the opening quote" $
-      checkLoc "\"hello\"" (At 1 1)
+  , test "string metadata is at the opening quote, includes both quotes" $
+      checkLoc "\"hello\"" (At 1 1 7)
 
-  , test "number metadata is at the first digit or sign" $
-      checkLoc "42" (At 1 1)
+  , test "integer metadata starts at first digit, spans full literal" $
+      checkLoc "42" (At 1 1 2)
 
-  , test "negative number metadata is at the sign" $
-      checkLoc "-7" (At 1 1)
+  , test "negative number metadata starts at the sign" $
+      checkLoc "-7" (At 1 1 2)
   ]
 
 -------------------------------------------------------------------------------

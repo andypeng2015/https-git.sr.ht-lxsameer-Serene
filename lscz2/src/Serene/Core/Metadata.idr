@@ -22,24 +22,29 @@ module Serene.Core.Metadata
 -- Location
 -- ------------------------------------------------------------------ --
 
-||| A source location represented as a start offset and a span length.
+||| A source location: the line and column where a token starts,
+||| plus the number of characters it spans.
 public export
-data Location = At Int Int
+record Location where
+  constructor At
+  line : Int
+  col  : Int
+  len  : Int
 
 public export
 Eq Location where
-  (At s1 l1) == (At s2 l2) = s1 == s2 && l1 == l2
+  (At l1 c1 n1) == (At l2 c2 n2) = l1 == l2 && c1 == c2 && n1 == n2
 
 public export
 Ord Location where
-  compare (At s1 l1) (At s2 l2) =
-    case compare s1 s2 of
-      EQ => compare l1 l2
+  compare (At l1 c1 _) (At l2 c2 _) =
+    case compare l1 l2 of
+      EQ => compare c1 c2
       c  => c
 
 public export
 Show Location where
-  show (At s l) = "\{show s}:\{show l}"
+  show (At l c n) = "\{show l}:\{show c}+\{show n}"
 
 
 ||| Interface for types that carry a source location.
@@ -75,7 +80,7 @@ Ord Metadata where
 
 public export
 Show Metadata where
-  show (MkMetadata _ (At l c)) = "\{show l}:\{show c}"
+  show (MkMetadata _ (At l c n)) = "\{show l}:\{show c}+\{show n}"
 
 public export
 HasMetadata Metadata where
@@ -91,10 +96,10 @@ HasLocation Metadata where
 
 ||| Smart constructor for 'Metadata'.
 public export
-metadataAt : String -> Int -> Int -> Metadata
-metadataAt ns pos len = MkMetadata ns (At pos len)
+metadataAt : String -> Int -> Int -> Int -> Metadata
+metadataAt ns line col len = MkMetadata ns (At line col len)
 
 ||| Placeholder metadata for internal or impossible cases.
 public export
 absurdMetadata : Metadata
-absurdMetadata = MkMetadata "serene.internals" (At 0 0)
+absurdMetadata = MkMetadata "serene.internals" (At 0 0 0)

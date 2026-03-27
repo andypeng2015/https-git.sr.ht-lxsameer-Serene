@@ -116,6 +116,7 @@ record PState where
   ns     : String
   line   : Nat
   col    : Nat
+  offset : Nat
   rest   : String
 
 ||| A parse error bundled with the position where it occurred.
@@ -145,7 +146,7 @@ mergeError e1 e2 =
 public export
 toSereneError : ParseError -> Error
 toSereneError e =
-  MkError (metadataAt "reader" (cast e.errLine) (cast e.errCol))
+  MkError (metadataAt "reader" (cast e.errLine) (cast e.errCol) 0)
           e.errType e.errMsg
 -------------------------------------------------------------------------------
 -- CPS Parser
@@ -196,7 +197,7 @@ record Parser a where
 public export
 runParser : Parser a -> String -> String -> Either ParseError (a, PState)
 runParser p ns input =
-  let st = MkPState ns 1 1 input
+  let st = MkPState ns 1 1 0 input
   in p.unParser st
        (\x, s => Right (x, s))   -- cok
        (\e    => Left e)          -- cerr
@@ -322,8 +323,8 @@ label l p = MkParser $ \st, cok, cerr, eok, eerr =>
 -------------------------------------------------------------------------------
 ||| Advance the position by one character, updating line/col.
 advancePos : PState -> Char -> PState -> PState
-advancePos _ '\n' st = { line $= S, col := 1 } st
-advancePos _ _    st = { col $= S } st
+advancePos _ '\n' st = { line $= S, col := 1, offset $= S } st
+advancePos _ _    st = { col $= S, offset $= S } st
 
 ||| Consume a single character that satisfies the predicate.
 public export
@@ -476,11 +477,13 @@ strChar = (char '\\' *> escapeChar) <|> satisfy (\c => c /= '"' && c /= '\\')
 ||| Parse a string literal: `"..."`.
 pString : Parser Syntax
 pString = label "string" $ do
-  st <- getState
-  let m = metadataAt st.ns (cast st.line) (cast st.col)
+  start <- getState
   _ <- char '"'
   cs <- many strChar
   _ <- char '"'
+  end <- getState
+  let m = metadataAt start.ns (cast start.line) (cast start.col)
+                     (cast (end.offset `minus` start.offset))
   pure (SString m (pack cs))
 
 -------------------------------------------------------------------------------
@@ -499,15 +502,17 @@ digits = some (satisfy isDigit)
 ||| (so that bare `-` or `+` can still be parsed as symbols).
 pNumber : Parser Syntax
 pNumber = label "number" $ do
-  st <- getState
-  let m = metadataAt st.ns (cast st.line) (cast st.col)
+  start <- getState
   sign <- option [] (map pure (try signBeforeDigit))
   whole <- digits
   mFrac <- optional (char '.' *> digits)
   -- Make sure the number isn't followed by a symbol character,
   -- which would mean this is actually a symbol like `3x`.
   notFollowedBy (satisfy isSymbolChar)
-  let wholePart = pack (sign ++ whole)
+  end <- getState
+  let m        = metadataAt start.ns (cast start.line) (cast start.col)
+                             (cast (end.offset `minus` start.offset))
+      wholePart = pack (sign ++ whole)
   case mFrac of
     Just frac =>
       let unsigned = pack whole ++ "." ++ pack frac
@@ -536,10 +541,12 @@ pNumber = label "number" $ do
 ||| Parse a symbol: an identifier-like token.
 pSymbol : Parser Syntax
 pSymbol = label "symbol" $ do
-  st <- getState
-  let m = metadataAt st.ns (cast st.line) (cast st.col)
+  start <- getState
   c  <- satisfy (\c => not (isDelimiter c) && not (isillegalSymbolStart c))
   cs <- many (satisfy isSymbolChar)
+  end <- getState
+  let m = metadataAt start.ns (cast start.line) (cast start.col)
+                     (cast (end.offset `minus` start.offset))
   pure (SSymbol m (pack (c :: cs)))
 
 mutual
@@ -549,10 +556,12 @@ mutual
   ||| Parse a quoted form: `'expr` → `SQuote expr`.
   pQuote : Parser Syntax
   pQuote = label "quote" $ do
-    st <- getState
-    let m = metadataAt st.ns (cast st.line) (cast st.col)
+    start <- getState
     _ <- char '\''
     e <- pExpr
+    end <- getState
+    let m = metadataAt start.ns (cast start.line) (cast start.col)
+                       (cast (end.offset `minus` start.offset))
     pure (SQuote m e)
 
   -------------------------------------------------------------------------------
@@ -562,11 +571,13 @@ mutual
   ||| Parse a list: `(expr ...)`.
   pList : Parser Syntax
   pList = label "list" $ do
-    st <- getState
-    let m = metadataAt st.ns (cast st.line) (cast st.col)
+    start <- getState
     _ <- lexeme (char '(')
     xs <- many (lexeme pExpr)
     _ <- char ')'
+    end <- getState
+    let m = metadataAt start.ns (cast start.line) (cast start.col)
+                       (cast (end.offset `minus` start.offset))
     pure (SList m xs)
 
   -------------------------------------------------------------------------------
@@ -614,5 +625,5 @@ public export
 read : String -> String -> Result (List Syntax)
 read ns src =
   case runParser pProgram ns src of
-    Left e  => failure (metadataAt ns (cast e.errLine) (cast e.errCol)) e.errType e.errMsg
+    Left e  => failure (metadataAt ns (cast e.errLine) (cast e.errCol) 0) e.errType e.errMsg
     Right (xs, _) => ok xs
