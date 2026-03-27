@@ -33,12 +33,12 @@ data Number
 
 public export
 data Syntax
-  = SList   (List Syntax)
-  | SSymbol String
-  | SFloat  Double
-  | SString String
-  | SNumber Number
-  | SQuote  Syntax
+  = SList   Metadata (List Syntax)
+  | SSymbol Metadata String
+  | SFloat  Metadata Double
+  | SString Metadata String
+  | SNumber Metadata Number
+  | SQuote  Metadata Syntax
 
 
 public export
@@ -48,12 +48,12 @@ Show Number where
 
 mutual
   showSyntax : Syntax -> String
-  showSyntax (SList xs)   = "(\{showSyntaxList xs})"
-  showSyntax (SSymbol s)  = s
-  showSyntax (SFloat d)   = show d
-  showSyntax (SString s)  = show s
-  showSyntax (SNumber n)  = show n
-  showSyntax (SQuote s)  = showSyntax s
+  showSyntax (SList   _ xs) = "(\{showSyntaxList xs})"
+  showSyntax (SSymbol _ s)  = s
+  showSyntax (SFloat  _ d)  = show d
+  showSyntax (SString _ s)  = show s
+  showSyntax (SNumber _ n)  = show n
+  showSyntax (SQuote  _ s)  = showSyntax s
 
   showSyntaxList : List Syntax -> String
   showSyntaxList []        = ""
@@ -64,6 +64,15 @@ mutual
 public export
 Show Syntax where
   show = showSyntax
+
+public export
+HasMetadata Syntax where
+  metadata (SList   m _) = m
+  metadata (SSymbol m _) = m
+  metadata (SFloat  m _) = m
+  metadata (SString m _) = m
+  metadata (SNumber m _) = m
+  metadata (SQuote  m _) = m
 
 
 -------------------------------------------------------------------------------
@@ -99,11 +108,12 @@ isSymbolChar c = not (isDelimiter c) && (not (isillegalSymbolStart c) || isDigit
 -------------------------------------------------------------------------------
 -- Parser
 -------------------------------------------------------------------------------
-||| Parser state tracks the remaining input and the current source
-||| position (line and column).
+||| Parser state tracks the remaining input, the current source
+||| position (line and column), and the namespace of the source.
 public export
 record PState where
   constructor MkPState
+  ns     : String
   line   : Nat
   col    : Nat
   rest   : String
@@ -184,9 +194,9 @@ record Parser a where
 ||| Run a parser on an input string, producing either a ParseError
 ||| or the parsed value together with the remaining state.
 public export
-runParser : Parser a -> String -> Either ParseError (a, PState)
-runParser p input =
-  let st = MkPState 1 1 input
+runParser : Parser a -> String -> String -> Either ParseError (a, PState)
+runParser p ns input =
+  let st = MkPState ns 1 1 input
   in p.unParser st
        (\x, s => Right (x, s))   -- cok
        (\e    => Left e)          -- cerr
@@ -466,10 +476,12 @@ strChar = (char '\\' *> escapeChar) <|> satisfy (\c => c /= '"' && c /= '\\')
 ||| Parse a string literal: `"..."`.
 pString : Parser Syntax
 pString = label "string" $ do
+  st <- getState
+  let m = metadataAt st.ns (cast st.line) (cast st.col)
   _ <- char '"'
   cs <- many strChar
   _ <- char '"'
-  pure (SString (pack cs))
+  pure (SString m (pack cs))
 
 -------------------------------------------------------------------------------
 -- Numbers
@@ -487,6 +499,8 @@ digits = some (satisfy isDigit)
 ||| (so that bare `-` or `+` can still be parsed as symbols).
 pNumber : Parser Syntax
 pNumber = label "number" $ do
+  st <- getState
+  let m = metadataAt st.ns (cast st.line) (cast st.col)
   sign <- option [] (map pure (try signBeforeDigit))
   whole <- digits
   mFrac <- optional (char '.' *> digits)
@@ -499,11 +513,11 @@ pNumber = label "number" $ do
       let unsigned = pack whole ++ "." ++ pack frac
           negative = sign == ['-']
       in case parseDouble unsigned of
-           Just d  => pure (SFloat (if negative then -d else d))
+           Just d  => pure (SFloat m (if negative then -d else d))
            Nothing => fail CantParse "invalid float: \{unsigned}"
     Nothing =>
       case parseInteger wholePart of
-        Just n  => pure (SNumber (I64 n))
+        Just n  => pure (SNumber m (I64 n))
         Nothing => fail CantParse "invalid integer: \{wholePart}"
   where
     ||| Parse a sign character only when the next char is a digit.
@@ -522,9 +536,11 @@ pNumber = label "number" $ do
 ||| Parse a symbol: an identifier-like token.
 pSymbol : Parser Syntax
 pSymbol = label "symbol" $ do
+  st <- getState
+  let m = metadataAt st.ns (cast st.line) (cast st.col)
   c  <- satisfy (\c => not (isDelimiter c) && not (isillegalSymbolStart c))
   cs <- many (satisfy isSymbolChar)
-  pure (SSymbol (pack (c :: cs)))
+  pure (SSymbol m (pack (c :: cs)))
 
 mutual
   -------------------------------------------------------------------------------
@@ -533,9 +549,11 @@ mutual
   ||| Parse a quoted form: `'expr` → `SQuote expr`.
   pQuote : Parser Syntax
   pQuote = label "quote" $ do
+    st <- getState
+    let m = metadataAt st.ns (cast st.line) (cast st.col)
     _ <- char '\''
     e <- pExpr
-    pure (SQuote e)
+    pure (SQuote m e)
 
   -------------------------------------------------------------------------------
   -- List
@@ -544,10 +562,12 @@ mutual
   ||| Parse a list: `(expr ...)`.
   pList : Parser Syntax
   pList = label "list" $ do
+    st <- getState
+    let m = metadataAt st.ns (cast st.line) (cast st.col)
     _ <- lexeme (char '(')
     xs <- many (lexeme pExpr)
     _ <- char ')'
-    pure (SList xs)
+    pure (SList m xs)
 
   -------------------------------------------------------------------------------
   -- Top-level expression
@@ -582,6 +602,17 @@ pProgram = do
 public export
 readSrc : String -> Either ErrorList (List Syntax)
 readSrc src =
-  case runParser pProgram src of
+  case runParser pProgram "reader" src of
     Left e  => Left (toSereneError e ::: [])
     Right (xs, _) => Right xs
+
+
+||| Read a source string into a list of S-expressions in the given namespace.
+||| @ ns The name of namespace that this source belongs to
+||| @ src The actual source code
+public export
+read : String -> String -> Result (List Syntax)
+read ns src =
+  case runParser pProgram ns src of
+    Left e  => failure (metadataAt ns (cast e.errLine) (cast e.errCol)) e.errType e.errMsg
+    Right (xs, _) => ok xs

@@ -22,4 +22,5 @@ import Tests.Reader
 main : IO ()
 main = testMain
   [ Tests.Reader.tests
+  , Tests.Reader.metaTests
   ]

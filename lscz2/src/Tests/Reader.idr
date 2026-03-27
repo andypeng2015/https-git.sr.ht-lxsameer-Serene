@@ -29,7 +29,7 @@ import Data.List1
 ||| Uses `show` for comparison since Syntax has no Eq instance.
 parsesAs : String -> List Syntax -> IO Bool
 parsesAs src expected =
-  case readSrc src of
+  case runResult (read "test" src) of
     Left  errs   => do
       report $ do
         putStrLn "\tparse failed: \{showErrors errs}"
@@ -40,10 +40,12 @@ parsesAs src expected =
         else do
           putFailedComp expected actual
           pure False
+
+
 ||| Parse src and assert the result is Left (i.e., a parse error).
 failsToParse : String -> IO Bool
 failsToParse src =
-  case readSrc src of
+  case runResult (read "test" src) of
     Left  _  => pure True
     Right ok => do
       report $ putStrLn  "\texpected parse error, got: \{show ok}"
@@ -65,60 +67,73 @@ readerTests =
       parsesAs "; this is a comment\n" []
 
   , test "inline comment following a form is ignored" $
-      parsesAs "foo ; comment" [SSymbol "foo"]
+      parsesAs "foo ; comment" [SSymbol absurdMetadata "foo"]
 
   , test "simple symbol" $
-      parsesAs "foo" [SSymbol "foo"]
+      parsesAs "foo" [SSymbol absurdMetadata "foo"]
 
   , test "symbol with hyphens" $
-      parsesAs "my-func" [SSymbol "my-func"]
+      parsesAs "my-func" [SSymbol absurdMetadata "my-func"]
 
   , test "positive integer" $
-      parsesAs "42" [SNumber (I64 42)]
+      parsesAs "42" [SNumber absurdMetadata (I64 42)]
 
   , test "negative integer" $
-      parsesAs "-7" [SNumber (I64 (-7))]
+      parsesAs "-7" [SNumber absurdMetadata (I64 (-7))]
 
   , test "positive float" $
-      parsesAs "3.14" [SFloat 3.14]
+      parsesAs "3.14" [SFloat absurdMetadata 3.14]
 
   , test "negative float" $
-      parsesAs "-0.5" [SFloat (-0.5)]
+      parsesAs "-0.5" [SFloat absurdMetadata (-0.5)]
 
   , test "string literal" $
-      parsesAs "\"hello\"" [SString "hello"]
+      parsesAs "\"hello\"" [SString absurdMetadata "hello"]
 
   , test "string with escape sequences" $
-      parsesAs "\"a\\nb\"" [SString "a\nb"]
+      parsesAs "\"a\\nb\"" [SString absurdMetadata "a\nb"]
 
   , test "empty list" $
-      parsesAs "()" [SList []]
+      parsesAs "()" [SList absurdMetadata []]
 
   , test "list with one element" $
-      parsesAs "(foo)" [SList [SSymbol "foo"]]
+      parsesAs "(foo)" [SList absurdMetadata [SSymbol absurdMetadata "foo"]]
 
   , test "list with multiple elements" $
-      parsesAs "(foo 1 2)" [SList [SSymbol "foo", SNumber (I64 1), SNumber (I64 2)]]
+      parsesAs "(foo 1 2)"
+        [SList absurdMetadata
+          [SSymbol absurdMetadata "foo",
+           SNumber absurdMetadata (I64 1),
+           SNumber absurdMetadata (I64 2)]]
 
   , test "nested list" $
       parsesAs "((a b) (c d))"
-        [SList [SList [SSymbol "a", SSymbol "b"],
-                SList [SSymbol "c", SSymbol "d"]]]
+        [SList absurdMetadata
+          [SList absurdMetadata [SSymbol absurdMetadata "a", SSymbol absurdMetadata "b"],
+           SList absurdMetadata [SSymbol absurdMetadata "c", SSymbol absurdMetadata "d"]]]
 
   , test "quoted symbol" $
-      parsesAs "'foo" [SQuote (SSymbol "foo")]
+      parsesAs "'foo" [SQuote absurdMetadata (SSymbol absurdMetadata "foo")]
 
   , test "quoted list" $
-      parsesAs "'(a b)" [SQuote (SList [SSymbol "a", SSymbol "b"])]
+      parsesAs "'(a b)"
+        [SQuote absurdMetadata
+          (SList absurdMetadata [SSymbol absurdMetadata "a", SSymbol absurdMetadata "b"])]
 
   , test "multiple top-level forms" $
       parsesAs "foo bar baz"
-        [SSymbol "foo", SSymbol "bar", SSymbol "baz"]
+        [SSymbol absurdMetadata "foo",
+         SSymbol absurdMetadata "bar",
+         SSymbol absurdMetadata "baz"]
 
   , test "mixed top-level forms" $
       parsesAs "42 \"hello\" (+ 1 2)"
-        [SNumber (I64 42), SString "hello",
-         SList [SSymbol "+", SNumber (I64 1), SNumber (I64 2)]]
+        [SNumber absurdMetadata (I64 42),
+         SString absurdMetadata "hello",
+         SList absurdMetadata
+           [SSymbol absurdMetadata "+",
+            SNumber absurdMetadata (I64 1),
+            SNumber absurdMetadata (I64 2)]]
 
   , test "unmatched open paren fails" $
       failsToParse "("
@@ -131,9 +146,71 @@ readerTests =
   ]
 
 -------------------------------------------------------------------------------
--- Suite entry point
+-- Metadata helpers
 -------------------------------------------------------------------------------
-||| The reader test suite.
+
+||| Parse with `read`, returning the metadata of the first form.
+firstMeta : String -> String -> IO (Maybe Metadata)
+firstMeta ns src =
+  case runResult (read ns src) of
+    Left  _        => pure Nothing
+    Right []       => pure Nothing
+    Right (x :: _) => pure (Just (metadata x))
+
+||| Assert the first form's location equals `expected`.
+checkLoc : String -> Location -> IO Bool
+checkLoc src expected = do
+  mm <- firstMeta "test" src
+  case mm of
+    Nothing => do
+      report $ putStrLn "\tno form parsed or parse error"
+      pure False
+    Just m  => assertEqual expected m.loc
+
+-------------------------------------------------------------------------------
+-- Metadata tests
+-------------------------------------------------------------------------------
+
+metadataTests : List Test
+metadataTests =
+  [ test "namespace comes from the argument passed to read" $
+      case runResult (read "serene.core" "foo") of
+        Left  _        => pure False
+        Right []       => pure False
+        Right (x :: _) => assertEqual "serene.core" (metadata x).namespace_
+
+  , test "symbol at start of input is at 1:1" $
+      checkLoc "foo" (At 1 1)
+
+  , test "symbol after leading whitespace has correct column" $
+      checkLoc "  foo" (At 1 3)
+
+  , test "symbol after a newline is on line 2" $
+      checkLoc "\nfoo" (At 2 1)
+
+  , test "list metadata is at the opening paren" $
+      checkLoc "(foo)" (At 1 1)
+
+  , test "string metadata is at the opening quote" $
+      checkLoc "\"hello\"" (At 1 1)
+
+  , test "number metadata is at the first digit or sign" $
+      checkLoc "42" (At 1 1)
+
+  , test "negative number metadata is at the sign" $
+      checkLoc "-7" (At 1 1)
+  ]
+
+-------------------------------------------------------------------------------
+-- Suite entry points
+-------------------------------------------------------------------------------
+
+||| The reader parsing suite.
 public export
 tests : IO Bool
 tests = suite "Serene.Reader" readerTests
+
+||| The reader metadata suite.
+public export
+metaTests : IO Bool
+metaTests = suite "Serene.Reader/metadata" metadataTests
