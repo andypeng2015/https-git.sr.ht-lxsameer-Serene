@@ -52,6 +52,11 @@
           #   p.support
           #   p.idris2Api
           # ]));
+          tests = buildIdris {
+            ipkgName = "tests";
+            src = ./.;
+            idrisLibraries = [ ];
+          };
         in
         {
           devShells.default = pkgs.mkShell {
@@ -77,6 +82,14 @@
             idrisLibraries = [ ];
           };
 
+          packages.tests = tests.executable;
+
+          apps = {
+            tests = {
+              type = "app";
+              program = "${tests.executable}/bin/lscz-tests";
+            };
+          };
         };
     };
 }
