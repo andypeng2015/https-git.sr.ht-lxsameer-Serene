@@ -1,0 +1,12 @@
+package lscz2-tests
+
+version    = 0.1.0
+authors    = ""
+brief      = "lscz test suite"
+
+sourcedir  = "src"
+
+main       = TestMain
+executable = "lscz-tests"
+
+depends    = contrib
