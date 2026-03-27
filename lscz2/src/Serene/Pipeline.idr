@@ -14,7 +14,7 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -}
-||| # Overview
+||| Compiler Pipeline of LSCZ
 |||
 ||| This module defines the core abstraction for the Serene compilation
 ||| pipeline.
@@ -22,10 +22,10 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ||| A pipeline is modeled as a sequence of composable transformation passes.
 ||| Each pass:
 |||
-|||   * Consumes a value of type `a`
-|||   * Produces a value of type `b`
-|||   * Executes inside a monadic context `m`
-|||   * May fail using the `ResultT` effect
+||| * Consumes a value of type `a`
+||| * Produces a value of type `b`
+||| * Executes inside a monadic context `m`
+||| * May fail using the `ResultT` effect
 |||
 ||| The design is intentionally minimal and explicit:
 ||| passes are plain functions wrapped in a record
@@ -33,7 +33,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 |||
 ||| This keeps the transformation flow readable and predictable.
 |||
-||| ## Example
+||| # Example
 |||
 ||| ```idris2
 ||| parse    : Pass String Expr
@@ -43,6 +43,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ||| pipeline : Pass Text Typed
 ||| pipeline = parse |> elaborate |> typecheck
 ||| ```
+|||
 module Serene.Pipeline
 
 import Serene.Core

@@ -2,7 +2,7 @@ package lscz2
 
 version    = 0.1.0
 authors    = ""
-brief      = "lscz2 — Idris2 compiler"
+brief      = "lscz2 — lxsameer's serene compiler - zero"
 
 sourcedir  = "src"
 
@@ -10,4 +10,10 @@ main       = Main
 executable = "lscz"
 
 modules = Main
+          , Serene.Pipeline
+          , Serene.Core
+          , Serene.Core.Metadata
+          , Serene.Core.Errors
+          , Serene.Core.Result
+          , Serene.Reader
 depends = contrib
