@@ -95,7 +95,7 @@ isillegalSymbolStart c =
 
 ||| Characters allowed in the tail of a symbol.
 isSymbolChar : Char -> Bool
-isSymbolChar c = (not $ isillegalSymbolStart c) || isDigit c
+isSymbolChar c = not (isDelimiter c) && (not (isillegalSymbolStart c) || isDigit c)
 -------------------------------------------------------------------------------
 -- Parser
 -------------------------------------------------------------------------------
@@ -521,7 +521,7 @@ pNumber = label "number" $ do
 ||| Parse a symbol: an identifier-like token.
 pSymbol : Parser Syntax
 pSymbol = label "symbol" $ do
-  c  <- satisfy (not . isillegalSymbolStart)
+  c  <- satisfy (\c => not (isDelimiter c) && not (isillegalSymbolStart c))
   cs <- many (satisfy isSymbolChar)
   pure (SSymbol (pack (c :: cs)))
 
