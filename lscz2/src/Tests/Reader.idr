@@ -31,18 +31,23 @@ parsesAs : String -> List Syntax -> IO Bool
 parsesAs src expected =
   case readSrc src of
     Left  errs   => do
-      putStrLn ""
-      putStrLn $ "    parse failed: \{showErrors errs}"
+      report $ do
+        putStrLn "\tparse failed: \{showErrors errs}"
       pure False
     Right actual =>
       if show actual == show expected
         then pure True
         else do
-          putStrLn ""
-          putStrLn $ "    expected: \{show expected}"
-          putStrLn $ "    actual:   \{show actual}"
+          putFailedComp expected actual
           pure False
-
+||| Parse src and assert the result is Left (i.e., a parse error).
+failsToParse : String -> IO Bool
+failsToParse src =
+  case readSrc src of
+    Left  _  => pure True
+    Right ok => do
+      report $ putStrLn  "\texpected parse error, got: \{show ok}"
+      pure False
 
 --------------------------------------------------------------------------------
 -- Tests
@@ -59,6 +64,70 @@ readerTests =
   , test "line comment is ignored" $
       parsesAs "; this is a comment\n" []
 
+  , test "inline comment following a form is ignored" $
+      parsesAs "foo ; comment" [SSymbol "foo"]
+
+  , test "simple symbol" $
+      parsesAs "foo" [SSymbol "foo"]
+
+  , test "symbol with hyphens" $
+      parsesAs "my-func" [SSymbol "my-func"]
+
+  , test "positive integer" $
+      parsesAs "42" [SNumber (I64 42)]
+
+  , test "negative integer" $
+      parsesAs "-7" [SNumber (I64 (-7))]
+
+  , test "positive float" $
+      parsesAs "3.14" [SFloat 3.14]
+
+  , test "negative float" $
+      parsesAs "-0.5" [SFloat (-0.5)]
+
+  , test "string literal" $
+      parsesAs "\"hello\"" [SString "hello"]
+
+  , test "string with escape sequences" $
+      parsesAs "\"a\\nb\"" [SString "a\nb"]
+
+  , test "empty list" $
+      parsesAs "()" [SList []]
+
+  , test "list with one element" $
+      parsesAs "(foo)" [SList [SSymbol "foo"]]
+
+  , test "list with multiple elements" $
+      parsesAs "(foo 1 2)" [SList [SSymbol "foo", SNumber (I64 1), SNumber (I64 2)]]
+
+  , test "nested list" $
+      parsesAs "((a b) (c d))"
+        [SList [SList [SSymbol "a", SSymbol "b"],
+                SList [SSymbol "c", SSymbol "d"]]]
+
+  , test "quoted symbol" $
+      parsesAs "'foo" [SQuote (SSymbol "foo")]
+
+  , test "quoted list" $
+      parsesAs "'(a b)" [SQuote (SList [SSymbol "a", SSymbol "b"])]
+
+  , test "multiple top-level forms" $
+      parsesAs "foo bar baz"
+        [SSymbol "foo", SSymbol "bar", SSymbol "baz"]
+
+  , test "mixed top-level forms" $
+      parsesAs "42 \"hello\" (+ 1 2)"
+        [SNumber (I64 42), SString "hello",
+         SList [SSymbol "+", SNumber (I64 1), SNumber (I64 2)]]
+
+  , test "unmatched open paren fails" $
+      failsToParse "("
+
+  , test "unmatched close paren fails" $
+      failsToParse ")"
+
+  , test "unterminated string fails" $
+      failsToParse "\"unterminated"
   ]
 
 -------------------------------------------------------------------------------

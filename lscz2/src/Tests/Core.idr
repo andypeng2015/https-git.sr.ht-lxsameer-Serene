@@ -39,6 +39,29 @@ test = MkTest
 --------------------------------------------------------------------------------
 -- Assertions
 --------------------------------------------------------------------------------
+public export
+reportStart : IO ()
+reportStart = do
+      putStr "---\n"
+
+public export
+reportEnd : IO ()
+reportEnd = do
+      putStrLn "  ------ Failed."
+
+public export
+report : IO () -> IO ()
+report action = do
+      reportStart
+      action
+      reportEnd
+
+||| Print the comparison failure message
+public export
+putFailedComp : Show a => a -> a -> IO ()
+putFailedComp expected actual = report $ do
+      putStrLn "\texpected: \{show expected}"
+      putStrLn "\tactual:   \{show actual}"
 
 ||| Assert two values are equal, printing a diff on failure.
 public export
@@ -47,8 +70,7 @@ assertEqual expected actual =
   if expected == actual
     then pure True
     else do
-      putStrLn $ "    expected: \{show expected}"
-      putStrLn $ "    actual:   \{show actual}"
+      putFailedComp expected actual
       pure False
 
 ||| Assert that a Bool is True.
@@ -66,7 +88,7 @@ public export
 assertRight : Show e => Either e a -> IO Bool
 assertRight (Right _) = pure True
 assertRight (Left e)  = do
-  putStrLn $ "    expected Right, got Left: \{show e}"
+  report $ putStrLn $ "\texpected Right, got Left: \{show e}"
   pure False
 
 ||| Assert the result is Left, ignoring the inner value.
@@ -74,7 +96,7 @@ public export
 assertLeft : Show a => Either e a -> IO Bool
 assertLeft (Left _)  = pure True
 assertLeft (Right a) = do
-  putStrLn $ "    expected Left, got Right: \{show a}"
+  report $ putStrLn "\texpected Left, got Right: \{show a}"
   pure False
 
 --------------------------------------------------------------------------------
@@ -83,9 +105,9 @@ assertLeft (Right a) = do
 
 runOne : Test -> IO Bool
 runOne t = do
-  putStr $ "  \{t.name} ..."
+  putStr $ "  \{t.name}\t"
   result <- t.run
-  putStrLn $ if result then "ok" else "FAIL"
+  putStr $ if result then "ok\n" else ""
   pure result
 
 ||| Run a named group of tests, returning True if all pass.
