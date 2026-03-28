@@ -23,6 +23,7 @@ import Data.String
 
 import Serene.Core
 
+
 --------------------------------------------------------------------------------
 -- Syntax
 --------------------------------------------------------------------------------
@@ -53,7 +54,7 @@ mutual
   showSyntax (SFloat  _ d)  = show d
   showSyntax (SString _ s)  = show s
   showSyntax (SNumber _ n)  = show n
-  showSyntax (SQuote  _ s)  = showSyntax s
+  showSyntax (SQuote  _ s)  = "'\{showSyntax s}"
 
   showSyntaxList : List Syntax -> String
   showSyntaxList []        = ""
@@ -61,9 +62,10 @@ mutual
   showSyntaxList (x :: xs) = "\{showSyntax x} \{showSyntaxList xs}"
 
 
-public export
+export
 Show Syntax where
   show = showSyntax
+
 
 public export
 HasMetadata Syntax where
