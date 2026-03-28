@@ -35,6 +35,7 @@ data Number
 public export
 data Syntax
   = SList   Metadata (List Syntax)
+  | SSeq    Metadata (List Syntax)
   | SSymbol Metadata String
   | SFloat  Metadata Double
   | SString Metadata String
@@ -50,6 +51,7 @@ Show Number where
 mutual
   showSyntax : Syntax -> String
   showSyntax (SList   _ xs) = "(\{showSyntaxList xs})"
+  showSyntax (SSeq    _ xs) = "[\{showSyntaxList xs}]"
   showSyntax (SSymbol _ s)  = s
   showSyntax (SFloat  _ d)  = show d
   showSyntax (SString _ s)  = show s
@@ -70,6 +72,7 @@ Show Syntax where
 public export
 HasMetadata Syntax where
   metadata (SList   m _) = m
+  metadata (SSeq    m _) = m
   metadata (SSymbol m _) = m
   metadata (SFloat  m _) = m
   metadata (SString m _) = m
@@ -430,6 +433,7 @@ option x p = p <|> pure x
 --   program  ::= ws* (sexpr ws*)* eof
 --   sexpr    ::= list | quote | string | number | symbol
 --   list     ::= '(' ws* (sexpr ws*)* ')'
+--   seq      ::= '[' ws* (sexpr ws*)* ']'
 --   quote    ::= '\'' sexpr
 --   string   ::= '"' strchar* '"'
 --   number   ::= '-'? digit+ ('.' digit+)?
@@ -583,6 +587,22 @@ mutual
     pure (SList m xs)
 
   -------------------------------------------------------------------------------
+  -- Seq
+  -------------------------------------------------------------------------------
+
+  ||| Parse a Sequence: `[expr ...]`.
+  pSeq : Parser Syntax
+  pSeq = label "seq" $ do
+    start <- getState
+    _ <- lexeme (char '[')
+    xs <- many (lexeme pExpr)
+    _ <- char ']'
+    end <- getState
+    let m = metadataAt start.ns (cast start.line) (cast start.col)
+                       (cast (end.offset `minus` start.offset))
+    pure (SSeq m xs)
+
+  -------------------------------------------------------------------------------
   -- Top-level expression
   -------------------------------------------------------------------------------
 
@@ -590,6 +610,7 @@ mutual
   pExpr : Parser Syntax
   pExpr = label "expression" $
         pList
+    <|> pSeq
     <|> pQuote
     <|> pString
     <|> try pNumber

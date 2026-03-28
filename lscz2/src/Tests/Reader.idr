@@ -112,6 +112,25 @@ readerTests =
           [SList absurdMetadata [SSymbol absurdMetadata "a", SSymbol absurdMetadata "b"],
            SList absurdMetadata [SSymbol absurdMetadata "c", SSymbol absurdMetadata "d"]]]
 
+  , test "empty seq" $
+      parsesAs "[]" [SSeq absurdMetadata []]
+
+  , test "seq with one element" $
+      parsesAs "[foo]" [SSeq absurdMetadata [SSymbol absurdMetadata "foo"]]
+
+  , test "seq with multiple elements" $
+      parsesAs "[foo 1 2]"
+        [SSeq absurdMetadata
+          [SSymbol absurdMetadata "foo",
+           SNumber absurdMetadata (I64 1),
+           SNumber absurdMetadata (I64 2)]]
+
+  , test "nested Seq" $
+      parsesAs "[[a b] (c d)]"
+        [SSeq absurdMetadata
+          [SSeq  absurdMetadata [SSymbol absurdMetadata "a", SSymbol absurdMetadata "b"],
+           SList absurdMetadata [SSymbol absurdMetadata "c", SSymbol absurdMetadata "d"]]]
+
   , test "quoted symbol" $
       parsesAs "'foo" [SQuote absurdMetadata (SSymbol absurdMetadata "foo")]
 
