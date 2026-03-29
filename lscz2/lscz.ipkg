@@ -16,4 +16,6 @@ modules = Main
           , Serene.Core.Errors
           , Serene.Core.Result
           , Serene.Reader
+          , Serene.HighLevel.Expr
+          , Serene.HighLevel.Passes
 depends = contrib
