@@ -1,0 +1,420 @@
+{- Serene programming language
+Copyright (C) 2019-2026 Sameer Rahmani <lxsameer@lxsameer.com>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+-}
+module Serene.HighLevel.Passes
+
+import Data.List
+import Data.List1
+import Serene.Core.Metadata
+import Serene.Core.Errors
+import Serene.Core.Result
+import Serene.Pipeline
+import Serene.Reader
+import Serene.HighLevel.Expr
+
+-------------------------------------------------------------------------------
+-- Surface syntax conventions
+-------------------------------------------------------------------------------
+-- Special forms (head symbol of an SList triggers special handling):
+--
+--   (->     A B)                      Non-dependent function type (sugar for Π _ A B)
+--   (Π      binder codomain)          Dependent pi type
+--   (Π      [b1 b2 ...] codomain)     Dependent pi type, multiple binders (nested)
+--   (fn     binder body)              Lambda abstraction
+--   (fn     [b1 b2 ...] body)         Lambda, multiple binders (curried)
+--   (&      binder domSnd)            Sigma type — dependent pair
+--   (cons   a b)                      Pair constructor
+--   (car    p)                        First projection
+--   (cdr    p)                        Second projection
+--   (:      expr ty)                  Type annotation
+--   (let    [b1 v1 b2 v2 ...] body)   Let bindings (binder-value pairs in SSeq)
+--   (let    binder rhs body)          Let binding, single (no SSeq)
+--   (case   scrutinee alt...)         Case / pattern match
+--   (Type   n)                        Universe at level n
+--   (=      A a b)                    Propositional equality type
+--   (subst  motive prf val)           Substitution / transport
+--
+-- Bare symbols:
+--   _        Anonymous hole
+--   ?name    Named hole  (e.g. ?foo, ?bar)
+--   Type     Universe 0  (shorthand for (Type 0))
+--   refl     Reflexivity proof
+--   other    Atom — scope checker will resolve to TyCon / DataCon later
+--
+-- Binder forms (used in Π, fn, &, let):
+--   name               quantity Many,  type inferred (Hole)
+--   (: name ty)        quantity Many,  explicit type
+--   (: name ty 0)      quantity Zero   (erased)
+--   (: name ty 1)      quantity One    (linear)
+--   (: name ty ω)      quantity Many   (explicit unrestricted)
+--   (: name ty w)      quantity Many   (ASCII alias for ω)
+--
+-- Case alternative form:
+--   (pattern body)
+--
+-- Pattern forms:
+--   _                  Wildcard
+--   name               Variable binding
+--   42 / 3.14 / "s"   Literal
+--   (Con p1 p2 ...)    Constructor with sub-patterns
+
+-------------------------------------------------------------------------------
+-- Helpers
+-------------------------------------------------------------------------------
+
+
+parseQuantity : String -> Quantity
+parseQuantity "0" = Zero
+parseQuantity "1" = One
+parseQuantity _   = Many   -- ω, w, or anything else => unrestricted
+
+-- True if a Syntax node is an SSeq
+isSSeq : Syntax -> Bool
+isSSeq (SSeq _ _) = True
+isSSeq _          = False
+
+-- True if a Syntax node is a typed binder: a bare symbol or (: name ty [q])
+isBinder : Syntax -> Bool
+isBinder (SSymbol _ _)                  = True
+isBinder (SList _ (SSymbol _ ":" :: _)) = True
+isBinder _                              = False
+
+-- Build a Level from a non-negative integer
+natToLevel : Nat -> Level
+natToLevel Z     = LZero
+natToLevel (S k) = LSucc (natToLevel k)
+
+-------------------------------------------------------------------------------
+-- Lowering  (mutually recursive)
+-------------------------------------------------------------------------------
+
+mutual
+  -- | Parse a binder:
+  --     name               => MkBinder m Many name (Hole m Nothing)
+  --     (: name ty)        => MkBinder m Many name ty
+  --     (: name ty q)      => MkBinder m q    name ty
+  parseBinder : Syntax -> Result Binder
+  parseBinder (SSymbol m n) =
+    ok (MkBinder m Many (mkName n) (Hole m Nothing))
+  parseBinder (SList m [SSymbol _ ":", SSymbol _ n, ty]) = do
+    ty' <- lower ty
+    ok (MkBinder m Many (mkName n) ty')
+  parseBinder (SList m [SSymbol _ ":", SSymbol _ n, ty, SSymbol _ q]) = do
+    ty' <- lower ty
+    ok (MkBinder m (parseQuantity q) (mkName n) ty')
+  parseBinder s =
+    failure (metadata s) MalformedSpecialForm
+      "binder must be 'name', '(: name ty)', or '(: name ty q)'"
+
+  -- | Parse a case alternative: (pattern body)
+  parseCaseAlt : Syntax -> Result CaseAlt
+  parseCaseAlt (SList m [pat, body]) = do
+    pat'  <- parsePattern pat
+    body' <- lower body
+    ok (MkCaseAlt m pat' body')
+  parseCaseAlt s =
+    failure (metadata s) MalformedPattern
+      "case alternative must be '(pattern body)'"
+
+  -- | Parse a pattern.
+  parsePattern : Syntax -> Result Pattern
+  parsePattern (SSymbol _ "_")            = ok PWild
+  parsePattern (SSymbol _ n)              = ok (PVar (mkName n))
+  parsePattern (SNumber _ (I64 n))        = ok (PLit (LitI64 n))
+  parsePattern (SFloat  _ d)              = ok (PLit (LitF64 d))
+  parsePattern (SString _ s)              = ok (PLit (LitString s))
+  parsePattern (SList _ (SSymbol _ c :: ps)) = do
+    ps' <- traverse parsePattern ps
+    ok (PCon (mkName c) ps')
+  parsePattern s =
+    failure (metadata s) MalformedPattern
+      "invalid pattern — expected a variable, literal, wildcard, or constructor application"
+
+  -- | Parse a universe level from a non-negative integer literal.
+  parseLevel : Syntax -> Result Level
+  parseLevel (SNumber _ (I64 n)) =
+    if n < 0
+      then failure absurdMetadata MalformedSpecialForm
+             "universe level must be a non-negative integer"
+      else ok (natToLevel (cast n))
+  parseLevel s =
+    failure (metadata s) MalformedSpecialForm
+      "universe level must be a non-negative integer literal"
+
+  -- | Parse alternating (SSeq patterns, body) pairs from a fn argument list.
+  parseFnClauses : Metadata -> List Syntax -> Result (List (List Pattern, Expr))
+  parseFnClauses _ [] = ok []
+  parseFnClauses m (SSeq _ pats :: body :: rest) = do
+    pats' <- traverse parsePattern pats
+    body' <- lower body
+    rest' <- parseFnClauses m rest
+    ok ((pats', body') :: rest')
+  parseFnClauses m _ =
+    failure m MalformedSpecialForm
+      "fn clauses must alternate [patterns] body"
+
+  -- | Desugar multi-pattern fn clauses into nested LamCases (column by column).
+  -- All clauses must have the same arity. Each column becomes one LamCase layer.
+  desugarFnClauses : Metadata -> List (List Pattern, Expr) -> Result Expr
+  desugarFnClauses m [] =
+    failure m MalformedSpecialForm "fn must have at least one clause"
+  desugarFnClauses m clauses@((firstPats, _) :: _) =
+    let arity = length firstPats
+    in if not (all (\c => length (fst c) == arity) clauses)
+       then failure m MalformedSpecialForm
+              "all fn clauses must have the same number of patterns"
+       else case arity of
+         Z => case clauses of
+                [([], body)] => ok body
+                _ => failure m MalformedSpecialForm
+                       "overlapping fn clauses with no patterns"
+         _ => do
+           arms <- traverse (desugarArm m) clauses
+           ok (LamCase m arms)
+
+  desugarArm : Metadata -> (List Pattern, Expr) -> Result (Pattern, Expr)
+  desugarArm m ([], body)    = ok (PWild, body)
+  desugarArm m ([p], body)   = ok (p, body)
+  desugarArm m (p :: rest, body) = do
+    body' <- desugarFnClauses m [(rest, body)]
+    ok (p, body')
+
+  -- | Fold a non-empty list of binders into nested Pi types.
+  foldPi : Metadata -> List Syntax -> Expr -> Result Expr
+  foldPi m []          cod = ok cod
+  foldPi m (b :: rest) cod = do
+    cod'   <- foldPi m rest cod
+    binder <- parseBinder b
+    ok (Pi m binder cod')
+
+  -- | Fold a non-empty list of binders into nested Lam abstractions.
+  foldLam : Metadata -> List Syntax -> Expr -> Result Expr
+  foldLam m []          body = ok body
+  foldLam m (b :: rest) body = do
+    body'  <- foldLam m rest body
+    binder <- parseBinder b
+    ok (Lam m binder body')
+
+  -- | Fold a list of (binder, rhs) pairs into nested Let bindings.
+  foldLet : Metadata -> List Syntax -> Expr -> Result Expr
+  foldLet m [] body = ok body
+  foldLet m (b :: v :: rest) body = do
+    body'  <- foldLet m rest body
+    binder <- parseBinder b
+    v'     <- lower v
+    ok (Let m binder v' body')
+  foldLet m _ _ =
+    failure m MalformedSpecialForm
+      "let bindings must come in binder-value pairs: [(: x Ty) val ...]"
+
+  -- | Lower a single `Syntax` node to a high-level `Expr`.
+  lower : Syntax -> Result Expr
+
+  -- Literals
+  lower (SNumber m (I64 n)) = ok (Lit m (LitI64 n))
+  lower (SFloat  m d)       = ok (Lit m (LitF64 d))
+  lower (SString m s)       = ok (Lit m (LitString s))
+
+  -- Bare symbols
+  lower (SSymbol m "_")    = ok (Hole m Nothing)
+  lower (SSymbol m "Type") = ok (Universe m LZero)
+  lower (SSymbol m "refl") = ok (Refl m)
+  lower (SSymbol m s)      = case unpack s of
+    ('?' :: rest@(_ :: _)) => ok (Hole m (Just (mkName (pack rest))))
+    _                      => ok (Atom m (mkName s))
+
+  -- SSeq in expression position is not yet supported
+  lower (SSeq m _) =
+    failure m NotImplemented
+      "sequence literals are not yet supported in expression position"
+
+  -- Quote: not yet supported
+  lower (SQuote m _) =
+    failure m NotImplemented
+      "quote is not yet supported"
+
+  -- Empty list
+  lower (SList m []) =
+    failure m MalformedSpecialForm "empty list is not a valid expression"
+
+  -- (Type n)  — universe at explicit level
+  lower (SList m (SSymbol _ "Type" :: args)) =
+    case args of
+      [lvl] => map (Universe m) (parseLevel lvl)
+      _     => failure m MalformedSpecialForm
+                 "(Type n) expects exactly one level argument"
+
+  -- (-> A B)  — non-dependent function type (sugar for Π _ A B)
+  lower (SList m (SSymbol _ "->" :: args)) =
+    case args of
+      [dom, cod] => do
+        dom' <- lower dom
+        cod' <- lower cod
+        ok (Pi m (MkBinder m Many (mkName "_") dom') cod')
+      _ => failure m MalformedSpecialForm
+             "(-> A B) expects exactly two type arguments"
+
+  -- (Π binder codomain)        — dependent pi type, single binder
+  -- (Π [b1 b2 ...] codomain)   — dependent pi type, multiple binders (nested)
+  lower (SList m (SSymbol _ "Π" :: args)) =
+    case args of
+      [SSeq _ binders@(_ :: _), cod] => do
+        cod' <- lower cod
+        foldPi m binders cod'
+      [binderSyn, cod] => do
+        binder <- parseBinder binderSyn
+        cod'   <- lower cod
+        ok (Pi m binder cod')
+      _ => failure m MalformedSpecialForm
+             "(Π binder codomain) or (Π [b1 b2 ...] codomain)"
+
+  -- (fn (: x ty q) body)          — single explicit binder
+  -- (fn [(: x ty) ...] body)      — multiple explicit binders (curried via foldLam)
+  -- (fn [p1 p2] body)              — single-clause pattern match
+  -- (fn [p1 p2] body1 [q1] body2) — multi-clause pattern match (desugared to nested LamCase)
+  lower (SList m (SSymbol _ "fn" :: args)) =
+    case args of
+      -- Non-SSeq first arg: single explicit binder
+      [binderSyn, body] =>
+        case binderSyn of
+          -- SSeq of all binders: typed multi-binder form
+          SSeq _ elems =>
+            if all isBinder elems
+              then do
+                body' <- lower body
+                foldLam m elems body'
+              -- SSeq with patterns: single-clause pattern form
+              else do
+                clauses <- parseFnClauses m [binderSyn, body]
+                desugarFnClauses m clauses
+          -- Non-SSeq: single explicit binder
+          _ => do
+            binder <- parseBinder binderSyn
+            body'  <- lower body
+            ok (Lam m binder body')
+      -- Multiple SSeq+body pairs: multi-clause pattern form
+      _ => do
+        clauses <- parseFnClauses m args
+        desugarFnClauses m clauses
+
+  -- (& binder domCdr)  — Sigma type
+  lower (SList m (SSymbol _ "&" :: args)) =
+    case args of
+      [binderSyn, domCdr] => do
+        binder <- parseBinder binderSyn
+        domCdr' <- lower domCdr
+        ok (Sigma m binder domCdr')
+      _ => failure m MalformedSpecialForm
+             "(& binder domCdr) expects exactly two arguments"
+
+  -- (cons a b)  — Pair constructor
+  lower (SList m (SSymbol _ "cons" :: args)) =
+    case args of
+      [a, b] => do
+        a' <- lower a
+        b' <- lower b
+        ok (Cons m a' b')
+      _ => failure m MalformedSpecialForm "(cons a b) expects exactly two arguments"
+
+  -- (car p)  — First projection
+  lower (SList m (SSymbol _ "car" :: args)) =
+    case args of
+      [p] => map (Car m) (lower p)
+      _   => failure m MalformedSpecialForm "(car p) expects exactly one argument"
+
+  -- (cdr p)  — Second projection
+  lower (SList m (SSymbol _ "cdr" :: args)) =
+    case args of
+      [p] => map (Cdr m) (lower p)
+      _   => failure m MalformedSpecialForm "(cdr p) expects exactly one argument"
+
+  -- (: expr ty)  — Type annotation
+  lower (SList m (SSymbol _ ":" :: args)) =
+    case args of
+      [expr, ty] => do
+        expr' <- lower expr
+        ty'   <- lower ty
+        ok (Ann m expr' ty')
+      _ => failure m MalformedSpecialForm
+             "(: expr ty) expects exactly two arguments"
+
+  -- (let [b1 v1 b2 v2 ...] body)  — multiple let bindings via SSeq
+  -- (let binder rhs body)          — single let binding
+  lower (SList m (SSymbol _ "let" :: args)) =
+    case args of
+      [SSeq _ pairs@(_ :: _ :: _), body] => do
+        body' <- lower body
+        foldLet m pairs body'
+      [binderSyn, rhs, body] => do
+        binder <- parseBinder binderSyn
+        rhs'   <- lower rhs
+        body'  <- lower body
+        ok (Let m binder rhs' body')
+      _ => failure m MalformedSpecialForm
+             "(let [b1 v1 ...] body) or (let binder rhs body)"
+
+  -- (case scrutinee alt...)  — Pattern matching
+  lower (SList m (SSymbol _ "case" :: scrutinee :: alts@(_ :: _))) = do
+    scrutinee' <- lower scrutinee
+    alts'      <- traverse parseCaseAlt alts
+    ok (Case m scrutinee' alts')
+  lower (SList m (SSymbol _ "case" :: _)) =
+    failure m MalformedSpecialForm
+      "(case scrutinee alt...) requires a scrutinee and at least one alternative"
+
+  -- (= A a b)  — Propositional equality type
+  lower (SList m (SSymbol _ "=" :: args)) =
+    case args of
+      [ty, a, b] => do
+        ty' <- lower ty
+        a'  <- lower a
+        b'  <- lower b
+        ok (EqTy m ty' a' b')
+      _ => failure m MalformedSpecialForm
+             "(= A a b) expects exactly three arguments"
+
+  -- (subst motive prf val)  — Transport along equality
+  lower (SList m (SSymbol _ "subst" :: args)) =
+    case args of
+      [mot, prf, v] => do
+        mot' <- lower mot
+        prf' <- lower prf
+        v'   <- lower v
+        ok (Subst m mot' prf' v')
+      _ => failure m MalformedSpecialForm
+             "(subst motive prf val) expects exactly three arguments"
+
+  -- Function application: (f arg1 arg2 ...)
+  -- A single-element list (f) lowers to f itself.
+  lower (SList _ [single]) = lower single
+  lower (SList m (fn :: args@(_ :: _))) = do
+    fn'   <- lower fn
+    args' <- traverse lower args
+    ok (foldl (App m) fn' args')
+
+-------------------------------------------------------------------------------
+-- Public passes
+-------------------------------------------------------------------------------
+
+||| Lower a single surface `Syntax` node to a high-level `Expr`.
+public export
+lowerExprPass : Pass Syntax Expr
+lowerExprPass = MkPass lower
+
+||| Lower a list of top-level surface `Syntax` nodes to `Expr`s.
+public export
+lowerProgramPass : Pass (List Syntax) (List Expr)
+lowerProgramPass = MkPass (traverse lower)
