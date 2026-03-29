@@ -132,10 +132,7 @@ mutual
   ||| A typed, quantified name introduction.
   |||
   ||| Captures the three things that always travel together in a binding
-  ||| position — the name being bound, its type, and its usage quantity —
-  ||| along with the source location of the binder itself.
-  |||
-  ||| Used in `Pi`, `Lam`, `Let`, and `Sigma`.
+  ||| position — the name being bound, its type, and its usage quantity.
   public export
   data Binder : Type where
     MkBinder : Metadata -> Quantity -> Name -> (ty : Expr) -> Binder
@@ -187,11 +184,12 @@ mutual
     ||| The `Binder` carries the name, type annotation, and quantity.
     ||| The type may be a `Hole` when it can be inferred.
     Let : Metadata -> Binder -> (rhs : Expr) -> (body : Expr) -> Expr
-    ||| Explicit type annotation: (: expr ty)
+    ||| Explicit type annotation: (: expr ty) or (: expr ty q)
     |||
-    ||| Drives bidirectional checking: the elaborator checks `expr`
-    ||| against `ty` rather than inferring its type.
-    Ann : Metadata -> (expr : Expr) -> (ty : Expr) -> Expr
+    ||| The optional quantity `q` is the subject quantity from QTT — it
+    ||| describes how the annotated expression may be used.
+    ||| Defaults to `Many` (unrestricted) when omitted.
+    Ann : Metadata -> Quantity -> (expr : Expr) -> (ty : Expr) -> Expr
     ||| A reference to a type constructor (e.g. `List`, `Nat`, `Vec`).
     ||| Parameters are applied separately via `App`.
     TyCon : Metadata -> Name -> Expr
@@ -204,12 +202,10 @@ mutual
     ||| determined during elaboration.
     Case : Metadata -> (scrutinee : Expr) -> List CaseAlt -> Expr
     ||| The propositional equality type: a ≡ b at type ty
-    |||
-    ||| `EqTy meta ty a b` represents the proposition that `a` and `b`
-    ||| are equal inhabitants of `ty`.
     EqTy : Metadata -> (ty : Expr) -> (lhs : Expr) -> (rhs : Expr) -> Expr
     ||| The reflexivity proof: every value is equal to itself.
     Refl : Metadata -> Expr
+    ||| In Idris's terminology:
     ||| Substitution / transport along an equality proof.
     |||
     ||| `Subst meta motive prf rhs` — given `prf : a ≡ b` and
@@ -227,9 +223,6 @@ mutual
     ||| positions and be solved consistently (named holes).
     Hole : Metadata -> Maybe Name -> Expr
 
--------------------------------------------------------------------------------
--- Interface instances
--------------------------------------------------------------------------------
 
 public export
 HasMetadata Binder where
@@ -248,7 +241,7 @@ HasMetadata Expr where
   metadata (Car      m _)     = m
   metadata (Cdr      m _)     = m
   metadata (Let      m _ _ _) = m
-  metadata (Ann      m _ _)   = m
+  metadata (Ann      m _ _ _) = m
   metadata (TyCon    m _)     = m
   metadata (DataCon  m _)     = m
   metadata (Case     m _ _)   = m

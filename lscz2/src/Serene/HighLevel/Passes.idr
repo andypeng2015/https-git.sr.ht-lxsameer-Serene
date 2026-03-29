@@ -28,28 +28,28 @@ import Serene.HighLevel.Expr
 -------------------------------------------------------------------------------
 -- Surface syntax conventions
 -------------------------------------------------------------------------------
--- Special forms (head symbol of an SList triggers special handling):
+-- Special forms:
 --
 --   (->     A B)                      Non-dependent function type (sugar for Π _ A B)
 --   (Π      binder codomain)          Dependent pi type
 --   (Π      [b1 b2 ...] codomain)     Dependent pi type, multiple binders (nested)
 --   (fn     binder body)              Lambda abstraction
 --   (fn     [b1 b2 ...] body)         Lambda, multiple binders (curried)
---   (&      binder domSnd)            Sigma type — dependent pair
+--   (Σ      binder domSnd)            Sigma type — dependent pair
 --   (cons   a b)                      Pair constructor
 --   (car    p)                        First projection
 --   (cdr    p)                        Second projection
 --   (:      expr ty)                  Type annotation
 --   (let    [b1 v1 b2 v2 ...] body)   Let bindings (binder-value pairs in SSeq)
---   (let    binder rhs body)          Let binding, single (no SSeq)
---   (case   scrutinee alt...)         Case / pattern match
+--   (case   scrutinee [p b] ...)      Case / pattern match, arms are SSeq
 --   (Type   n)                        Universe at level n
---   (=      A a b)                    Propositional equality type
+--   (≡      A a b)                    Propositional equality type
 --   (subst  motive prf val)           Substitution / transport
 --
 -- Bare symbols:
---   _        Anonymous hole
+--   ?        Anonymous hole
 --   ?name    Named hole  (e.g. ?foo, ?bar)
+--   _        Wildcard — only valid in pattern position
 --   Type     Universe 0  (shorthand for (Type 0))
 --   refl     Reflexivity proof
 --   other    Atom — scope checker will resolve to TyCon / DataCon later
@@ -63,7 +63,7 @@ import Serene.HighLevel.Expr
 --   (: name ty w)      quantity Many   (ASCII alias for ω)
 --
 -- Case alternative form:
---   (pattern body)
+--   [pattern body]
 --
 -- Pattern forms:
 --   _                  Wildcard
@@ -92,6 +92,19 @@ isBinder (SSymbol _ _)                  = True
 isBinder (SList _ (SSymbol _ ":" :: _)) = True
 isBinder _                              = False
 
+-- Right-fold a non-empty list of already-lowered types into nested non-dependent
+-- Pi types.  Each arrow binder gets a fresh wildcard name since the domain is
+-- not named — it is not a dependent function type.
+--   foldArrow m [A, B, C]  =  Pi _ A (Pi _ B C)
+foldArrow : Metadata -> List Expr -> Result Expr
+foldArrow m [a, b]      = ok (Pi m (MkBinder m Many (mkName "_") a) b)
+foldArrow m (a :: rest) = do
+  rest' <- foldArrow m rest
+  ok (Pi m (MkBinder m Many (mkName "_") a) rest')
+foldArrow m _ =
+  failure m MalformedSpecialForm
+    "(-> A B ...) expects at least two type arguments"
+
 -- Build a Level from a non-negative integer
 natToLevel : Nat -> Level
 natToLevel Z     = LZero
@@ -119,15 +132,15 @@ mutual
     failure (metadata s) MalformedSpecialForm
       "binder must be 'name', '(: name ty)', or '(: name ty q)'"
 
-  -- | Parse a case alternative: (pattern body)
+  -- | Parse a case alternative: [pattern body]
   parseCaseAlt : Syntax -> Result CaseAlt
-  parseCaseAlt (SList m [pat, body]) = do
+  parseCaseAlt (SSeq m [pat, body]) = do
     pat'  <- parsePattern pat
     body' <- lower body
     ok (MkCaseAlt m pat' body')
   parseCaseAlt s =
     failure (metadata s) MalformedPattern
-      "case alternative must be '(pattern body)'"
+      "case alternative must be '[pattern body]'"
 
   -- | Parse a pattern.
   parsePattern : Syntax -> Result Pattern
@@ -155,6 +168,12 @@ mutual
       "universe level must be a non-negative integer literal"
 
   -- | Parse alternating (SSeq patterns, body) pairs from a fn argument list.
+  -- The return type `List (List Pattern, Expr)` is a list of clauses, where
+  -- each clause is a pair of:
+  --   - `List Pattern` : the patterns for that clause, one per argument position
+  --                      (e.g. [Zero, PVar "m"] for the clause `[Zero m] body`)
+  --   - `Expr`         : the body expression to evaluate when the patterns match
+  -- Each clause corresponds to one `[patterns] body` pair in the source `fn`.
   parseFnClauses : Metadata -> List Syntax -> Result (List (List Pattern, Expr))
   parseFnClauses _ [] = ok []
   parseFnClauses m (SSeq _ pats :: body :: rest) = do
@@ -192,21 +211,16 @@ mutual
     body' <- desugarFnClauses m [(rest, body)]
     ok (p, body')
 
-  -- | Fold a non-empty list of binders into nested Pi types.
-  foldPi : Metadata -> List Syntax -> Expr -> Result Expr
-  foldPi m []          cod = ok cod
-  foldPi m (b :: rest) cod = do
-    cod'   <- foldPi m rest cod
+  -- | Fold a list of binders into nested expressions using the given constructor.
+  -- Used for both Pi and Lam since they share identical structure — only the
+  -- wrapping constructor differs.
+  foldBinders : (Metadata -> Binder -> Expr -> Expr)
+                -> Metadata -> List Syntax -> Expr -> Result Expr
+  foldBinders _    m []          acc = ok acc
+  foldBinders wrap m (b :: rest) acc = do
+    acc'   <- foldBinders wrap m rest acc
     binder <- parseBinder b
-    ok (Pi m binder cod')
-
-  -- | Fold a non-empty list of binders into nested Lam abstractions.
-  foldLam : Metadata -> List Syntax -> Expr -> Result Expr
-  foldLam m []          body = ok body
-  foldLam m (b :: rest) body = do
-    body'  <- foldLam m rest body
-    binder <- parseBinder b
-    ok (Lam m binder body')
+    ok (wrap m binder acc')
 
   -- | Fold a list of (binder, rhs) pairs into nested Let bindings.
   foldLet : Metadata -> List Syntax -> Expr -> Result Expr
@@ -229,10 +243,10 @@ mutual
   lower (SString m s)       = ok (Lit m (LitString s))
 
   -- Bare symbols
-  lower (SSymbol m "_")    = ok (Hole m Nothing)
   lower (SSymbol m "Type") = ok (Universe m LZero)
   lower (SSymbol m "refl") = ok (Refl m)
   lower (SSymbol m s)      = case unpack s of
+    ['?']                  => ok (Hole m Nothing)
     ('?' :: rest@(_ :: _)) => ok (Hole m (Just (mkName (pack rest))))
     _                      => ok (Atom m (mkName s))
 
@@ -248,7 +262,7 @@ mutual
 
   -- Empty list
   lower (SList m []) =
-    failure m MalformedSpecialForm "empty list is not a valid expression"
+    failure m MalformedSpecialForm "Unlike other lisps, empty list is not a valid expression in Serene"
 
   -- (Type n)  — universe at explicit level
   lower (SList m (SSymbol _ "Type" :: args)) =
@@ -257,15 +271,16 @@ mutual
       _     => failure m MalformedSpecialForm
                  "(Type n) expects exactly one level argument"
 
-  -- (-> A B)  — non-dependent function type (sugar for Π _ A B)
+  -- (-> A B ...)  — non-dependent function type, right-associative
+  -- (-> A B)     =  Π _ A B
+  -- (-> A B C)   =  Π _ A (Π _ B C)
   lower (SList m (SSymbol _ "->" :: args)) =
     case args of
-      [dom, cod] => do
-        dom' <- lower dom
-        cod' <- lower cod
-        ok (Pi m (MkBinder m Many (mkName "_") dom') cod')
+      (_ :: _ :: _) => do
+        tys <- traverse lower args
+        foldArrow m tys
       _ => failure m MalformedSpecialForm
-             "(-> A B) expects exactly two type arguments"
+             "(-> A B ...) expects at least two type arguments"
 
   -- (Π binder codomain)        — dependent pi type, single binder
   -- (Π [b1 b2 ...] codomain)   — dependent pi type, multiple binders (nested)
@@ -273,7 +288,7 @@ mutual
     case args of
       [SSeq _ binders@(_ :: _), cod] => do
         cod' <- lower cod
-        foldPi m binders cod'
+        foldBinders Pi m binders cod'
       [binderSyn, cod] => do
         binder <- parseBinder binderSyn
         cod'   <- lower cod
@@ -281,10 +296,10 @@ mutual
       _ => failure m MalformedSpecialForm
              "(Π binder codomain) or (Π [b1 b2 ...] codomain)"
 
-  -- (fn (: x ty q) body)          — single explicit binder
-  -- (fn [(: x ty) ...] body)      — multiple explicit binders (curried via foldLam)
-  -- (fn [p1 p2] body)              — single-clause pattern match
-  -- (fn [p1 p2] body1 [q1] body2) — multi-clause pattern match (desugared to nested LamCase)
+  -- (fn (: x ty q) body)                — single explicit binder
+  -- (fn [(: x ty) ...] body)            — multiple explicit binders (curried via foldBinders)
+  -- (fn [p1 p2] body)                   — single-clause pattern match
+  -- (fn [p1 p2] body1 [q1 q2] body2)   — multi-clause pattern match (desugared to nested LamCase)
   lower (SList m (SSymbol _ "fn" :: args)) =
     case args of
       -- Non-SSeq first arg: single explicit binder
@@ -295,7 +310,7 @@ mutual
             if all isBinder elems
               then do
                 body' <- lower body
-                foldLam m elems body'
+                foldBinders Lam m elems body'
               -- SSeq with patterns: single-clause pattern form
               else do
                 clauses <- parseFnClauses m [binderSyn, body]
@@ -310,15 +325,15 @@ mutual
         clauses <- parseFnClauses m args
         desugarFnClauses m clauses
 
-  -- (& binder domCdr)  — Sigma type
-  lower (SList m (SSymbol _ "&" :: args)) =
+  -- (Σ binder domCdr)  — Sigma type
+  lower (SList m (SSymbol _ "Σ" :: args)) =
     case args of
       [binderSyn, domCdr] => do
         binder <- parseBinder binderSyn
         domCdr' <- lower domCdr
         ok (Sigma m binder domCdr')
       _ => failure m MalformedSpecialForm
-             "(& binder domCdr) expects exactly two arguments"
+             "(Σ binder domCdr) expects exactly two arguments"
 
   -- (cons a b)  — Pair constructor
   lower (SList m (SSymbol _ "cons" :: args)) =
@@ -341,30 +356,29 @@ mutual
       [p] => map (Cdr m) (lower p)
       _   => failure m MalformedSpecialForm "(cdr p) expects exactly one argument"
 
-  -- (: expr ty)  — Type annotation
+  -- (: expr ty)    — Type annotation, unrestricted
+  -- (: expr ty q)  — Type annotation with subject quantity
   lower (SList m (SSymbol _ ":" :: args)) =
     case args of
       [expr, ty] => do
         expr' <- lower expr
         ty'   <- lower ty
-        ok (Ann m expr' ty')
+        ok (Ann m Many expr' ty')
+      [expr, ty, SSymbol _ q] => do
+        expr' <- lower expr
+        ty'   <- lower ty
+        ok (Ann m (parseQuantity q) expr' ty')
       _ => failure m MalformedSpecialForm
-             "(: expr ty) expects exactly two arguments"
+             "(: expr ty) or (: expr ty q)"
 
-  -- (let [b1 v1 b2 v2 ...] body)  — multiple let bindings via SSeq
-  -- (let binder rhs body)          — single let binding
+  -- (let [b1 v1 b2 v2 ...] body)  — let bindings via SSeq, single or multiple
   lower (SList m (SSymbol _ "let" :: args)) =
     case args of
       [SSeq _ pairs@(_ :: _ :: _), body] => do
         body' <- lower body
         foldLet m pairs body'
-      [binderSyn, rhs, body] => do
-        binder <- parseBinder binderSyn
-        rhs'   <- lower rhs
-        body'  <- lower body
-        ok (Let m binder rhs' body')
       _ => failure m MalformedSpecialForm
-             "(let [b1 v1 ...] body) or (let binder rhs body)"
+             "(let [b1 v1 ...] body) — bindings must be a non-empty SSeq of binder-value pairs"
 
   -- (case scrutinee alt...)  — Pattern matching
   lower (SList m (SSymbol _ "case" :: scrutinee :: alts@(_ :: _))) = do
@@ -375,8 +389,8 @@ mutual
     failure m MalformedSpecialForm
       "(case scrutinee alt...) requires a scrutinee and at least one alternative"
 
-  -- (= A a b)  — Propositional equality type
-  lower (SList m (SSymbol _ "=" :: args)) =
+  -- (≡ A a b)  — Propositional equality type
+  lower (SList m (SSymbol _ "≡" :: args)) =
     case args of
       [ty, a, b] => do
         ty' <- lower ty
@@ -384,7 +398,7 @@ mutual
         b'  <- lower b
         ok (EqTy m ty' a' b')
       _ => failure m MalformedSpecialForm
-             "(= A a b) expects exactly three arguments"
+             "(≡ A a b) expects exactly three arguments"
 
   -- (subst motive prf val)  — Transport along equality
   lower (SList m (SSymbol _ "subst" :: args)) =
@@ -398,8 +412,9 @@ mutual
              "(subst motive prf val) expects exactly three arguments"
 
   -- Function application: (f arg1 arg2 ...)
-  -- A single-element list (f) lowers to f itself.
-  lower (SList _ [single]) = lower single
+  lower (SList m [_]) =
+    failure m MalformedSpecialForm
+      "a single-element list is not valid — zero-argument calls don't exist in Serene, did you mean to just reference the value directly?"
   lower (SList m (fn :: args@(_ :: _))) = do
     fn'   <- lower fn
     args' <- traverse lower args
