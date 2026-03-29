@@ -255,10 +255,18 @@ mutual
     failure m NotImplemented
       "sequence literals are not yet supported in expression position"
 
-  -- Quote: not yet supported
+  -- Quote / quasiquote / unquote: not yet supported (macro expansion handles these)
   lower (SQuote m _) =
-    failure m NotImplemented
-      "quote is not yet supported"
+    failure m NotImplemented "quote is not yet supported outside macro expansion"
+
+  lower (SQuasiquote m _) =
+    failure m NotImplemented "quasiquote is not yet supported outside macro expansion"
+
+  lower (SUnquote m _) =
+    failure m NotImplemented "unquote outside quasiquote"
+
+  lower (SUnquoteSplice m _) =
+    failure m NotImplemented "unquote-splice outside quasiquote"
 
   -- Empty list
   lower (SList m []) =

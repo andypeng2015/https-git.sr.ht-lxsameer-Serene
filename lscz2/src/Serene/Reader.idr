@@ -40,7 +40,10 @@ data Syntax
   | SFloat  Metadata Double
   | SString Metadata String
   | SNumber Metadata Number
-  | SQuote  Metadata Syntax
+  | SQuote         Metadata Syntax
+  | SQuasiquote    Metadata Syntax
+  | SUnquote       Metadata Syntax
+  | SUnquoteSplice Metadata Syntax
 
 
 public export
@@ -56,7 +59,10 @@ mutual
   showSyntax (SFloat  _ d)  = show d
   showSyntax (SString _ s)  = show s
   showSyntax (SNumber _ n)  = show n
-  showSyntax (SQuote  _ s)  = "'\{showSyntax s}"
+  showSyntax (SQuote         _ s) = "'\{showSyntax s}"
+  showSyntax (SQuasiquote    _ s) = "`\{showSyntax s}"
+  showSyntax (SUnquote       _ s) = ",\{showSyntax s}"
+  showSyntax (SUnquoteSplice _ s) = ",@\{showSyntax s}"
 
   showSyntaxList : List Syntax -> String
   showSyntaxList []        = ""
@@ -77,7 +83,10 @@ HasMetadata Syntax where
   metadata (SFloat  m _) = m
   metadata (SString m _) = m
   metadata (SNumber m _) = m
-  metadata (SQuote  m _) = m
+  metadata (SQuote         m _) = m
+  metadata (SQuasiquote    m _) = m
+  metadata (SUnquote       m _) = m
+  metadata (SUnquoteSplice m _) = m
 
 
 -------------------------------------------------------------------------------
@@ -96,6 +105,8 @@ isDelimiter c =
   || c == '\''
   || c == ';'
   || c == '#'
+  || c == ','
+  || c == '`'
 
 ||| Characters allowed at the start of a symbol.
 isillegalSymbolStart : Char -> Bool
@@ -557,7 +568,7 @@ pSymbol = label "symbol" $ do
 
 mutual
   -------------------------------------------------------------------------------
-  -- Quote
+  -- Quote / Quasiquote / Unquote
   -------------------------------------------------------------------------------
   ||| Parse a quoted form: `'expr` → `SQuote expr`.
   pQuote : Parser Syntax
@@ -569,6 +580,35 @@ mutual
     let m = metadataAt start.ns (cast start.line) (cast start.col)
                        (cast (end.offset `minus` start.offset))
     pure (SQuote m e)
+
+  ||| Parse a quasiquoted form: `` `expr `` → `SQuasiquote expr`.
+  pQuasiquote : Parser Syntax
+  pQuasiquote = label "quasiquote" $ do
+    start <- getState
+    _ <- char '`'
+    e <- pExpr
+    end <- getState
+    let m = metadataAt start.ns (cast start.line) (cast start.col)
+                       (cast (end.offset `minus` start.offset))
+    pure (SQuasiquote m e)
+
+  ||| Parse an unquote-splice or unquote:
+  |||   `,@expr` → `SUnquoteSplice expr`
+  |||   `,expr`  → `SUnquote expr`
+  |||
+  ||| `,@` is tried first so that `,@` is never mistaken for `,` followed by `@`.
+  pUnquote : Parser Syntax
+  pUnquote = label "unquote" $ do
+    start <- getState
+    _ <- char ','
+    splice <- optional (char '@')
+    e <- pExpr
+    end <- getState
+    let m = metadataAt start.ns (cast start.line) (cast start.col)
+                       (cast (end.offset `minus` start.offset))
+    pure $ case splice of
+      Just _  => SUnquoteSplice m e
+      Nothing => SUnquote m e
 
   -------------------------------------------------------------------------------
   -- List
@@ -612,6 +652,8 @@ mutual
         pList
     <|> pSeq
     <|> pQuote
+    <|> pQuasiquote
+    <|> pUnquote
     <|> pString
     <|> try pNumber
     <|> pSymbol

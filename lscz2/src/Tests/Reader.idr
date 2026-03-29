@@ -139,6 +139,23 @@ readerTests =
         [SQuote absurdMetadata
           (SList absurdMetadata [SSymbol absurdMetadata "a", SSymbol absurdMetadata "b"])]
 
+  , test "quasiquoted symbol" $
+      parsesAs "`foo" [SQuasiquote absurdMetadata (SSymbol absurdMetadata "foo")]
+
+  , test "quasiquoted list with unquote" $
+      parsesAs "`(a ,b)"
+        [SQuasiquote absurdMetadata
+          (SList absurdMetadata
+            [SSymbol absurdMetadata "a",
+             SUnquote absurdMetadata (SSymbol absurdMetadata "b")])]
+
+  , test "unquote-splice" $
+      parsesAs "`(a ,@xs)"
+        [SQuasiquote absurdMetadata
+          (SList absurdMetadata
+            [SSymbol absurdMetadata "a",
+             SUnquoteSplice absurdMetadata (SSymbol absurdMetadata "xs")])]
+
   , test "multiple top-level forms" $
       parsesAs "foo bar baz"
         [SSymbol absurdMetadata "foo",
