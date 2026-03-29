@@ -33,13 +33,13 @@ passB = makePass (++ "!!")
 passC : PassT String IO String
 passC = MkPass ok
 
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 -- Passes that form a String -> String pipeline
 -- with Nat and (Nat, Nat) as the intermediate types.
 --
 -- This tests that |> can safely thread values through richer intermediate
 -- representations while the overall pipeline type stays String -> String.
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 
 ||| Stage 1: measure string length, yielding a Nat.
 charCount : Pass String Nat
@@ -58,9 +58,9 @@ formatRatio = makePass (\(a, b) => show a ++ "/" ++ show b)
 stringPipeline : Pass String String
 stringPipeline = charCount |> doubleCount |> formatRatio
 
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 -- Helpers
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 
 ||| Run a pure pass and check that it succeeds with the expected value.
 runOk : (Show a, Eq a) => a -> Pass b a -> b -> IO Bool
@@ -80,9 +80,9 @@ runFails p input =
       report $ putStrLn "\texpected failure, but pass succeeded"
       pure False
 
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 -- Tests
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 
 pipelineTests : List Test
 pipelineTests =
@@ -177,9 +177,9 @@ pipelineTests =
       in runFails pipe "hello"
   ]
 
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 -- Suite entry point
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 
 public export
 tests : IO Bool

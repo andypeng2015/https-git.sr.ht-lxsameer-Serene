@@ -18,9 +18,9 @@ module Tests.Core
 
 import System
 
---------------------------------------------------------------------------------
---- Test type
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
+-- Test type
+-------------------------------------------------------------------------------
 
 ||| A named test case. `run` returns True on success, False on failure.
 public export
@@ -36,32 +36,32 @@ test : String -> IO Bool -> Test
 test = MkTest
 
 
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 -- Assertions
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 public export
 reportStart : IO ()
 reportStart = do
-      putStr "---\n"
+  putStr "---\n"
 
 public export
 reportEnd : IO ()
 reportEnd = do
-      putStrLn "  ------ Failed."
+  putStrLn "  ------ Failed."
 
 public export
 report : IO () -> IO ()
 report action = do
-      reportStart
-      action
-      reportEnd
+  reportStart
+  action
+  reportEnd
 
 ||| Print the comparison failure message
 public export
 putFailedComp : Show a => a -> a -> IO ()
 putFailedComp expected actual = report $ do
-      putStrLn "\texpected: \{show expected}"
-      putStrLn "\tactual:   \{show actual}"
+  putStrLn "\texpected: \{show expected}"
+  putStrLn "\tactual:   \{show actual}"
 
 ||| Assert two values are equal, printing a diff on failure.
 public export
@@ -99,9 +99,9 @@ assertLeft (Right a) = do
   report $ putStrLn "\texpected Left, got Right: \{show a}"
   pure False
 
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 -- Runner
---------------------------------------------------------------------------------
+-------------------------------------------------------------------------------
 
 runOne : Test -> IO Bool
 runOne t = do

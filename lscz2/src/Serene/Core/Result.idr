@@ -25,7 +25,7 @@ import Data.List1
 
 
 -------------------------------------------------------------------------------
---- Identity Type
+-- Identity Type
 -- Note: Idris2's Identity monad is a type level function and using
 -- it in MonadResult cased trouble when using `Result a` in a record
 -- type. The type checker requires a concerete data contructor.
@@ -50,7 +50,7 @@ Monad Identity where
   (Id x) >>= f = f x
 
 -------------------------------------------------------------------------------
---- MonadResult interface
+-- MonadResult interface
 -------------------------------------------------------------------------------
 ||| Abstraction over monad transformers that can express pure failure
 ||| or success.
@@ -64,7 +64,7 @@ interface Monad m => MonadResult (r : (Type -> Type) -> Type -> Type) m where
   ok : a -> r m a
 
 -------------------------------------------------------------------------------
---- ResultT
+-- ResultT
 -------------------------------------------------------------------------------
 ||| A monad transformer whose inner computation may fail with a
 ||| non-empty list of errors.
@@ -115,7 +115,7 @@ Monad m => MonadResult ResultT m where
   ok = pure
 
 -------------------------------------------------------------------------------
---- Type aliases
+-- Type aliases
 -------------------------------------------------------------------------------
 ||| A pure result computation backed by the 'Identity' monad.
 ||| Equivalent to `Either ErrorList a`, but with a uniform interface.
@@ -128,7 +128,7 @@ public export
 ResultIO : Type -> Type
 ResultIO a = ResultT IO a
 
-{--- Helpers ---}
+-- Helpers
 ||| Unwrap a pure 'Result', yielding `Either ErrorList a`.
 public export
 runResult : Result a -> Either ErrorList a
@@ -150,7 +150,7 @@ todo : HasMetadata md => Monad m => md -> String -> ResultT m a
 todo m msg = failure m TODO msg
 
 -------------------------------------------------------------------------------
---- Transformers
+-- Transformers
 -------------------------------------------------------------------------------
 ||| Transform the inner monad of a 'ResultT' from `m` to `n`.
 |||
