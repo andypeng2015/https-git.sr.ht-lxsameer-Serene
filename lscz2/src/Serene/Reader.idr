@@ -108,6 +108,7 @@ isDelimiter c =
   || c == ','
   || c == '`'
 
+
 ||| Characters allowed at the start of a symbol.
 isillegalSymbolStart : Char -> Bool
 isillegalSymbolStart c =
@@ -117,6 +118,7 @@ isillegalSymbolStart c =
   || c == '`'
   || c == '@'
   || c == '!'
+
 
 ||| Characters allowed in the tail of a symbol.
 isSymbolChar : Char -> Bool
@@ -135,6 +137,7 @@ record PState where
   offset : Nat
   rest   : String
 
+
 ||| A parse error bundled with the position where it occurred.
 public export
 record ParseError where
@@ -143,6 +146,7 @@ record ParseError where
   errCol  : Nat
   errType : ErrorType
   errMsg  : String
+
 
 public export
 Show ParseError where
@@ -186,9 +190,11 @@ public export
 Ok : Type -> Type -> Type
 Ok a r = a -> PState -> r
 
+
 public export
 Err : Type -> Type
 Err r = ParseError -> r
+
 
 ||| A CPS parser parameterised over:
 |||   `a` — the value it produces on success
@@ -220,6 +226,7 @@ runParser p ns input =
        (\x, s => Right (x, s))   -- eok
        (\e    => Left e)          -- eerr
 
+
 -------------------------------------------------------------------------------
 -- Functor / Applicative / Monad
 -------------------------------------------------------------------------------
@@ -231,6 +238,7 @@ Functor Parser where
       cerr
       (\x, s => eok (f x) s)
       eerr
+
 
 public export
 Applicative Parser where
@@ -254,6 +262,7 @@ Applicative Parser where
             eerr
     in pf.unParser st paCok cerr paEok eerr
 
+
 public export
 Monad Parser where
   pa >>= f = MkParser $ \st, cok, cerr, eok, eerr =>
@@ -265,6 +274,7 @@ Monad Parser where
         paEok = \a, s =>
           (f a).unParser s cok cerr eok eerr
     in pa.unParser st paCok cerr paEok eerr
+
 
 -------------------------------------------------------------------------------
 -- Alternative / choice
@@ -286,6 +296,7 @@ Alternative Parser where
           in p2.unParser st cok cerr p2Eok p2Eerr
     in p1.unParser st cok cerr eok p1Eerr
 
+
 -------------------------------------------------------------------------------
 -- Core combinators
 -------------------------------------------------------------------------------
@@ -296,6 +307,7 @@ public export
 try : Parser a -> Parser a
 try p = MkParser $ \st, cok, _, eok, eerr =>
   p.unParser st cok eerr eok eerr
+
 
 ||| `lookAhead p` runs `p` without consuming any input.  If `p`
 ||| succeeds (consuming or not), the state is rewound and the result
@@ -309,6 +321,7 @@ lookAhead p = MkParser $ \st, _, cerr, eok, eerr =>
     (\x, _ => eok x st)   -- empty-ok     → stay empty-ok
     eerr
 
+
 ||| `notFollowedBy p` succeeds (producing `()`) only when `p` fails.
 ||| Never consumes input.
 public export
@@ -320,11 +333,13 @@ notFollowedBy p = MkParser $ \st, _, _, eok, eerr =>
     (\_, _ => eerr (MkParseError st.line st.col CantParse "unexpected"))
     (\_ => eok () st)
 
+
 ||| Fail with a custom error message at the current position.
 public export
 fail : ErrorType -> String -> Parser a
 fail t msg = MkParser $ \st, _, _, _, eerr =>
   eerr (MkParseError st.line st.col t msg)
+
 
 ||| Label a parser — replaces the error message on empty failure,
 ||| which improves 'expected ...' diagnostics.
@@ -334,6 +349,7 @@ label l p = MkParser $ \st, cok, cerr, eok, eerr =>
   -- update the err record, with errMsg set to l
    p.unParser st cok cerr eok (eerr . { errMsg := l })
 
+
 -------------------------------------------------------------------------------
 -- Character-level primitives
 -------------------------------------------------------------------------------
@@ -341,6 +357,7 @@ label l p = MkParser $ \st, cok, cerr, eok, eerr =>
 advancePos : PState -> Char -> PState -> PState
 advancePos _ '\n' st = { line $= S, col := 1, offset $= S } st
 advancePos _ _    st = { col $= S, offset $= S } st
+
 
 ||| Consume a single character that satisfies the predicate.
 public export
@@ -354,20 +371,24 @@ satisfy pred = MkParser $ \st, cok, _, _, eerr =>
              in cok c st'
         else eerr (MkParseError st.line st.col CantParse "unexpected '\{Data.String.singleton c}'")
 
+
 ||| Consume a specific character.
 public export
 char : Char -> Parser Char
 char c = label "'\{Data.String.singleton c}'" (satisfy (== c))
+
 
 ||| Consume any single character.
 public export
 anyChar : Parser Char
 anyChar = satisfy (const True)
 
+
 ||| Succeed with the current state without consuming input.
 public export
 getState : Parser PState
 getState = MkParser $ \st, _, _, eok, _ => eok st st
+
 
 ||| Test for end of input.
 public export
@@ -377,10 +398,10 @@ eof = MkParser $ \st, _, _, eok, eerr =>
     Nothing => eok () st
     Just _  => eerr (MkParseError st.line st.col CantParse "expected end of input")
 
+
 -------------------------------------------------------------------------------
 -- Repetition combinators
 -------------------------------------------------------------------------------
-
 ||| Parse zero or more occurrences, collecting results in a list.
 ||| Defined at the `Parser` level so the CPS plumbing is handled by
 ||| the Monad/Alternative instances — no need to wrestle with the
@@ -401,34 +422,41 @@ public export
 some : Parser a -> Parser (List a)
 some p = (::) <$> p <*> many p
 
+
 ||| Parse zero or more, discarding results.
 public export
 skipMany : Parser a -> Parser ()
 skipMany p = map (const ()) (many p)
 
+
 -------------------------------------------------------------------------------
 -- Useful derived combinators
 -------------------------------------------------------------------------------
+
 
 ||| Parse `p` separated by `sep`, zero or more times.
 public export
 sepBy : Parser a -> Parser sep -> Parser (List a)
 sepBy p sep = (p >>= \x => map (x ::) (many (sep *> p))) <|> pure []
 
+
 ||| Parse `p` separated by `sep`, one or more times.
 public export
 sepBy1 : Parser a -> Parser sep -> Parser (List a)
 sepBy1 p sep = p >>= (\x => map (x ::) (many (sep *> p)))
+
 
 ||| Parse `p` between an opening and closing parser.
 public export
 between : Parser o -> Parser c -> Parser a -> Parser a
 between open' close' p = open' *> p <* close'
 
+
 ||| Optionally parse `p`, returning `Nothing` on failure.
 public export
 optional : Parser a -> Parser (Maybe a)
 optional p = map Just p <|> pure Nothing
+
 
 ||| Parse `p`, or return a default value.
 public export
@@ -457,7 +485,6 @@ option x p = p <|> pure x
 -------------------------------------------------------------------------------
 -- Whitespace & comments
 -------------------------------------------------------------------------------
-
 ||| Skip a line comment: ';' through end of line (or end of input).
 comment : Parser ()
 comment = do
@@ -466,18 +493,20 @@ comment = do
   _ <- optional (char '\n')
   pure ()
 
+
 ||| Skip zero or more whitespace characters and/or comments.
 ws : Parser ()
 ws = skipMany (map (const ()) (satisfy isSpace) <|> comment)
+
 
 ||| Run a parser, then skip trailing whitespace.
 lexeme : Parser a -> Parser a
 lexeme p = p <* ws
 
+
 -------------------------------------------------------------------------------
 -- Strings
 -------------------------------------------------------------------------------
-
 ||| Parse a single character inside a string literal, handling
 ||| escape sequences.
 strChar : Parser Char
@@ -491,6 +520,7 @@ strChar = (char '\\' *> escapeChar) <|> satisfy (\c => c /= '"' && c /= '\\')
       <|> (char 't'  *> pure '\t')
       <|> (char 'r'  *> pure '\r')
 
+
 ||| Parse a string literal: `"..."`.
 pString : Parser Syntax
 pString = label "string" $ do
@@ -503,13 +533,14 @@ pString = label "string" $ do
                      (cast (end.offset `minus` start.offset))
   pure (SString m (pack cs))
 
+
 -------------------------------------------------------------------------------
 -- Numbers
 -------------------------------------------------------------------------------
-
 ||| Parse one or more digit characters and return them as a list.
 digits : Parser (List Char)
 digits = some (satisfy isDigit)
+
 
 ||| Parse a number literal.  Supports:
 |||   - Integers:  42, -7
@@ -551,10 +582,10 @@ pNumber = label "number" $ do
       _ <- lookAhead (satisfy isDigit)
       pure s
 
+
 -------------------------------------------------------------------------------
 -- Symbols
 -------------------------------------------------------------------------------
-
 ||| Parse a symbol: an identifier-like token.
 pSymbol : Parser Syntax
 pSymbol = label "symbol" $ do
@@ -565,6 +596,7 @@ pSymbol = label "symbol" $ do
   let m = metadataAt start.ns (cast start.line) (cast start.col)
                      (cast (end.offset `minus` start.offset))
   pure (SSymbol m (pack (c :: cs)))
+
 
 mutual
   -------------------------------------------------------------------------------
@@ -581,6 +613,7 @@ mutual
                        (cast (end.offset `minus` start.offset))
     pure (SQuote m e)
 
+
   ||| Parse a quasiquoted form: `` `expr `` → `SQuasiquote expr`.
   pQuasiquote : Parser Syntax
   pQuasiquote = label "quasiquote" $ do
@@ -591,6 +624,7 @@ mutual
     let m = metadataAt start.ns (cast start.line) (cast start.col)
                        (cast (end.offset `minus` start.offset))
     pure (SQuasiquote m e)
+
 
   ||| Parse an unquote-splice or unquote:
   |||   `,@expr` → `SUnquoteSplice expr`
@@ -610,10 +644,10 @@ mutual
       Just _  => SUnquoteSplice m e
       Nothing => SUnquote m e
 
+
   -------------------------------------------------------------------------------
   -- List
   -------------------------------------------------------------------------------
-
   ||| Parse a list: `(expr ...)`.
   pList : Parser Syntax
   pList = label "list" $ do
@@ -629,7 +663,6 @@ mutual
   -------------------------------------------------------------------------------
   -- Seq
   -------------------------------------------------------------------------------
-
   ||| Parse a Sequence: `[expr ...]`.
   pSeq : Parser Syntax
   pSeq = label "seq" $ do
@@ -642,10 +675,10 @@ mutual
                        (cast (end.offset `minus` start.offset))
     pure (SSeq m xs)
 
+
   -------------------------------------------------------------------------------
   -- Top-level expression
   -------------------------------------------------------------------------------
-
   ||| Parse a single S-expression.
   pExpr : Parser Syntax
   pExpr = label "expression" $
@@ -668,10 +701,10 @@ pProgram = do
   eof
   pure xs
 
+
 -------------------------------------------------------------------------------
 -- Public entry point
 -------------------------------------------------------------------------------
-
 ||| Read a source string into a list of S-expressions.
 ||| Returns either a Serene `ErrorList` (for integration with the
 ||| rest of the pipeline) or the parsed syntax forms.
