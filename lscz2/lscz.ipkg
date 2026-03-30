@@ -17,5 +17,7 @@ modules = Main
           , Serene.Core.Result
           , Serene.Reader
           , Serene.HighLevel.Expr
+          , Serene.HighLevel.Env
+          , Serene.HighLevel.ScopeCheck
           , Serene.HighLevel.Passes
 depends = contrib

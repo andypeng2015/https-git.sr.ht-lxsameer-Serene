@@ -24,6 +24,7 @@ import Serene.Core.Result
 import Serene.Pipeline
 import Serene.Reader
 import Serene.HighLevel.Expr
+import Serene.HighLevel.Env
 
 -------------------------------------------------------------------------------
 -- Surface syntax conventions
@@ -59,8 +60,6 @@ import Serene.HighLevel.Expr
 --   (: name ty)        quantity Many,  explicit type
 --   (: name ty 0)      quantity Zero   (erased)
 --   (: name ty 1)      quantity One    (linear)
---   (: name ty ω)      quantity Many   (explicit unrestricted)
---   (: name ty w)      quantity Many   (ASCII alias for ω)
 --
 -- Case alternative form:
 --   [pattern body]
@@ -75,11 +74,6 @@ import Serene.HighLevel.Expr
 -- Helpers
 -------------------------------------------------------------------------------
 
-
-parseQuantity : String -> Quantity
-parseQuantity "0" = Zero
-parseQuantity "1" = One
-parseQuantity _   = Many   -- ω, w, or anything else => unrestricted
 
 -- True if a Syntax node is an SSeq
 isSSeq : Syntax -> Bool
@@ -125,9 +119,12 @@ mutual
   parseBinder (SList m [SSymbol _ ":", SSymbol _ n, ty]) = do
     ty' <- lower ty
     ok (MkBinder m Many (mkName n) ty')
-  parseBinder (SList m [SSymbol _ ":", SSymbol _ n, ty, SSymbol _ q]) = do
+  parseBinder (SList m [SSymbol _ ":", SSymbol _ n, ty, SNumber _ (I64 0)]) = do
     ty' <- lower ty
-    ok (MkBinder m (parseQuantity q) (mkName n) ty')
+    ok (MkBinder m Zero (mkName n) ty')
+  parseBinder (SList m [SSymbol _ ":", SSymbol _ n, ty, SNumber _ (I64 1)]) = do
+    ty' <- lower ty
+    ok (MkBinder m One (mkName n) ty')
   parseBinder s =
     failure (metadata s) MalformedSpecialForm
       "binder must be 'name', '(: name ty)', or '(: name ty q)'"
@@ -372,10 +369,14 @@ mutual
         expr' <- lower expr
         ty'   <- lower ty
         ok (Ann m Many expr' ty')
-      [expr, ty, SSymbol _ q] => do
+      [expr, ty, SNumber _ (I64 0)] => do
         expr' <- lower expr
         ty'   <- lower ty
-        ok (Ann m (parseQuantity q) expr' ty')
+        ok (Ann m Zero expr' ty')
+      [expr, ty, SNumber _ (I64 1)] => do
+        expr' <- lower expr
+        ty'   <- lower ty
+        ok (Ann m One expr' ty')
       _ => failure m MalformedSpecialForm
              "(: expr ty) or (: expr ty q)"
 
@@ -429,6 +430,57 @@ mutual
     ok (foldl (App m) fn' args')
 
 -------------------------------------------------------------------------------
+-- Top-level declaration lowering
+-------------------------------------------------------------------------------
+
+-- | Parse a single data constructor declaration: [CtorName type].
+-- We use this when defining a new type
+lowerCtor : Syntax -> Result (Name, Expr)
+lowerCtor (SSeq _ [SSymbol _ n, ty]) = do
+  ty' <- lower ty
+  ok (mkName n, ty')
+lowerCtor s =
+  failure (metadata s) MalformedSpecialForm
+    "constructor must be '[Name type]'"
+
+-- | Lower a top-level surface form to a `Decl`.
+--
+-- Recognised forms:
+--
+--   (def (: name ty [q]) body)
+--     — value / function definition
+--
+--   (deftype (: TyName kind) [Ctor ty] ...)
+--     — data type declaration; empty constructor list is allowed (uninhabited type)
+--
+-- Anything else is an error: all other surface forms must appear inside
+-- expressions, not at the top level.
+lowerDecl : Syntax -> Result Decl
+
+lowerDecl (SList m (SSymbol _ "def" :: args)) =
+  case args of
+    [binderSyn, body] => do
+      binder <- parseBinder binderSyn
+      body'  <- lower body
+      ok (DDef m binder body')
+    _ => failure m MalformedSpecialForm
+           "(def (: name ty) body) expects exactly a binder and a body"
+
+lowerDecl (SList m (SSymbol _ "deftype" :: args)) =
+  case args of
+    (binderSyn :: ctorSyns) => do
+      binder <- parseBinder binderSyn
+      let (MkBinder _ _ tyName kind) = binder
+      ctors  <- traverse lowerCtor ctorSyns
+      ok (DDefType m (MkTypeDecl tyName kind ctors))
+    _ => failure m MalformedSpecialForm
+           "(deftype (: TyName kind) [Ctor ty] ...) expects at least a type binder"
+
+lowerDecl s =
+  failure (metadata s) MalformedSpecialForm
+    "top-level form must be (def ...) or (deftype ...)"
+
+-------------------------------------------------------------------------------
 -- Public passes
 -------------------------------------------------------------------------------
 
@@ -437,7 +489,7 @@ public export
 lowerExprPass : Pass Syntax Expr
 lowerExprPass = MkPass lower
 
-||| Lower a list of top-level surface `Syntax` nodes to `Expr`s.
+||| Lower a list of top-level surface `Syntax` nodes to a list of `Decl`s.
 public export
-lowerProgramPass : Pass (List Syntax) (List Expr)
-lowerProgramPass = MkPass (traverse lower)
+lowerProgramPass : Pass (List Syntax) (List Decl)
+lowerProgramPass = MkPass (traverse lowerDecl)

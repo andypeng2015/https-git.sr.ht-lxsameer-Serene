@@ -109,6 +109,13 @@ Show Literal where
   show (LitF64 d)    = show d
   show (LitString s) = show s
 
+public export
+Show Level where
+  show LZero       = "0"
+  show (LSucc l)   = "(S \{show l})"
+  show (LMax a b)  = "(max \{show a} \{show b})"
+  show (LVar n)    = show n
+
 -------------------------------------------------------------------------------
 -- Pattern
 -------------------------------------------------------------------------------
@@ -123,6 +130,14 @@ data Pattern
   | PCon  Name (List Pattern) -- ^ Constructor pattern
   | PLit  Literal             -- ^ Literal pattern
   | PWild                     -- ^ Wildcard — matches anything, binds nothing
+
+public export covering
+Show Pattern where
+  show PWild       = "_"
+  show (PVar n)    = show n
+  show (PLit l)    = show l
+  show (PCon n []) = show n
+  show (PCon n ps) = "(\{show n}\{concatMap (\p => " \{show p}") ps})"
 
 -------------------------------------------------------------------------------
 -- Binder, Expr, and CaseAlt  (mutually recursive)
@@ -254,3 +269,39 @@ HasMetadata Expr where
 public export
 HasMetadata CaseAlt where
   metadata (MkCaseAlt m _ _) = m
+
+mutual
+  public export covering
+  Show Binder where
+    show (MkBinder _ q n ty) = "(: \{show n} \{show ty} \{show q})"
+
+  public export covering
+  Show CaseAlt where
+    show (MkCaseAlt _ pat body) = "[\{show pat} \{show body}]"
+
+  public export covering
+  Show Expr where
+    show (Atom     _ n)        = show n
+    show (Lit      _ l)        = show l
+    show (Universe _ LZero)    = "Type"
+    show (Universe _ lv)       = "(Type \{show lv})"
+    show (Pi       _ b cod)    = "(Π \{show b} \{show cod})"
+    show (Lam      _ b body)   = "(fn \{show b} \{show body})"
+    show (App      _ f a)      = "(\{show f} \{show a})"
+    show (Sigma    _ b d)      = "(Σ \{show b} \{show d})"
+    show (Cons     _ a b)      = "(cons \{show a} \{show b})"
+    show (Car      _ e)        = "(car \{show e})"
+    show (Cdr      _ e)        = "(cdr \{show e})"
+    show (Let      _ b r body) = "(let \{show b} \{show r} \{show body})"
+    show (Ann      _ q e ty)   = "(: \{show e} \{show ty} \{show q})"
+    show (TyCon    _ n)        = show n
+    show (DataCon  _ n)        = show n
+    show (Case     _ s alts)   = "(case \{show s}\{concatMap (\a => " \{show a}") alts})"
+    show (EqTy     _ ty a b)   = "(≡ \{show ty} \{show a} \{show b})"
+    show (Refl     _)          = "refl"
+    show (Subst    _ m p v)    = "(subst \{show m} \{show p} \{show v})"
+    show (LamCase  _ arms)     =
+      "(fn" ++ concatMap (\(p, e) => " [\{show p} \{show e}]") arms ++ ")"
+    show (Hole     _ Nothing)  = "?"
+    show (Hole     _ (Just n)) = "?\{show n}"
+

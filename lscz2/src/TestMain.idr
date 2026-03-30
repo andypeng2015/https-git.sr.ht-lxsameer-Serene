@@ -19,10 +19,14 @@ module TestMain
 import Tests.Core
 import Tests.Reader
 import Tests.Pipeline
+import Tests.HighLevel
 
 main : IO ()
 main = testMain
   [ Tests.Reader.tests
   , Tests.Reader.metaTests
   , Tests.Pipeline.tests
+  , Tests.HighLevel.exprTests
+  , Tests.HighLevel.programTests
+  , Tests.HighLevel.scopeTests
   ]
