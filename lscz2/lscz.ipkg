@@ -21,4 +21,6 @@ modules = Main
           , Serene.HighLevel.MacroExpand
           , Serene.HighLevel.ScopeCheck
           , Serene.HighLevel.Passes
+          , Serene.Compiler
+          , Serene.Compiler.Pipelines
 depends = contrib

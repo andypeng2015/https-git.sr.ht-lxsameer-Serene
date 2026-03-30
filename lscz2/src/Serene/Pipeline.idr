@@ -133,17 +133,6 @@ public export
         PassT a n c
 pf |=> pg = MkPass $ \a => ((transform . pf.runPass) >=> pg.runPass) a
 
--------------------------------------------------------------------------------
--- Passes
--------------------------------------------------------------------------------
-
-public export
-showPass : Show a => Pass a String
-showPass = MkPass printInput
-  where
-    printInput : Show b => b -> Result String
-    printInput = ok . show
-
 
 -------------------------------------------------------------------------------
 -- Helper functions
@@ -191,16 +180,6 @@ tapPass : Monad m => (a -> ResultT m ()) -> PassT a m a
 tapPass tap = MkPass $ \a => do
   tap a
   ok a
-
-
--- {- |
--- Specialized tap pass that prints the current value using 'Printable'.
-
--- Insert this pass between pipeline stages to print each intermediate output.
--- -}
--- public export
--- printTapPass : Monad m => HasIO m => Printable a => PassT a m a
--- printTapPass = tapPass (liftIO . putStrLn  . print)
 
 
 
