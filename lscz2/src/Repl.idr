@@ -19,6 +19,7 @@ module Repl
 import System
 import System.File
 import Data.List1
+import Data.Maybe
 import Serene.Core.Errors
 import Serene.Core.Result
 import Serene.Pipeline
@@ -26,8 +27,16 @@ import Serene.HighLevel.Env
 import Serene.HighLevel.MacroExpand
 import Serene.Compiler.Pipelines
 
-replLoop : Env -> IO ()
-replLoop env = do
+-- Extract the value following `flag` in an argument list.
+getFlag : String -> List String -> Maybe String
+getFlag _    []               = Nothing
+getFlag flag (x :: val :: xs) = if x == flag then Just val
+                                              else getFlag flag (val :: xs)
+getFlag flag (_ :: xs)        = getFlag flag xs
+
+
+replLoop : String -> (String -> Env -> Pass String (Env, String)) -> Env -> IO ()
+replLoop ns pipeline env = do
   putStr "serene> "
   eof <- fEOF stdin
   if eof
@@ -37,13 +46,21 @@ replLoop env = do
       case line of
         ":quit" => putStrLn "Bye!"
         ":q"    => putStrLn "Bye!"
-        ""      => replLoop env
-        _       => case runResult ((scopeCheked "repl" env).runPass line) of
-          Left errs         => putStrLn (showErrors errs) *> replLoop env
-          Right (env', str) => putStrLn str *> replLoop env'
+        ""      => replLoop ns pipeline env
+        _       => case runResult ((pipeline ns env).runPass line) of
+          Left errs         => putStrLn (showErrors errs) *> replLoop ns pipeline env
+          Right (env', str) => putStrLn str *> replLoop ns pipeline env'
+
 
 main : IO ()
 main = do
-  putStrLn "Serene REPL (lscz2 stage0)"
-  putStrLn "Type :q or :quit to exit"
-  replLoop builtinEnv
+  args <- getArgs
+  let pname  = fromMaybe "check" (getFlag "--pipeline" args)
+  let pnames = map fst availablePipelines
+  case lookupPipeline pname of
+    Nothing =>
+      die "Unknown pipeline '\{pname}'. Available: \{show pnames}"
+    Just pipeline => do
+      putStrLn "Serene REPL (lscz2 stage0) [pipeline: \{pname}]"
+      putStrLn "Type :q or :quit to exit"
+      replLoop "repl" pipeline builtinEnv

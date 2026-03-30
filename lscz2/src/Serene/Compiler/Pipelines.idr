@@ -16,6 +16,7 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -}
 module Serene.Compiler.Pipelines
 
+import Data.List
 import Serene.Core
 import Serene.Core.Result
 import Serene.Pipeline
@@ -36,15 +37,43 @@ printPass = MkPass (ok . show)
 -- REPL pipeline
 -------------------------------------------------------------------------------
 
-||| One REPL cycle: read -> macroExpand -> lower -> scopeCheck.
-|||
-||| Uses the given `Env` for both macro expansion and scope checking, and
-||| returns the updated `Env` alongside the pretty-printed output so the
-||| caller can thread it into the next cycle.
-public export covering
-scopeCheked : String -> Env -> Pass String (Env, String)
-scopeCheked ns env
+-------------------------------------------------------------------------------
+-- Named pipelines
+-------------------------------------------------------------------------------
+
+-- read -> macroExpand -> lower (no scope check)
+-- Env is passed through unchanged.
+lowerPipeline : String -> Env -> Pass String (Env, String)
+lowerPipeline ns env
+  =  MkPass (read ns)
+  |> macroExpandPass env
+  |> lowerProgramPass
+  |> MkPass (\decls => ok (env, show decls))
+
+-- read -> macroExpand -> lower -> scopeCheck
+-- Env grows as declarations are processed.
+covering
+checkPipeline : String -> Env -> Pass String (Env, String)
+checkPipeline ns env
   =  MkPass (read ns)
   |> macroExpandPass env
   |> lowerProgramPass
   |> MkPass (\decls => map (\(e, ds) => (e, show ds)) (scopeCheckProgram env decls))
+
+||| All available named pipelines.
+public export
+availablePipelines : List (String, String -> Env -> Pass String (Env, String))
+availablePipelines =
+  [ ("lower", lowerPipeline)
+  , ("check", checkPipeline)
+  ]
+
+||| Look up a pipeline by name. Returns `Nothing` for unknown names.
+public export
+lookupPipeline : String -> Maybe (String -> Env -> Pass String (Env, String))
+lookupPipeline = flip lookup availablePipelines
+
+||| One REPL cycle using the named `ns` namespace and the given `Env`.
+public export covering
+scopeCheked : String -> Env -> Pass String (Env, String)
+scopeCheked = checkPipeline
