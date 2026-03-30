@@ -36,15 +36,15 @@ printPass = MkPass (ok . show)
 -- REPL pipeline
 -------------------------------------------------------------------------------
 
-||| read -> macroExpand -> lower -> scopeCheck -> show
+||| One REPL cycle: read -> macroExpand -> lower -> scopeCheck.
 |||
-||| Accepts a raw source string and returns a pretty-printed representation
-||| of the scope-checked declarations, or an error.
+||| Uses the given `Env` for both macro expansion and scope checking, and
+||| returns the updated `Env` alongside the pretty-printed output so the
+||| caller can thread it into the next cycle.
 public export covering
-scopeCheked : String -> Pass String String
-scopeCheked ns
+scopeCheked : String -> Env -> Pass String (Env, String)
+scopeCheked ns env
   =  MkPass (read ns)
-  |> macroExpandPass builtinEnv
+  |> macroExpandPass env
   |> lowerProgramPass
-  |> MkPass (\decls => map snd (scopeCheckProgram builtinEnv decls))
-  |> printPass
+  |> MkPass (\decls => map (\(e, ds) => (e, show ds)) (scopeCheckProgram env decls))

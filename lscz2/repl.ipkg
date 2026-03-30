@@ -1,0 +1,26 @@
+package lscz-repl
+
+version    = 0.1.0
+authors    = ""
+brief      = "lscz2 REPL"
+
+sourcedir  = "src"
+
+main       = Repl
+executable = "lscz-repl"
+
+modules = Repl
+          , Serene.Pipeline
+          , Serene.Core
+          , Serene.Core.Metadata
+          , Serene.Core.Errors
+          , Serene.Core.Result
+          , Serene.Reader
+          , Serene.HighLevel.Expr
+          , Serene.HighLevel.Env
+          , Serene.HighLevel.MacroExpand
+          , Serene.HighLevel.ScopeCheck
+          , Serene.HighLevel.Passes
+          , Serene.Compiler
+          , Serene.Compiler.Pipelines
+depends = contrib
