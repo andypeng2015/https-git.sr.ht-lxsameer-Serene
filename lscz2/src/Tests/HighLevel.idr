@@ -25,6 +25,7 @@ import Serene.Reader
 import Serene.HighLevel.Expr
 import Serene.HighLevel.Env
 import Serene.HighLevel.Passes
+import Serene.HighLevel.MacroExpand
 import Serene.HighLevel.ScopeCheck
 import Data.List1
 
@@ -279,6 +280,35 @@ scopeCheckTests =
   ]
 
 -------------------------------------------------------------------------------
+-- Macro expansion tests
+-------------------------------------------------------------------------------
+
+||| Parse, macro-expand with `builtinEnv`, then lower to `Decl`s.
+expandProgram : String -> Result (List Decl)
+expandProgram src = do
+  forms  <- read "test" src
+  forms' <- (macroExpandPass builtinEnv).runPass forms
+  lowerProgramPass.runPass forms'
+
+macroExpandTests : List Test
+macroExpandTests =
+  [ test "defn expands to def + fn (single binder)" $
+      showsAs (expandProgram "(defn (: f (-> Nat Nat)) [x] x)")
+        "[(def (: f (Π (: _ Nat ω) Nat) ω) (fn (: x ? ω) x))]"
+
+  , test "defn multi-clause expands to def + fn with multiple clauses" $
+      showsAs (expandProgram "(defn (: f (-> Nat Nat)) [Z] Z [x] x)")
+        "[(def (: f (Π (: _ Nat ω) Nat) ω) (fn [Z Z] [x x]))]"
+
+  , test "defn missing clause is a macro error" $
+      failsWith (expandProgram "(defn (: f Nat))") MalformedSpecialForm
+
+  , test "non-macro top-level forms pass through unchanged" $
+      showsAs (expandProgram "(def (: x Nat) 42)")
+        "[(def (: x Nat ω) 42)]"
+  ]
+
+-------------------------------------------------------------------------------
 -- Suite entry points
 -------------------------------------------------------------------------------
 
@@ -293,3 +323,7 @@ programTests = suite "Serene.HighLevel.Passes/program" programLowerTests
 public export
 scopeTests : IO Bool
 scopeTests = suite "Serene.HighLevel.ScopeCheck" scopeCheckTests
+
+public export
+macroTests : IO Bool
+macroTests = suite "Serene.HighLevel.MacroExpand" macroExpandTests

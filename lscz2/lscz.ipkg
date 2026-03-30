@@ -18,6 +18,7 @@ modules = Main
           , Serene.Reader
           , Serene.HighLevel.Expr
           , Serene.HighLevel.Env
+          , Serene.HighLevel.MacroExpand
           , Serene.HighLevel.ScopeCheck
           , Serene.HighLevel.Passes
 depends = contrib

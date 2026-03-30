@@ -29,4 +29,5 @@ main = testMain
   , Tests.HighLevel.exprTests
   , Tests.HighLevel.programTests
   , Tests.HighLevel.scopeTests
+  , Tests.HighLevel.macroTests
   ]
