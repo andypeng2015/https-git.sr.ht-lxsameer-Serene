@@ -43,6 +43,7 @@ import Serene.HighLevel.Env
 --   (:      expr ty)                  Type annotation
 --   (let    [b1 v1 b2 v2 ...] body)   Let bindings (binder-value pairs in SSeq)
 --   (case   scrutinee [p b] ...)      Case / pattern match, arms are SSeq
+--   (induction  Ctor ...)             Inductive type body; bare Ctor is shorthand for [Ctor Self]
 --   (Type   n)                        Universe at level n
 --   (≡      A a b)                    Propositional equality type
 --   (subst  motive prf val)           Substitution / transport
@@ -55,11 +56,16 @@ import Serene.HighLevel.Env
 --   refl     Reflexivity proof
 --   other    Atom — scope checker will resolve to TyCon / DataCon later
 --
--- Binder forms (used in Π, fn, &, let):
---   name               quantity Many,  type inferred (Hole)
---   (: name ty)        quantity Many,  explicit type
---   (: name ty 0)      quantity Zero   (erased)
---   (: name ty 1)      quantity One    (linear)
+-- Annotation:
+--   (: expr ty)        type annotation — "expr has type ty"
+--   (: expr ty 0)      erased quantity
+--   (: expr ty 1)      linear quantity
+--
+-- Binder positions (fn/let: bare symbol = name; Π/Σ: bare symbol = type):
+--   fn/let:  name      binds name, type inferred
+--   Π/Σ:    ty         anonymous binder (_), ty is the type
+--   both:   (: n ty)   named binder with explicit type
+--   both:   (: n ty q) named binder with quantity
 --
 -- Case alternative form:
 --   [pattern body]
@@ -109,10 +115,9 @@ natToLevel (S k) = LSucc (natToLevel k)
 -------------------------------------------------------------------------------
 
 mutual
-  -- | Parse a binder:
-  --     name               => MkBinder m Many name (Hole m Nothing)
-  --     (: name ty)        => MkBinder m Many name ty
-  --     (: name ty q)      => MkBinder m q    name ty
+  -- | Parse a binder in fn/let position.
+  -- A bare symbol is a variable name with inferred type.
+  -- An annotation (: name ty [q]) provides an explicit type (and optional quantity).
   parseBinder : Syntax -> Result Binder
   parseBinder (SSymbol m n) =
     ok (MkBinder m Many (mkName n) (Hole m Nothing))
@@ -128,6 +133,15 @@ mutual
   parseBinder s =
     failure (metadata s) MalformedSpecialForm
       "binder must be 'name', '(: name ty)', or '(: name ty q)'"
+
+  -- | Parse a binder in Π/Σ position.
+  -- A bare expression is a type; the binder name is anonymous (_).
+  -- An annotation (: name ty [q]) names the binder for dependent use.
+  parseTypeBinder : Syntax -> Result Binder
+  parseTypeBinder (SSymbol m n) = do
+    ty <- lower (SSymbol m n)
+    ok (MkBinder m Many (mkName "_") ty)
+  parseTypeBinder s = parseBinder s
 
   -- | Parse a case alternative: [pattern body]
   parseCaseAlt : Syntax -> Result CaseAlt
@@ -209,14 +223,15 @@ mutual
     ok (p, body')
 
   -- | Fold a list of binders into nested expressions using the given constructor.
-  -- Used for both Pi and Lam since they share identical structure — only the
-  -- wrapping constructor differs.
-  foldBinders : (Metadata -> Binder -> Expr -> Expr)
+  -- The `parse` argument selects the binder parser: `parseTypeBinder` for Π/Σ,
+  -- `parseBinder` for fn/let.
+  foldBinders : (Syntax -> Result Binder)
+                -> (Metadata -> Binder -> Expr -> Expr)
                 -> Metadata -> List Syntax -> Expr -> Result Expr
-  foldBinders _    m []          acc = ok acc
-  foldBinders wrap m (b :: rest) acc = do
-    acc'   <- foldBinders wrap m rest acc
-    binder <- parseBinder b
+  foldBinders _     _    m []          acc = ok acc
+  foldBinders parse wrap m (b :: rest) acc = do
+    acc'   <- foldBinders parse wrap m rest acc
+    binder <- parse b
     ok (wrap m binder acc')
 
   -- | Fold a list of (binder, rhs) pairs into nested Let bindings.
@@ -230,6 +245,19 @@ mutual
   foldLet m _ _ =
     failure m MalformedSpecialForm
       "let bindings must come in binder-value pairs: [(: x Ty) val ...]"
+
+  -- | Parse one constructor entry inside an (induction ...) form.
+  --     X       — shorthand for [X Self]: nullary constructor of this type
+  --     [X ty]  — constructor X with explicit type ty
+  lowerInductiveCtor : Syntax -> Result (Name, Expr)
+  lowerInductiveCtor (SSymbol m n) =
+    ok (mkName n, Atom m (mkName "Self"))
+  lowerInductiveCtor (SSeq _ [SSymbol _ n, ty]) = do
+    ty' <- lower ty
+    ok (mkName n, ty')
+  lowerInductiveCtor s =
+    failure (metadata s) MalformedSpecialForm
+      "induction constructor must be 'Name' (shorthand for [Name Self]) or '[Name type]'"
 
   -- | Lower a single `Syntax` node to a high-level `Expr`.
   lower : Syntax -> Result Expr
@@ -293,9 +321,9 @@ mutual
     case args of
       [SSeq _ binders@(_ :: _), cod] => do
         cod' <- lower cod
-        foldBinders Pi m binders cod'
+        foldBinders parseTypeBinder Pi m binders cod'
       [binderSyn, cod] => do
-        binder <- parseBinder binderSyn
+        binder <- parseTypeBinder binderSyn
         cod'   <- lower cod
         ok (Pi m binder cod')
       _ => failure m MalformedSpecialForm
@@ -315,7 +343,7 @@ mutual
             if all isBinder elems
               then do
                 body' <- lower body
-                foldBinders Lam m elems body'
+                foldBinders parseBinder Lam m elems body'
               -- SSeq with patterns: single-clause pattern form
               else do
                 clauses <- parseFnClauses m [binderSyn, body]
@@ -334,7 +362,7 @@ mutual
   lower (SList m (SSymbol _ "Σ" :: args)) =
     case args of
       [binderSyn, domCdr] => do
-        binder <- parseBinder binderSyn
+        binder <- parseTypeBinder binderSyn
         domCdr' <- lower domCdr
         ok (Sigma m binder domCdr')
       _ => failure m MalformedSpecialForm
@@ -420,6 +448,12 @@ mutual
       _ => failure m MalformedSpecialForm
              "(subst motive prf val) expects exactly three arguments"
 
+  -- (induction ctor ...)  — inductive type body (first-class type expression)
+  -- Bare symbol X is shorthand for [X Self], meaning the ctor type is Self-referential.
+  lower (SList m (SSymbol _ "induction" :: ctorSyns)) = do
+    ctors <- traverse lowerInductiveCtor ctorSyns
+    ok (Inductive m ctors)
+
   -- Function application: (f arg1 arg2 ...)
   lower (SList m [_]) =
     failure m MalformedSpecialForm
@@ -433,25 +467,13 @@ mutual
 -- Top-level declaration lowering
 -------------------------------------------------------------------------------
 
--- | Parse a single data constructor declaration: [CtorName type].
--- We use this when defining a new type
-lowerCtor : Syntax -> Result (Name, Expr)
-lowerCtor (SSeq _ [SSymbol _ n, ty]) = do
-  ty' <- lower ty
-  ok (mkName n, ty')
-lowerCtor s =
-  failure (metadata s) MalformedSpecialForm
-    "constructor must be '[Name type]'"
-
 -- | Lower a top-level surface form to a `Decl`.
 --
 -- Recognised forms:
 --
 --   (def (: name ty [q]) body)
---     — value / function definition
---
---   (deftype (: TyName kind) [Ctor ty] ...)
---     — data type declaration; empty constructor list is allowed (uninhabited type)
+--     — value / function definition; if body is an (induction ...) form,
+--       the declaration is promoted to a DDefType automatically.
 --
 -- Anything else is an error: all other surface forms must appear inside
 -- expressions, not at the top level.
@@ -459,26 +481,22 @@ lowerDecl : Syntax -> Result Decl
 
 lowerDecl (SList m (SSymbol _ "def" :: args)) =
   case args of
-    [binderSyn, body] => do
+    [binderSyn, bodySyn] => do
       binder <- parseBinder binderSyn
-      body'  <- lower body
-      ok (DDef m binder body')
+      body'  <- lower bodySyn
+      -- If the body is an inductive type body, promote to DDefType.
+      -- The kind is taken from the binder's type annotation.
+      case body' of
+        Inductive _ ctors =>
+          let (MkBinder _ _ tyName kind) = binder
+          in ok (DDefType m (MkTypeDecl tyName kind ctors))
+        _ => ok (DDef m binder body')
     _ => failure m MalformedSpecialForm
-           "(def (: name ty) body) expects exactly a binder and a body"
-
-lowerDecl (SList m (SSymbol _ "deftype" :: args)) =
-  case args of
-    (binderSyn :: ctorSyns) => do
-      binder <- parseBinder binderSyn
-      let (MkBinder _ _ tyName kind) = binder
-      ctors  <- traverse lowerCtor ctorSyns
-      ok (DDefType m (MkTypeDecl tyName kind ctors))
-    _ => failure m MalformedSpecialForm
-           "(deftype (: TyName kind) [Ctor ty] ...) expects at least a type binder"
+           "(def (: name ty) body)"
 
 lowerDecl s =
   failure (metadata s) MalformedSpecialForm
-    "top-level form must be (def ...) or (deftype ...)"
+    "top-level form must be (def ...)"
 
 -------------------------------------------------------------------------------
 -- Public passes

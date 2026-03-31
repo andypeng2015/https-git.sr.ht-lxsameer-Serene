@@ -132,8 +132,17 @@ exprLowerTests =
       showsAs (lowerExpr "(fn [(: x A) (: y B)] x)")
         "(fn (: x A ω) (fn (: y B ω) x))"
 
+  , test "(Π [Type Nat] Type) bare symbols become anonymous typed binders" $
+      showsAs (lowerExpr "(Π [Type Nat] Type)") "(Π (: _ Type ω) (Π (: _ Nat ω) Type))"
+
+  , test "(Π Nat Type) single bare symbol becomes anonymous typed binder" $
+      showsAs (lowerExpr "(Π Nat Type)") "(Π (: _ Nat ω) Type)"
+
   , test "(Σ (: x A) B) becomes Sigma" $
       showsAs (lowerExpr "(Σ (: x A) B)") "(Σ (: x A ω) B)"
+
+  , test "(Σ Nat Type) bare symbol in Σ becomes anonymous typed binder" $
+      showsAs (lowerExpr "(Σ Nat Type)") "(Σ (: _ Nat ω) Type)"
 
   , test "(cons a b) becomes Cons" $
       showsAs (lowerExpr "(cons a b)") "(cons a b)"
@@ -186,6 +195,9 @@ exprLowerTests =
 
   , test "[] in expression position is a lowering error" $
       failsWith (lowerExpr "[]") NotImplemented
+
+  , test "malformed induction constructor is a lowering error" $
+      failsWith (lowerExpr "(induction (bad form))") MalformedSpecialForm
   ]
 
 -------------------------------------------------------------------------------
@@ -197,13 +209,21 @@ programLowerTests =
   [ test "(def (: x Nat) 42) lowers to DDef" $
       showsAs (lowerProgram "(def (: x Nat) 42)") "[(def (: x Nat ω) 42)]"
 
-  , test "(deftype (: Bool Type) ...) lowers to DDefType" $
-      showsAs (lowerProgram "(deftype (: Bool Type) [True Bool] [False Bool])")
-        "[(deftype (: Bool Type) [(True, Bool), (False, Bool)])]"
+  , test "(def (: Bool Type) (induction ...)) lowers to DDefType" $
+      showsAs (lowerProgram "(def (: Bool Type) (induction True False))")
+        "[(def (: Bool Type) (induction [True Self] [False Self]))]"
 
-  , test "deftype with no constructors is allowed" $
-      showsAs (lowerProgram "(deftype (: Void Type))")
-        "[(deftype (: Void Type) [])]"
+  , test "induction with no constructors is allowed (uninhabited type)" $
+      showsAs (lowerProgram "(def (: Void Type) (induction))")
+        "[(def (: Void Type) (induction))]"
+
+  , test "induction with explicit ctor types uses [Name ty] form" $
+      showsAs (lowerProgram "(def (: Nat Type) (induction Zero [Succ (-> Self Self)]))")
+        "[(def (: Nat Type) (induction [Zero Self] [Succ (Π (: _ Self ω) Self)]))]"
+
+  , test "induction in expression position is first-class (parameterised via fn)" $
+      showsAs (lowerProgram "(def (: Maybe (Π (: A Type) Type)) (fn (: A Type) (induction Nothing [Just (-> A (Maybe A))])))")
+        "[(def (: Maybe (Π (: A Type ω) Type) ω) (fn (: A Type ω) (induction [Nothing Self] [Just (Π (: _ A ω) (Maybe A))])))]"
 
   , test "multiple top-level defs produce a list" $
       showsAs (lowerProgram "(def (: x Nat) 1)\n(def (: y Nat) 2)")
@@ -215,11 +235,8 @@ programLowerTests =
   , test "(def) with wrong arg count is a lowering error" $
       failsWith (lowerProgram "(def)") MalformedSpecialForm
 
-  , test "(def (: x Nat)) missing body is a lowering error" $
+  , test "(def (: x Nat)) without body is a lowering error" $
       failsWith (lowerProgram "(def (: x Nat))") MalformedSpecialForm
-
-  , test "(deftype) with no binder is a lowering error" $
-      failsWith (lowerProgram "(deftype)") MalformedSpecialForm
 
   , test "expression list at top level is a lowering error" $
       failsWith (lowerProgram "(+ 1 2)") MalformedSpecialForm
@@ -232,7 +249,7 @@ programLowerTests =
 -- A program that defines a type A and a function over it.
 -- Used to build the test env.
 progWithA : String
-progWithA = "(deftype (: A Type))\n(def (: f (-> A A)) (fn (: x A) x))"
+progWithA = "(def (: A Type) (induction))\n(def (: f (-> A A)) (fn (: x A) x))"
 
 scopeCheckTests : List Test
 scopeCheckTests =
@@ -254,26 +271,26 @@ scopeCheckTests =
       -- After scope-checking (fn (: x A) x) with A in env:
       -- The Pi type binder _ gets $0, then x gets $1
       showsAs (map snd (scopeCheck progWithA emptyEnv))
-        "[(deftype (: A Type) []), (def (: f (Π (: _$0 A ω) A) ω) (fn (: x$1 A ω) x$1))]"
+        "[(def (: A Type) (induction)), (def (: f (Π (: _$0 A ω) A) ω) (fn (: x$1 A ω) x$1))]"
 
   , test "inner binding shadows outer — both get distinct unique indices" $
       -- (fn (: x A) (fn (: x A) x)) — inner x shadows outer x
       -- outer x → $1 (after _ in Pi gets $0), inner x → $3 (after another _ gets $2)
       showsAs (map snd (scopeCheck
-          "(deftype (: A Type))\n(def (: f (-> A (-> A A))) (fn (: x A) (fn (: x A) x)))"
+          "(def (: A Type) (induction))\n(def (: f (-> A (-> A A))) (fn (: x A) (fn (: x A) x)))"
           emptyEnv))
-        "[(deftype (: A Type) []), (def (: f (Π (: _$0 A ω) (Π (: _$1 A ω) A)) ω) (fn (: x$2 A ω) (fn (: x$3 A ω) x$3)))]"
+        "[(def (: A Type) (induction)), (def (: f (Π (: _$0 A ω) (Π (: _$1 A ω) A)) ω) (fn (: x$2 A ω) (fn (: x$3 A ω) x$3)))]"
 
   , test "type constructors and data constructors in same program" $
       showsAs (map snd (scopeCheck
-          "(deftype (: Bool Type) [True Bool] [False Bool])\n(def (: b Bool) True)"
+          "(def (: Bool Type) (induction True False))\n(def (: b Bool) True)"
           emptyEnv))
-        "[(deftype (: Bool Type) [(True, Bool), (False, Bool)]), (def (: b Bool ω) True)]"
+        "[(def (: Bool Type) (induction [True Bool] [False Bool])), (def (: b Bool ω) True)]"
 
   , test "def name is available to subsequent defs" $
       -- x defined first, then y references x
       case runResult (scopeCheck
-          "(deftype (: Nat Type) [Z Nat])\n(def (: x Nat) Z)\n(def (: y Nat) x)"
+          "(def (: Nat Type) (induction Zero [Succ (-> Self Self)]))\n(def (: x Nat) Zero)\n(def (: y Nat) x)"
           emptyEnv) of
         Left errs => report (putStrLn "\tunexpected failure: \{showErrors errs}") *> pure False
         Right _   => pure True

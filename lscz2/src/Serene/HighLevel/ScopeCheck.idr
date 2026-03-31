@@ -78,7 +78,7 @@ resolveAtom m n env ctx =
   case lookup n.text ctx.locals of
     Just uname => ok (Atom m uname)
     Nothing    => case lookupBinding n env of
-      Just (BType    _)   => ok (TyCon   m n)
+      Just (BType    td)  => ok (TyCon   m td.tyName)
       Just (BDataCon _)   => ok (DataCon m n)
       Just (BDef     _ _) => ok (Atom    m n)
       Just (BMacro   _ _) => ok (Atom    m n)
@@ -207,6 +207,12 @@ mutual
     (c3, v')   <- scopeExpr env (withCounter c2 ctx) v
     ok (c3, Subst m mot' prf' v')
 
+  -- Inductive: scope-check each constructor type in the current env.
+  -- `Self` in constructor types resolves via the env (see scopeDecl for DDefType).
+  scopeExpr env ctx (Inductive m ctors) = do
+    (c, ctors') <- scopeCtors env ctx ctors
+    ok (c, Inductive m ctors')
+
   -- LamCase: each arm has an independent binding scope
   scopeExpr env ctx (LamCase m arms) = do
     (c, arms') <- scopeArms env ctx arms
@@ -235,18 +241,18 @@ mutual
     (c2, rest') <- scopeArms env (withCounter c1 ctx) rest
     ok (c2, (p', e') :: rest')
 
+  -- Scope-check a list of constructor declarations.
+  -- Constructor types are scoped in the current env (no new locals).
+  scopeCtors : Env -> ScopeCtx -> List (Name, Expr) -> Result (Nat, List (Name, Expr))
+  scopeCtors _   ctx []                = ok (ctx.counter, [])
+  scopeCtors env ctx ((n, ty) :: rest) = do
+    (c1, ty')   <- scopeExpr env ctx ty
+    (c2, rest') <- scopeCtors env (withCounter c1 ctx) rest
+    ok (c2, (n, ty') :: rest')
+
 -------------------------------------------------------------------------------
 -- Top-level declarations
 -------------------------------------------------------------------------------
-
--- Scope-check a list of constructor declarations.
--- Constructor types are scoped in the top-level context (no locals).
-scopeCtors : Env -> ScopeCtx -> List (Name, Expr) -> Result (Nat, List (Name, Expr))
-scopeCtors _   ctx []                = ok (ctx.counter, [])
-scopeCtors env ctx ((n, ty) :: rest) = do
-  (c1, ty')   <- scopeExpr env ctx ty
-  (c2, rest') <- scopeCtors env (withCounter c1 ctx) rest
-  ok (c2, (n, ty') :: rest')
 
 -- Scope-check a single top-level declaration, returning the extended Env,
 -- the new counter value, and the checked Decl.
@@ -263,10 +269,12 @@ scopeDecl env ctx (DDef m (MkBinder bm q n ty) body) = do
 
 scopeDecl env ctx (DDefType m (MkTypeDecl tyName kind ctors)) = do
   (c1, kind') <- scopeExpr env ctx kind
-  -- Register the type name with an empty ctor list first so that constructor
-  -- types that reference their own enclosing type (e.g. Zero : Nat) can
-  -- resolve the name during ctor scope-checking.
-  let envWithSelf = extendType (MkTypeDecl tyName kind' []) env
+  -- Register the type name and `Self` so that constructor types can refer to
+  -- the enclosing type by name or via the `Self` keyword.
+  -- `Self` resolves to `TyCon tyName` via the BType lookup in resolveAtom.
+  let stub        = MkTypeDecl tyName kind' []
+      envWithSelf = extend (mkName "Self") (BType stub)
+                      (extendType stub env)
   (c2, ctors') <- scopeCtors envWithSelf (withCounter c1 ctx) ctors
   let td'  = MkTypeDecl tyName kind' ctors'
   -- Build the final env from the original (not from envWithSelf), so the

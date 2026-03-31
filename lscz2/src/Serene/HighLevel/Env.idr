@@ -48,11 +48,12 @@ record TypeDecl where
 public export covering
 Show TypeDecl where
   show (MkTypeDecl n k cs) =
-    "(deftype (: \{show n} \{show k}) \{show cs})"
+    "(def (: \{show n} \{show k}) (induction\{concatMap (\(cn, ct) => " [\{show cn} \{show ct}]") cs}))"
 
 ||| A top-level declaration in a Serene program.
 |||
-||| After macro expansion, all forms have been reduced to `def` or `deftype`.
+||| After macro expansion, all forms have been reduced to `def`.
+||| Type definitions use the `(def (: name (data ...)))` surface form.
 ||| The `defn` macro, for example, rewrites to `DDef` before this stage.
 public export
 data Decl

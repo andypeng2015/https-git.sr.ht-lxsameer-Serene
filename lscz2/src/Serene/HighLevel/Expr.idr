@@ -237,6 +237,14 @@ mutual
     ||| An optional name allows the same hole to appear in multiple
     ||| positions and be solved consistently (named holes).
     Hole : Metadata -> Maybe Name -> Expr
+    ||| An inductive type body.
+    |||
+    ||| Each entry is `(CtorName, ctorType)`. The special name `Self`
+    ||| appearing in constructor types refers to the inductive type being
+    ||| defined; it is resolved to the enclosing `def` name during scope
+    ||| checking. A bare symbol `X` in the surface syntax is shorthand for
+    ||| `[X Self]`.
+    Inductive : Metadata -> List (Name, Expr) -> Expr
 
 
 public export
@@ -265,6 +273,7 @@ HasMetadata Expr where
   metadata (Subst    m _ _ _) = m
   metadata (LamCase  m _)     = m
   metadata (Hole     m _)     = m
+  metadata (Inductive m _)   = m
 
 public export
 HasMetadata CaseAlt where
@@ -302,6 +311,8 @@ mutual
     show (Subst    _ m p v)    = "(subst \{show m} \{show p} \{show v})"
     show (LamCase  _ arms)     =
       "(fn" ++ concatMap (\(p, e) => " [\{show p} \{show e}]") arms ++ ")"
-    show (Hole     _ Nothing)  = "?"
-    show (Hole     _ (Just n)) = "?\{show n}"
+    show (Hole      _ Nothing)  = "?"
+    show (Hole      _ (Just n)) = "?\{show n}"
+    show (Inductive _ cs)       =
+      "(induction\{concatMap (\(n, ty) => " [\{show n} \{show ty}]") cs})"
 
