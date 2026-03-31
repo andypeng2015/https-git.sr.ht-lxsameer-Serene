@@ -23,6 +23,7 @@
     pre-commit-hooks.url = "github:cachix/git-hooks.nix";
     lscz.url = ./lscz;
     lscz2.url = ./lscz2;
+    spec.url = ./docs/spec;
     runtime.url = ./runtime;
   };
 
@@ -61,8 +62,6 @@
               };
             };
           };
-
-
         in
         {
           devShells.default = pkgs.mkShell {
@@ -75,6 +74,7 @@
               inputs.lscz.outputs.devShells.${system}.default
               inputs.runtime.outputs.devShells.${system}.default
               inputs.lscz2.outputs.devShells.${system}.default
+              #inputs.spec.outputs.devShells.${system}.default
             ];
           };
 

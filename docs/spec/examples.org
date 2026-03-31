@@ -1,0 +1,695 @@
+* Serene Language Examples
+Five examples per construct, ordered from simple to complex.
+
+** Type Annotation — =(: expr ty [q])= / =(the ty expr [q])=
+
+#+BEGIN_SRC clojure
+;; 1. Annotate a variable
+(: x Nat)
+
+;; 2. Annotate with a function type
+(: f (-> Nat Nat))
+
+;; 3. Erased quantity
+(: A Type 0)
+
+;; 4. Linear quantity
+(: handle FileHandle 1)
+
+;; 5. the form — reversed order, with quantity
+(the (Π (: A Type) (-> A A)) id 0)
+#+END_SRC
+
+** Non-Dependent Function Type — =(-> A B ...)=
+
+#+BEGIN_SRC clojure
+;; 1. Simple function type
+(-> Nat Nat)
+
+;; 2. Two arguments
+(-> Nat Bool String)
+
+;; 3. Higher-order: takes a function
+(-> (-> Nat Nat) Nat)
+
+;; 4. Nested higher-order
+(-> (-> Nat Nat) (-> Nat Nat) Nat)
+
+;; 5. Polymorphic via surrounding Π
+(Π (: A Type) (-> A A A))
+#+END_SRC
+
+** Dependent Pi Type — =Π= / =∀=
+
+#+BEGIN_SRC clojure
+;; 1. Non-dependent (anonymous binder)
+(Π Nat Nat)
+
+;; 2. Dependent: result mentions binder
+(Π (: A Type) (-> A A))
+
+;; 3. Multiple binders
+(Π [(: A Type) (: n Nat)] (-> (Vec A n) (Vec A n)))
+
+;; 4. Bare symbols as types (equivalent to (-> Type Nat Type))
+(Π [Type Nat] Type)
+
+;; 5. Mixed named and anonymous, with erased binder
+(Π [(: A Type 0) Nat (: n Nat)] (Vec A n))
+#+END_SRC
+
+** Lambda — =fn= / =λ=
+
+#+BEGIN_SRC clojure
+;; 1. Identity, type inferred
+(fn x x)
+
+;; 2. Annotated parameter
+(fn (: x Nat) x)
+
+;; 3. Multiple parameters (curried)
+(fn [(: x Nat) (: y Nat)] (add x y))
+
+;; 4. Polymorphic identity
+(fn [(: A Type) (: x A)] x)
+
+;; 5. Nested lambda returning a function
+(fn (: x Nat)
+    (fn (: y Nat) (add x y)))
+#+END_SRC
+
+** Multi-Clause Lambda (Pattern Matching)
+
+#+BEGIN_SRC clojure
+;; 1. Boolean negation
+(fn [True] False
+    [False] True)
+
+;; 2. Natural number predecessor
+(fn [Zero]     Zero
+    [(Succ n)] n)
+
+;; 3. Two-argument pattern match
+(fn [Zero    y] y
+    [(Succ x) y] (Succ (add x y)))
+
+;; 4. List head with default
+(fn [Nil        d] d
+    [(Cons x _) _] x)
+
+;; 5. Nested constructor patterns
+(fn [(Cons x (Cons y _))] (add x y)
+    [(Cons x Nil)]        x
+    [Nil]                 Zero)
+#+END_SRC
+
+** Sigma Type — =Σ= / =∃=
+
+#+BEGIN_SRC clojure
+;; 1. Non-dependent pair type (product)
+(Σ Nat Bool)
+
+;; 2. Dependent: second type depends on first
+(Σ (: A Type) A)
+
+;; 3. Existential: "there exists n such that Vec A n"
+(Σ (: n Nat) (Vec A n))
+
+;; 4. Nested dependent pair
+(Σ (: A Type) (Σ (: x A) (≡ A x x)))
+
+;; 5. Pair of a function type and a proof
+(Σ (: f (-> Nat Nat)) (≡ Nat (f Zero) Zero))
+#+END_SRC
+
+** Pair Constructor — =cons=
+
+#+BEGIN_SRC clojure
+;; 1. Pair of two values
+(cons 1 2)
+
+;; 2. Dependent pair: a type and a value of that type
+(cons Nat 42)
+
+;; 3. Nested pairs
+(cons 1 (cons 2 3))
+
+;; 4. Pair of a type and a function
+(cons Nat (fn (: x Nat) (Succ x)))
+
+;; 5. Existential witness: n=2 with a vector of length 2
+(cons 2 (VCons 1 (VCons 2 VNil)))
+#+END_SRC
+
+** Pair Projections — =car= / =cdr=
+
+#+BEGIN_SRC clojure
+;; 1. First element
+(car (cons 1 2))
+
+;; 2. Second element
+(cdr (cons 1 2))
+
+;; 3. Chained: first of second
+(car (cdr (cons 1 (cons 2 3))))
+
+;; 4. Extract the type from a dependent pair
+(car (cons Nat 42))
+
+;; 5. Used in a function definition
+(def (: getType (-> (Σ (: A Type) A) Type))
+     (fn (: p (Σ (: A Type) A)) (car p)))
+#+END_SRC
+
+** Let Bindings — =let=
+
+#+BEGIN_SRC clojure
+;; 1. Single binding
+(let [(: x Nat) 42] x)
+
+;; 2. Multiple bindings, second uses first
+(let [(: x Nat) 1
+      (: y Nat) (add x 1)]
+  y)
+
+;; 3. Types inferred
+(let [x 42 y (add x 1)]
+  (add x y))
+
+;; 4. Binding a function
+(let [(: f (-> Nat Nat)) (fn (: n Nat) (Succ n))]
+  (f Zero))
+
+;; 5. Nested let
+(let [(: x Nat) 10]
+  (let [(: y Nat) (add x x)]
+    (add x y)))
+#+END_SRC
+
+** Case Expression — =case=
+
+#+BEGIN_SRC clojure
+;; 1. Match on a boolean
+(case b
+  [True  1]
+  [False 0])
+
+;; 2. Match on a natural number
+(case n
+  [Zero        Zero]
+  [(Succ pred) pred])
+
+;; 3. Nested constructor patterns
+(case xs
+  [(Cons x (Cons y _)) (add x y)]
+  [(Cons x Nil)        x]
+  [Nil                 Zero])
+
+;; 4. Wildcard catch-all
+(case x
+  [Zero 0]
+  [_    1])
+
+;; 5. Pattern with computed match (,expr)
+(case tag
+  [,expected-tag value]
+  [_             default])
+#+END_SRC
+
+** Definition — =def=
+
+#+BEGIN_SRC clojure
+;; 1. Simple value
+(def (: zero Nat) Zero)
+
+;; 2. Bare name, type inferred
+(def x 42)
+
+;; 3. Function
+(def (: id (Π (: A Type) (-> A A)))
+     (fn [A x] x))
+
+;; 4. Using an inferred function type
+(def double (fn (: x Nat) (add x x)))
+
+;; 5. Higher-order function
+(def (: compose (Π [(: A Type) (: B Type) (: C Type)]
+                   (-> (-> B C) (-> A B) (-> A C))))
+     (fn [A B C g f x] (g (f x))))
+#+END_SRC
+
+** Inductive Types — =induction=
+
+#+BEGIN_SRC clojure
+;; 1. Unit type — single nullary constructor
+(induction (: Unit Type) [] MkUnit)
+
+;; 2. Boolean — two nullary constructors
+(induction (: Bool Type) [] True False)
+
+;; 3. Natural numbers — recursive
+(induction (: Nat Type) []
+           Zero
+           (: Succ (-> Nat Nat)))
+
+;; 4. Parameterised: Maybe
+(induction (: Maybe (Π (: A Type) Type)) [A]
+           Nothing
+           (: Just (-> A (Maybe A))))
+
+;; 5. Indexed: Vec (length-indexed vector)
+(induction (: Vec (Π [(: A Type) (: n Nat)] Type)) [A n]
+           (: VNil (Vec A Zero))
+           (: VCons (Π (: m Nat) (-> A (Vec A m) (Vec A (Succ m))))))
+#+END_SRC
+
+** Type Universes — =Type= / =(Type n)=
+
+#+BEGIN_SRC clojure
+;; 1. Type₀ — the type of ordinary types
+Type
+
+;; 2. Type₁ — the type of Type₀
+(Type 1)
+
+;; 3. Type₂
+(Type 2)
+
+;; 4. Nat lives in Type₀
+(: Nat Type)
+
+;; 5. A type-level function lives in Type₁
+(: (-> Type Type) (Type 1))
+#+END_SRC
+
+** Propositional Equality — =≡=
+
+#+BEGIN_SRC clojure
+;; 1. Two naturals are equal
+(≡ Nat Zero Zero)
+
+;; 2. Successor preserves equality
+(≡ Nat (Succ n) (Succ m))
+
+;; 3. Polymorphic equality
+(≡ A x y)
+
+;; 4. Equality of function applications
+(≡ Nat (add m n) (add n m))
+
+;; 5. Nested: equality of equalities
+(≡ Type (≡ Nat x y) (≡ Nat y x))
+#+END_SRC
+
+** Reflexivity — =refl=
+
+#+BEGIN_SRC clojure
+;; 1. Zero equals zero
+(def (: zz (≡ Nat Zero Zero)) refl)
+
+;; 2. True equals True
+(def (: tt (≡ Bool True True)) refl)
+
+;; 3. Any value equals itself
+(def (: self-eq (Π [(: A Type) (: x A)] (≡ A x x)))
+     (fn [A x] refl))
+
+;; 4. A computed expression equals itself
+(def (: add-zero (≡ Nat (add Zero Zero) Zero)) refl)
+
+;; 5. Type-level reflexivity
+(def (: type-eq (≡ Type Nat Nat)) refl)
+#+END_SRC
+
+** Transport — =subst=
+
+#+BEGIN_SRC clojure
+;; 1. Basic transport
+(subst P prf val)
+
+;; 2. Transport a vector along a length equality
+(subst (fn (: x Nat) (Vec Bool x)) prf xs)
+
+;; 3. If n ≡ m, convert P n to P m
+(subst P eq v)
+
+;; 4. Symmetry via subst
+(subst (fn (: x A) (≡ A x a)) prf refl)
+
+;; 5. Transitivity via double subst
+(def (: trans (Π [(: A Type) (: x A) (: y A) (: z A)]
+                 (-> (≡ A x y) (≡ A y z) (≡ A x z))))
+     (fn [A x y z p q]
+         (subst (fn (: w A) (≡ A x w)) q p)))
+#+END_SRC
+
+** Holes — =?= / =?name=
+
+#+BEGIN_SRC clojure
+;; 1. Anonymous hole
+?
+
+;; 2. Named hole
+?goal
+
+;; 3. Hole in a definition body
+(def (: f (-> Nat Nat)) ?todo)
+
+;; 4. Hole as function argument
+(add ?first ?second)
+
+;; 5. Hole in a type position
+(def (: x ?) 42)
+#+END_SRC
+
+** Wildcard — =_=
+
+#+BEGIN_SRC clojure
+;; 1. Wildcard in a case pattern
+(case n [_ 42])
+
+;; 2. Ignore a constructor argument
+(case p
+  [(Cons _ xs) xs])
+
+;; 3. Wildcard in multi-clause fn
+(fn [_ y] y
+    [x _] x)
+
+;; 4. Ignore type parameters in pattern
+(fn [_ _ (Cons x _)] x)
+
+;; 5. Multiple wildcards in nested patterns
+(case p
+  [(Cons _ (Cons _ xs)) xs]
+  [_                    Nil])
+#+END_SRC
+
+** Sequences — =[...]=
+
+#+BEGIN_SRC clojure
+;; 1. Literal sequence
+[1 2 3]
+
+;; 2. Empty sequence
+[]
+
+;; 3. Nested sequences
+[[1 2] [3 4]]
+
+;; 4. Type annotation
+(: xs (Seq Nat))
+
+;; 5. Pattern matching on sequences
+(case xs
+  [[]          Zero]
+  [[x ...rest] (Succ (length rest))])
+#+END_SRC
+
+** Keywords
+
+#+BEGIN_SRC clojure
+;; 1. Simple keyword
+:foo
+
+;; 2. Used as a value
+(def (: tag Keyword) :ok)
+
+;; 3. Namespaced keyword
+:MyLib/status
+
+;; 4. Current-namespace keyword
+::local-tag
+
+;; 5. Pattern matching on keywords
+(case tag
+  [:ok    (handle-success result)]
+  [:error (handle-error result)]
+  [:retry (retry fuel action)])
+#+END_SRC
+
+** Laziness — =lazy= / =force=
+
+#+BEGIN_SRC clojure
+;; 1. Defer a computation
+(lazy (add 1 2))
+
+;; 2. Force evaluation
+(force (lazy (add 1 2)))
+
+;; 3. Lazy value with type annotation
+(def (: delayed (Lazy Nat)) (lazy (add 100 200)))
+
+;; 4. Nested laziness (each force peels one layer)
+(def (: nested (Lazy (Lazy Nat))) (lazy (lazy 42)))
+(force (force nested))
+
+;; 5. Lazy argument in a function
+(def (: if-then-else (Π (: A Type) (-> Bool (Lazy A) (Lazy A) A)))
+     (fn [A cond then else]
+         (case cond
+           [True  (force then)]
+           [False (force else)])))
+#+END_SRC
+
+** Quote and Quasiquote
+
+#+BEGIN_SRC clojure
+;; 1. Quote a symbol
+'x
+
+;; 2. Quote an expression
+'(+ 1 2)
+
+;; 3. Force a quoted expression
+(force '(+ 1 2))
+
+;; 4. Quasiquote with unquote
+`(list ,x ,y)
+
+;; 5. Quasiquote with splice
+`(list ,@xs 4 5)
+#+END_SRC
+
+** Records (via =defrecord= macro)
+
+#+BEGIN_SRC clojure
+;; 1. Simple record
+(defrecord (: Unit Type) [] )
+
+;; 2. Record with fields
+(defrecord (: Point Type) []
+           (: x Nat)
+           (: y Nat))
+
+;; 3. Parameterised record
+(defrecord (: Pair (Π [(: A Type) (: B Type)] Type)) [A B]
+           (: fst A)
+           (: snd B))
+
+;; 4. Record construction and field access
+(def (: origin Point) (MkPoint 0 0))
+(x origin)
+
+;; 5. Record with function field
+(defrecord (: Monoid (Π (: A Type) Type)) [A]
+           (: empty A)
+           (: append (-> A A A)))
+#+END_SRC
+
+** Namespaces
+
+#+BEGIN_SRC clojure
+;; 1. Declare a namespace
+(ns MyLib.Core)
+
+;; 2. Namespace with imports
+(ns MyLib.Utils
+  (require MyLib.Core))
+
+;; 3. Qualified reference
+MyLib.Core/add
+
+;; 4. Multiple namespaces in one file
+(ns MyLib.Types)
+(induction (: Color Type) [] Red Green Blue)
+
+(ns MyLib.Funcs)
+(def (: show-color (-> MyLib.Types/Color String)) ?todo)
+
+;; 5. Hierarchical namespace
+(ns Serene.Data.List
+  (require Serene.Core))
+#+END_SRC
+
+** defn (Macro Sugar)
+
+#+BEGIN_SRC clojure
+;; 1. Simple single-clause function
+(defn (: id (-> Nat Nat)) [x] x)
+
+;; 2. Multi-clause: boolean negation
+(defn (: not (-> Bool Bool))
+  [True]  False
+  [False] True)
+
+;; 3. Multi-clause: natural addition
+(defn (: add (-> Nat Nat Nat))
+  [Zero    y] y
+  [(Succ x) y] (Succ (add x y)))
+
+;; 4. Polymorphic function
+(defn (: map (Π [(: A Type) (: B Type)] (-> (-> A B) (List A) (List B))))
+  [_ _ f Nil]         (Nil B)
+  [_ _ f (Cons x xs)] (Cons B (f x) (map A B f xs)))
+
+;; 5. Bare name, type inferred
+(defn double [x] (add x x))
+#+END_SRC
+
+** Complete Programs
+
+*** Natural number arithmetic
+
+Defines natural numbers, addition, and multiplication. Demonstrates inductive
+type definition, structural recursion, and function composition.
+
+#+BEGIN_SRC clojure
+(induction (: Nat Type) []
+           Zero
+           (: Succ (-> Nat Nat)))
+
+(defn (: add (-> Nat Nat Nat))
+  [Zero    y] y
+  [(Succ x) y] (Succ (add x y)))
+
+(defn (: mul (-> Nat Nat Nat))
+  [Zero    _] Zero
+  [(Succ x) y] (add y (mul x y)))
+
+(def (: two Nat) (Succ (Succ Zero)))
+(def (: four Nat) (add two two))
+(def (: eight Nat) (mul two four))
+#+END_SRC
+
+*** Polymorphic lists
+
+Defines a parameterised list type together with =map=, =foldr=, and =append=.
+Demonstrates parameterised inductive types, higher-order functions, and
+polymorphism.
+
+#+BEGIN_SRC clojure
+(induction (: Nat Type) []
+           Zero
+           (: Succ (-> Nat Nat)))
+
+(induction (: Bool Type) [] True False)
+
+(induction (: List (Π (: A Type) Type)) [A]
+           Nil
+           (: Cons (-> A (List A) (List A))))
+
+(defn (: map (Π [(: A Type) (: B Type)]
+                (-> (-> A B) (List A) (List B))))
+  [_ _ f Nil]         Nil
+  [_ _ f (Cons x xs)] (Cons (f x) (map A B f xs)))
+
+(defn (: foldr (Π [(: A Type) (: B Type)]
+                  (-> (-> A B B) B (List A) B)))
+  [_ _ f z Nil]         z
+  [_ _ f z (Cons x xs)] (f x (foldr A B f z xs)))
+
+(defn (: append (Π (: A Type) (-> (List A) (List A) (List A))))
+  [_ Nil         ys] ys
+  [_ (Cons x xs) ys] (Cons x (append A xs ys)))
+
+(def (: length (Π (: A Type) (-> (List A) Nat)))
+     (fn [A xs] (foldr A Nat (fn [_ acc] (Succ acc)) Zero xs)))
+
+(def (: nums (List Nat))
+     (Cons Zero (Cons (Succ Zero) (Cons (Succ (Succ Zero)) Nil))))
+
+(def (: incremented (List Nat))
+     (map Nat Nat Succ nums))
+
+(def (: len Nat)
+     (length Nat nums))
+#+END_SRC
+
+*** Length-indexed vectors
+
+Defines vectors whose type carries their length, together with =head=, =tail=,
+and =vmap=. Demonstrates indexed inductive types and dependent pattern matching.
+
+#+BEGIN_SRC clojure
+(induction (: Nat Type) []
+           Zero
+           (: Succ (-> Nat Nat)))
+
+(induction (: Vec (Π [(: A Type) (: n Nat)] Type)) [A n]
+           (: VNil  (Vec A Zero))
+           (: VCons (Π (: m Nat)
+                      (-> A (Vec A m) (Vec A (Succ m))))))
+
+(def (: head (Π [(: A Type) (: n Nat)]
+                (-> (Vec A (Succ n)) A)))
+     (fn [A n xs]
+       (case xs
+         [(VCons _ x _) x])))
+
+(def (: tail (Π [(: A Type) (: n Nat)]
+                (-> (Vec A (Succ n)) (Vec A n))))
+     (fn [A n xs]
+       (case xs
+         [(VCons _ _ rest) rest])))
+
+(defn (: vmap (Π [(: A Type) (: B Type) (: n Nat)]
+                 (-> (-> A B) (Vec A n) (Vec B n))))
+  [_ _ _ f VNil]            VNil
+  [_ _ _ f (VCons m x xs)]  (VCons m (f x) (vmap A B m f xs)))
+
+(def (: example (Vec Nat (Succ (Succ (Succ Zero)))))
+     (VCons (Succ (Succ Zero))  Zero
+     (VCons (Succ Zero)         (Succ Zero)
+     (VCons Zero                (Succ (Succ Zero))
+     VNil))))
+
+(def (: first-elem Nat)
+     (head Nat (Succ (Succ Zero)) example))
+#+END_SRC
+
+*** Equality proofs
+
+Defines symmetry and transitivity of propositional equality using =subst=.
+Demonstrates the identity type, =refl=, and transport.
+
+#+BEGIN_SRC clojure
+(induction (: Nat Type) []
+           Zero
+           (: Succ (-> Nat Nat)))
+
+(def (: sym (Π [(: A Type) (: x A) (: y A)]
+               (-> (≡ A x y) (≡ A y x))))
+     (fn [A x y prf]
+       (subst (fn (: z A) (≡ A z x)) prf refl)))
+
+(def (: trans (Π [(: A Type) (: x A) (: y A) (: z A)]
+                 (-> (≡ A x y) (≡ A y z) (≡ A x z))))
+     (fn [A x y z p q]
+       (subst (fn (: w A) (≡ A x w)) q p)))
+
+(def (: cong (Π [(: A Type) (: B Type) (: x A) (: y A)]
+                (-> (-> A B) (≡ A x y) (≡ B (f x) (f y)))))
+     (fn [A B x y f prf]
+       (subst (fn (: z A) (≡ B (f x) (f z))) prf refl)))
+
+(def (: zero-eq (≡ Nat Zero Zero)) refl)
+
+(def (: zero-eq-sym (≡ Nat Zero Zero))
+     (sym Nat Zero Zero zero-eq))
+
+(def (: succ-cong (Π [(: n Nat) (: m Nat)]
+                     (-> (≡ Nat n m) (≡ Nat (Succ n) (Succ m)))))
+     (fn [n m prf]
+       (cong Nat Nat n m Succ prf)))
+#+END_SRC

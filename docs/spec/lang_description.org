@@ -1,357 +1,875 @@
-* Description of the Language
-This chapter pertains to the grammar and description of the implementation-agnostic *Serene language*.
+#+TITLE: The Serene Language
+#+AUTHOR: Sameer Rahmani
 
-** Mathematical Foundation
-Serene is designed based on intensional dependent type theory with quantitative type theory (QTT) as
-an extension.
+* The Serene Language
 
-We will dive into the mathematical aspects of Serene in the next chapter, but for now, we just need
-to know the bare minimum constructs that Serene provides in terms of a dependent type theor.
+This chapter describes the Serene programming language: its syntax, its
+semantics, and its type system. The description is implementation-agnostic. It
+specifies what a conforming Serene implementation must accept and how programs
+must behave, without prescribing internal representation or compilation
+strategy.
 
-- A hierarchy of Universes
-- \Pi-Type
-- \Sigma-Type
-- Identity Type
-- Inductive Type
+Serene is a purely functional language with dependent types and a
+Lisp-inspired surface syntax. It is not a Lisp dialect: there is no mutable
+state, no imperative control flow, and no distinction between statements and
+expressions. All functions are curried. Zero-argument function calls do not
+exist.
 
-** Serene Programs
-A program, is consist on an expression and an environment.
 
-** Expressions
-Everything in Serene, is an expression, and expressions are either types, or are described
-by some types. Expressions have evaluation (Normalization) rules based on their types.
+** 1. Theoretical Foundations
 
-** Values
-Expressions that are in their normal form are Values. And Values naturally, always evaluate
-to themselves.
+Serene's type system is built on /intensional dependent type theory/ — a
+formal system in which types may depend on values, and type equality is
+decided by computation rather than by abstract mathematical equivalence.
 
-** Atoms[fn::Quark would've been a better name. But let's stay true to our roots.]
+In most programming languages, the type of a function's return value is fixed
+regardless of the argument. In a dependently typed language, the return type
+can mention the argument. A function that takes a natural number /n/ and
+returns a vector of exactly /n/ elements has a type where the output depends
+on the input:
 
-Atoms are the basic building blocks of Serene expressions. They include:
-
-*** Numbers
-Numbers are values[fn::Thus, evaluate to themselves].
-
-#+BEGIN_SRC lisp
-42        ; Integer
-3.14      ; Float
--17       ; Negative integer
+#+BEGIN_SRC clojure
+(: replicate (Π [(: A Type) (: n Nat)] (-> A (Vec A n))))
 #+END_SRC
 
-*** Strings
-Strings are values.
-#+BEGIN_SRC lisp
-"hello"           ; String literal
-"line one\ntwo"   ; With escape sequences
+This single mechanism — types that compute over values — subsumes generics,
+GADTs, type families, and similar features found in other languages. Because
+types and values inhabit the same language, there is no separate "type-level
+programming" sublanguage. Any Serene expression may appear inside a type.
+
+The type theory provides five core constructs from which the rest of the
+language is built:
+
+1. A /hierarchy of universes/ — =Type 0 : Type 1 : Type 2 : ...= — that
+   prevents Girard's paradox by ensuring no type can contain itself.
+2. The /Π-type/ (dependent function type), written =(Π (: x A) B)=, where the
+   return type =B= may mention the argument =x=.
+3. The /Σ-type/ (dependent pair type), written =(Σ (: x A) B)=, where the
+   type of the second component may depend on the first.
+4. The /identity type/ (propositional equality), written =(≡ A a b)=, which
+   represents evidence that two values are equal.
+5. /Inductive types/ — user-defined data types with constructors, defined by
+   the programmer rather than built into the language.
+
+*** 1.1 Quantitative Type Theory
+
+Dependent types present a tension with linear types. Dependent types need to
+/inspect/ values inside type expressions — for instance, the type =Vec A n=
+mentions the value =n=. Linear types restrict how many times a value may be
+/used/. If =n= is linear, can it appear in a type and also be used at
+runtime?
+
+Quantitative Type Theory (QTT) resolves this tension. During type checking,
+any variable may appear freely in types — the type checker needs to see it. At
+runtime, usage quantities are enforced according to the semiring rules below.
+
+Every binder in Serene carries a /quantity/ drawn from the set ={0, 1, ω}=.
+A quantity of =0= means the binding is /erased/ — it exists at compile time
+only and has no runtime presence. A quantity of =1= means the binding is
+/linear/ — it must be used exactly once at runtime. A quantity of =ω= means
+the binding is /unrestricted/ — it may be used any number of times, and is the
+default when no quantity is written.
+
+Quantities accumulate by addition when a variable is used in multiple places.
+The addition table is:
+
+| +     | =0= | =1= | =ω= |
+|-------+-----+-----+-----|
+| =0=   | =0= | =1= | =ω= |
+| =1=   | =1= | =ω= | =ω= |
+| =ω=   | =ω= | =ω= | =ω= |
+
+The entry =1 + 1 = ω= captures the key idea: a linear variable used in two
+places becomes unrestricted. Two uses is "many".
+
+When a variable appears inside a context that is itself scaled — for example,
+inside a type annotation that will be erased — the surrounding scale
+multiplies the usage:
+
+| ×     | =0= | =1= | =ω= |
+|-------+-----+-----+-----|
+| =0=   | =0= | =0= | =0= |
+| =1=   | =0= | =1= | =ω= |
+| =ω=   | =0= | =ω= | =ω= |
+
+The row =0 × anything = 0= is the crucial rule: if a variable appears only in
+a type (which will be erased), it incurs no runtime cost. The ordering
+=0 ≤ 1 ≤ ω= governs subusaging.
+
+In practical terms: a =0=-quantity argument is guaranteed erased and cannot be
+pattern-matched on at runtime. A =1=-quantity argument must be used exactly
+once, enabling safe resource protocols for file handles, network connections,
+and session types. An =ω=-quantity argument behaves as in any conventional
+functional language.
+
+
+** 2. Lexical Structure
+
+Every Serene program is built from a small set of lexical elements. These
+elements — the leaves of the syntax tree — are called /atoms/.
+
+*Numbers* are values. Integer literals like =42= and =-17=, and floating-point
+literals like =3.14=, evaluate to themselves.
+
+*Strings* are values. They are written in double quotes: ="hello"=,
+="line one\ntwo"=. Standard escape sequences are supported.
+
+*Symbols* are /not/ values. A symbol denotes a binding in the current
+environment and normalises to the value that binding holds. Once bound, a name
+always refers to the same value within its scope — there is no mutation.
+Examples include =x=, =Nat=, and =+=.
+
+*Keywords* are values written with a leading colon: =:foo=, =:bar=. They
+evaluate to themselves. The compiler interns each unique keyword as an integer,
+so equality comparison is O(1) at runtime. Keywords support namespacing:
+=::bar= refers to the current namespace, and =:MyLib/baz= refers to an
+explicit namespace. Keywords have the built-in type =Keyword= and are useful
+as tags, named parameters, and keys in data structures.
+
+*Holes* are placeholders that ask the compiler to determine what belongs in a
+given position. An anonymous hole is written =?=; a named hole =?goal= causes
+the compiler to report what type =?goal= requires. All holes must be resolved
+before compilation completes.
+
+*Wildcards*, written =_=, match any value in a pattern without binding it. In
+non-pattern positions, =_= asks the compiler to infer the value.
+
+
+** 3. Compound Forms
+
+Beyond atoms, Serene has two compound forms: sequences and lists.
+
+*Sequences* are written with square brackets — =[1 2 3]= — and are values:
+they evaluate to themselves. The type =Seq= is a homogeneous collection type,
+so =[1 2 3]= has type =(Seq Nat)= and =[]= is the empty sequence with its
+element type inferred. From the type theory's perspective, =Seq= is an
+inductive type that could be defined with =induction=. However, the compiler
+provides a dedicated runtime representation (such as a HAMT or similar
+persistent data structure) for efficient indexing and structural sharing.
+Sequences are distinct from =List=, which is an ordinary inductively-defined
+linked list. Square brackets also serve as grouping syntax inside several
+special forms (=fn=, =Π=, =let=, =case=, =induction=); the interpretation is
+always determined by the enclosing form.
+
+*Lists* are written with parentheses — =(f x y)= — and are /not/ values.
+A list denotes function application: the first element is evaluated to obtain
+a function, and the remaining elements are passed as arguments. Since all
+functions in Serene are curried, =(f x y)= is equivalent to =((f x) y)=.
+There is no zero-argument application: =(f)= is a syntax error.
+
+
+** 4. Expressions
+
+This section describes the forms available for writing expressions in Serene.
+They are grouped by the concept they represent rather than by implementation
+detail.
+
+Most expressions follow a uniform evaluation rule: evaluate all
+sub-expressions, then combine the results. A handful of forms — the /special
+forms/ — deviate from this rule by controlling which sub-expressions are
+evaluated, when, and in what scope. Each such deviation is noted explicitly
+below.
+
+*** 4.1 Binders
+
+Many forms in Serene introduce new names: function parameters, local
+variables, type parameters, and so on. The position where a new name is
+introduced is called a /binder/.
+
+A binder can take two shapes. The simplest is a /bare symbol/ — just a name
+like =x= or =Nat=. The other is an /annotation/, which attaches a type and
+optionally a quantity to the name.
+
+What a bare symbol /means/ in a binder depends on context. There are two
+conventions:
+
+- In forms that bind /computation/ (=fn=, =let=), a bare symbol is a *variable
+  name*. The programmer is introducing a name to use in the body; the type is
+  inferred. For example, =(fn x x)= binds =x= as a parameter.
+- In forms that construct /types/ (=Π=, =Σ=), a bare symbol is a *type
+  expression*. The programmer is describing the domain, and since the result
+  does not depend on the argument, no name is needed — the binder is
+  anonymous. For example, =(Π Nat Nat)= means "a function from =Nat= to
+  =Nat=" with an unnamed parameter.
+
+This is the only place in the language where context changes the
+interpretation of syntax. Annotations work identically in both contexts.
+
+Bare symbols in =fn= are variable names:
+
+#+BEGIN_SRC clojure
+(fn x x)
+(fn [x y] (+ x y))
 #+END_SRC
 
-*** Symbols
-Symbols are not values. Every symbol is a data constructor of type =Symbol=. Symbols normalise
-to a value that the are bound to. In simpler terms, symbols are assigned a value within the
-environment in which they are evaluate to. Similar to variables in other languages, but immutable.
+Bare symbols in =Π= are type expressions with anonymous binders. The first
+two examples below are equivalent to =(-> Nat Nat)= and =(-> Type Nat Type)=
+respectively:
 
-#+BEGIN_SRC lisp
-x
-Int
-+
+#+BEGIN_SRC clojure
+(Π Nat Nat)
+(Π [Type Nat] Type)
 #+END_SRC
 
-Built-in symbolic constants include:
-#+BEGIN_SRC lisp
-  λ          ; Lambda symbol
-  ∀          ; Universal quantifier (\Pi-Type)
-  ∃          ; Existential quantifier (\Sigma-Type)
-  ->         ; Function type constructor
-  ≡          ; Identity type
-  universe   ; Universe function (\Upsilon is an alias)
-  quote      ; Prevent evaluation (also written as ')
-  quasiquote ; Enable interpolated quoting (also written as `)
-  unquote    ; Evaluate inside quasiquote
-  splice     ; Splice multiple elements
-  force      ; Evaluate a quoted form
-  refl       ; Equality proof constructor
-  :          ; Type annotation
-  the        ; Another way type annotation
+Annotations work the same way in every context:
+
+#+BEGIN_SRC clojure
+(fn (: x Nat) x)
+(Π (: n Nat) (Vec A n))
+(let [(: x Nat) 42] x)
 #+END_SRC
 
-** Compound Forms
+*** 4.2 Annotations
 
-*** Vectors
-Vectors are values.
-#+BEGIN_SRC lisp
-[x y z]
-[1 2 3]
+The annotation form attaches a type, and optionally a quantity, to a name. It
+can appear in expression position, in binder position, and in top-level
+declarations.
+
+The first form annotates =x= with type =Nat= and the default quantity =ω=.
+The second and third specify erased and linear quantities:
+
+#+BEGIN_SRC clojure
+(: x Nat)
+(: x Nat 0)
+(: x Nat 1)
 #+END_SRC
 
-*** Lists
-Lists are not values. They normalise to a function application.
-#+BEGIN_SRC lisp
-(f x)
-(f x y z)
+The synonym =the= reverses the argument order, placing the type first. The
+following two forms are equivalent to the first two above:
+
+#+BEGIN_SRC clojure
+(the Nat x)
+(the Nat x 0)
 #+END_SRC
 
-** Functions and Application
-The first element of a list will be evaluated and will be called based on its type and the rest of elements will be passed to it as arguments.
-#+BEGIN_SRC lisp
-(+ 1 2)   ; => 3
-((+ 1) 2) ; => 3
+The two forms are fully interchangeable. One will be retired post-release based
+on user feedback.
+
+Annotation is a /special form/. The name is never evaluated — it is always
+treated as a symbol to be bound or annotated. The type is always evaluated.
+The quantity, if present, is a literal.
+
+*** 4.3 Functions
+
+Functions are the primary means of computation in Serene. Two constructs
+work together: the Π-type describes the /type/ of a function, and =fn=
+(lambda) creates a function /value/.
+
+**** The Π-type
+
+The expression =(Π (: x A) B)= is the type of functions that take an argument
+=x= of type =A= and return a value whose type =B= may mention =x=. When =B=
+does not mention =x=, this degenerates to an ordinary function type. The
+shorthand =(-> A B)= is provided for this non-dependent case: =(-> A B)= is
+exactly =(Π (_ : A) B)= with an anonymous binder. The arrow form is
+right-associative, so =(-> A B C)= means =(-> A (-> B C))=.
+
+The following examples show, in order: a non-dependent function type, a
+dependent type where =B= may mention =x=, multiple binders (which desugar to
+nesting), and bare types as anonymous binders (see section 4.1):
+
+#+BEGIN_SRC clojure
+(-> Nat Nat)
+(Π (: x A) B)
+(Π [(: A Type) (: n Nat)] (Vec A n))
+(Π [Type Nat] Type)
 #+END_SRC
 
-** Core Built-in Forms
+=Π= is a /type former/ — it produces a type, not a function. It performs no
+computation. The codomain is evaluated in the scope of the binder, so that =B=
+can refer to =x=.
 
-*** Type Annotation
-#+BEGIN_SRC lisp
-  (: x Int)           ; x of type Int
-  (: x Int y String)  ; x of type Int and y of type String
+=Π= is a /special form/. The synonym =∀= is accepted by the reader and
+replaced by =Π=.
 
-  ;; Or as an alternative to the above
-  (the Int x)
-  (the Int x String y)
+**** Lambda
+
+The form =(fn binder body)= creates a function value.
+
+The first example is the identity function with an inferred type. The second
+annotates the parameter. The third takes multiple parameters, which are
+automatically curried:
+
+#+BEGIN_SRC clojure
+(fn x x)
+(fn (: x Nat) (+ x 1))
+(fn [(: x Nat) (: y Nat)] (+ x y))
 #+END_SRC
 
-Both ~:~ and ~the~ are functions.
+=fn= is a /special form/. The binder name is not evaluated; the binder type
+(if annotated) is evaluated. The body is not evaluated at the point of
+definition — it is evaluated when the function is applied.
 
-*** Function Type Constructor (->)
-#+BEGIN_SRC lisp
-   (-> Int Bool) ; A function that take an Int and returns a Bool
-   ;; A function that taken and Int and returns a function
-   ;; that take an Int and returns an Int
-   (-> Int (-> Int Int))
+When =fn= receives alternating =[pattern]= and body pairs, it desugars into a
+pattern-matching lambda:
+
+#+BEGIN_SRC clojure
+(fn [True]  False
+    [False] True)
+
+(fn [Zero    y] y
+    [(Succ x) y] (Succ (add x y)))
 #+END_SRC
 
-*** Lambda (\lambda)
+The synonym =λ= is accepted by the reader and replaced by =fn=.
 
-Lambda is a function. And functions are values. ~\lambda~ itself, is a function that expects a *vector* of parameters as the first argument
-and an expression of the body, as the second argument.
+**** Function application
 
-#+BEGIN_SRC lisp
-  (λ [x] x)
-  (the (-> Nat Nat) (\lambda [x] (+ 1 x)))
-  (: (\lambda [x] (+ 1 x)) (-> Nat Nat))
-  (λ [(: x Int)] (+ x 1))
-  (λ [(: x Int) (: y Int)] (+ x y))
+Any parenthesised expression whose head is not a special form is a function
+application. Multiple arguments are left-folded: =(f x y z)= is
+=(((f x) y) z)=.
+
+*** 4.4 Pairs
+
+Pair types are the dependent counterpart of product types. The Σ-type
+describes the type; =cons=, =car=, and =cdr= are the value-level operations.
+
+The expression =(Σ (: x A) B)= is the type of pairs whose second component
+has a type =B= that may depend on the first component =x=. When =B= does not
+mention =x=, this is an ordinary product type. Σ-types also serve as
+existential types: =(Σ (: n Nat) (Vec A n))= reads "there exists an =n= such
+that we have a vector of length =n=."
+
+The first example is a dependent pair, the second a non-dependent product, and
+the third an existential ("there exists =n= such that..."):
+
+#+BEGIN_SRC clojure
+(Σ (: x A) B)
+(Σ Nat Bool)
+(Σ (: n Nat) (Vec A n))
 #+END_SRC
 
-*** Universal Quantifier (\forall)
-Universal quantifier or a $\Pi-type$.
-#+BEGIN_SRC lisp
-(∀ [(: x A)] B)
+=Σ= is a /special form/. Its binders follow the type-former convention
+described in section 4.1. The synonym =∃= is accepted and replaced by =Σ=.
+
+The constructor =cons= builds a pair. The projections =car= and =cdr= extract
+the first and second components. These are regular constructs — they evaluate
+all their arguments.
+
+The first example pairs two naturals. The second constructs a dependent pair
+of a type and a value of that type. The projections =car= and =cdr= extract
+the first and second components:
+
+#+BEGIN_SRC clojure
+(cons 1 2)
+(cons Nat 42)
+
+(car (cons 1 2))
+(cdr (cons 1 2))
 #+END_SRC
 
-*** Existential Quantifier (\exist)
-Existential quantifier or a $\Sigma-type$.
-#+BEGIN_SRC lisp
-(∃ [(: x A)] B)
-(: example (∃ [(: n Nat)] (Vec n Int)))
+*** 4.5 Equality
+
+Serene provides propositional equality through the identity type. The
+expression =(≡ A a b)= is the type of evidence that =a= and =b= are equal at
+type =A=. It takes three arguments — the type is explicit.
+
+#+BEGIN_SRC clojure
+(≡ Nat Zero Zero)
+(≡ A x y)
 #+END_SRC
 
-*** Identity Type (≡)
-#+BEGIN_SRC lisp
-(≡ 2 2)
+The only introduction form is =refl=, which succeeds when the two sides are
+/definitionally equal/ — that is, they reduce to the same normal form:
+
+#+BEGIN_SRC clojure
+(def (: zz (≡ Nat Zero Zero)) refl)
+
+(def (: self-eq (Π [(: A Type) (: x A)] (≡ A x x)))
+     (fn [A x] refl))
 #+END_SRC
 
-*** Quoting and Laziness
-Quotes are values.
+The elimination form is =subst= (transport). Given a /motive/ (a type-level
+function), a proof of equality, and a value, =subst= converts the value's type
+along the proof:
 
-#+BEGIN_SRC lisp
-(quote x)
+If =prf= has type =(≡ Nat n m)= and =xs= has type =(Vec Bool n)=, then the
+following expression has type =(Vec Bool m)=:
+
+#+BEGIN_SRC clojure
+(subst (fn (: k Nat) (Vec Bool k)) prf xs)
+#+END_SRC
+
+When the proof is =refl=, the transport reduces away: =(subst P refl v)=
+evaluates to =v=. The constructs =≡=, =refl=, and =subst= are all regular —
+they evaluate all their arguments.
+
+*** 4.6 Universes
+
+Types themselves have types, forming an infinite hierarchy. =Type= (or
+equivalently =Type 0=) is the type of ordinary types like =Nat= and =Bool=.
+The type of =Type 0= is =Type 1=, the type of =Type 1= is =Type 2=, and so
+on. This stratification prevents Girard's paradox.
+
+=Type= is Type₀, the type of ordinary types. =(Type 1)= is Type₁, the type of
+Type₀. And so on:
+
+#+BEGIN_SRC clojure
+Type
+(Type 1)
+(Type 2)
+#+END_SRC
+
+The initial implementation uses a non-cumulative hierarchy: =Nat : Type 0= but
+=Nat= does not also inhabit =Type 1=. This may be relaxed to cumulative
+universes in the future — a backwards-compatible change. Universe polymorphism
+is supported: functions may quantify over universe levels using expressions
+such as =(Type n)=, =(Type (+ n 1))=, and =(Type (max n m))=. Levels are
+inferred when possible.
+
+*** 4.7 Local Bindings
+
+The =let= form introduces local definitions. Bindings are sequential: each
+binding is in scope for all subsequent bindings and for the body.
+
+#+BEGIN_SRC clojure
+(let [(: x Nat) 42] x)
+
+(let [(: x Nat) 1
+      (: y Nat) (+ x 1)]
+  y)
+
+(let [x 42
+      y (+ x 1)]
+  (+ x y))
+#+END_SRC
+
+=let= is a /special form/. Names are not evaluated. Types (if annotated) and
+values are evaluated. The body is evaluated in the scope of all bindings.
+Binder interpretation follows the computation convention (section 4.1): a bare
+symbol is a variable name with its type inferred.
+
+*** 4.8 Pattern Matching
+
+The =case= form matches a value against a series of patterns. The scrutinee is
+evaluated; the patterns are not. Arms are tried top-to-bottom, and the body of
+the first matching arm is evaluated in the scope of the pattern's bindings.
+
+#+BEGIN_SRC clojure
+(case b
+  [True  1]
+  [False 0])
+
+(case n
+  [Zero        Zero]
+  [(Succ pred) pred])
+
+(case xs
+  [(Cons x (Cons y _)) (+ x y)]
+  [(Cons x Nil)        x]
+  [Nil                 0])
+#+END_SRC
+
+=case= is a /special form/. Patterns must be exhaustive: every constructor of
+the scrutinee's type must be covered, either explicitly or by a wildcard =_=
+catch-all.
+
+The pattern language supports the following forms:
+
+| Form                | Meaning                                                |
+|---------------------+--------------------------------------------------------|
+| =_=                 | Wildcard — matches anything, binds nothing              |
+| =name=              | Variable — matches anything, binds the value to =name= |
+| =42=, =3.14=, ="s"= | Literal — matches the exact value                      |
+| =(Con p₁ p₂ ...)=  | Constructor with sub-patterns                           |
+| =(cons a b)=        | Pair pattern                                            |
+| =,expr=             | Computed match — evaluates =expr=, matches its value    |
+
+The computed-match form =,expr= borrows notation from quasiquoting. Whether
+=,@expr= (splice-match) should also be supported in patterns is an open
+question deferred for a future decision.
+
+Patterns also appear in multi-clause =fn= definitions (section 4.3).
+
+*** 4.9 Laziness
+
+Serene evaluates eagerly by default. The =lazy= form defers evaluation,
+producing a value of type =Lazy A=. The corresponding eliminator =force=
+triggers the deferred computation.
+
+The first line defers the computation =(+ 1 2)=. The second forces it,
+producing =3=:
+
+#+BEGIN_SRC clojure
+(def (: delayed (Lazy Nat)) (lazy (+ 1 2)))
+(force delayed)
+#+END_SRC
+
+=lazy= is a /special form/ — its argument is not evaluated at the point where
+=lazy= appears. =force= is a regular construct — it evaluates its argument
+(which must be of type =Lazy A=) and then evaluates the deferred expression.
+
+The reduction rule is straightforward: =(force (lazy expr))= reduces to the
+result of evaluating =expr=.
+
+=Lazy= is an /evaluation strategy/ annotation. It does not weaken the totality
+guarantee: the expression inside =lazy= is fully checked for termination at
+compile time. It controls /when/ evaluation happens, not /whether/ it
+terminates. Variables captured inside a =lazy= expression are
+quantity-checked normally by QTT. Nesting is permitted: =Lazy (Lazy A)= is a
+valid type, and each application of =force= peels exactly one layer. There is
+no automatic collapsing.
+
+*** 4.10 Quoting
+
+Quoting prevents evaluation. The special form =(quote expr)=, or equivalently
+='expr=, turns an expression into a value without evaluating it.
+
+The first example produces the symbol =x= without evaluating it. The second
+produces the list =(+ 1 2)= as a value. The third forces evaluation of a
+quoted form:
+
+#+BEGIN_SRC clojure
 'x
-(force (quote (+ 1 2)))
-(quasiquote (list ,x ,y))
-(unquote x)
-(splice xs)
+'(+ 1 2)
+(force '(+ 1 2))
 #+END_SRC
 
-** Binding Constructs
+Quasiquoting provides selective evaluation within a quoted form. Inside a
+quasiquote, sub-expressions preceded by =,= (unquote) are evaluated, and those
+preceded by =,@= (splice) are evaluated and their elements spliced in.
 
-*** def
-Short for =definition=, binds the first argument to the second argument globally.
-#+BEGIN_SRC lisp
-(def x 5)
-(def (: x Int) 5)
+In the first example, =x= and =y= are evaluated while the rest is quoted. In
+the second, =xs= is evaluated and its elements are spliced into the list:
+
+#+BEGIN_SRC clojure
+`(list ,x ,y)
+`(list ,@xs 4 5)
 #+END_SRC
 
-*** let
-#+BEGIN_SRC lisp
-   (let [(: x Int) 10
-         y         30]
-     (+ x y))
+Both =quote= and =quasiquote= are special forms.
+
+
+** 5. Declarations
+
+A Serene source file consists of a sequence of top-level declarations,
+processed in order. Each declaration brings its name into scope for all
+subsequent declarations. Three forms are permitted at the top level.
+
+*** 5.1 Definitions
+
+The =def= form creates a top-level binding. It always takes exactly two
+arguments: a binder and a body.
+
+#+BEGIN_SRC clojure
+(def (: x Nat) 42)
+
+(def x 42)
+
+(def (: id (Π (: A Type) (-> A A)))
+     (fn [A x] x))
 #+END_SRC
 
-*** match
-#+BEGIN_SRC lisp
-(match expr [(pattern result) ...])
+=def= is a /special form/. The binder may be a bare name (type inferred) or
+an annotation. The name is not evaluated; the body is evaluated.
+
+The macro =defn= provides syntactic sugar for defining functions with pattern
+matching. It expands to =def= wrapping =fn=:
+
+#+BEGIN_SRC clojure
+(defn (: not (-> Bool Bool))
+  [True]  False
+  [False] True)
 #+END_SRC
 
-** Defining Data Types
+This expands to:
 
-*** deftype
-
-#+BEGIN_SRC lisp
-(deftype (: Bool (universe 0)) (: true Bool) (: false Bool))
-(deftype (: Nat (universe 0)) (: zero Nat) (: succ (-> Nat Nat)))
-(deftype (: List (-> (universe 0) (universe 0)))
-  (: a (universe 0))
-  (: nil (List a))
-  (: cons (-> a (List a) (List a))))
-(deftype (: Vec (-> Nat (universe 0) (universe 0)))
-  (: n Nat)
-  (: a (universe 0))
-  (: nil (Vec zero a))
-  (: cons (∀ [(: m Nat)] (-> a (Vec m a) (Vec (succ m) a)))))
+#+BEGIN_SRC clojure
+(def (: not (-> Bool Bool))
+     (fn [True] False [False] True))
 #+END_SRC
 
-** Evaluation Order
+*** 5.2 Inductive Types
 
-*** Compile Time
-- Type expressions are normalized during compilation.
-- Normalization follows a strict call-by-value strategy.
+The =induction= form defines a new data type by declaring its name, optional
+parameters, and constructors.
 
-*** Runtime
-- Types are erased.
-- Runtime uses call-by-value for evaluation.
-
-** Type Universes
-#+BEGIN_SRC lisp
-(: (universe 0) (universe 1))
-(: Int (universe 0))
-(: (List Int) (universe 0))
-(: (-> (universe 0) (universe 0)) (universe 1))
-(: (μ 0) (μ 1))
+#+BEGIN_SRC clojure
+(induction annotation [params] ctor ...)
 #+END_SRC
 
-** Complete Example
-#+BEGIN_SRC lisp
-(deftype (: Nat (universe 0))
-  (: zero Nat)
-  (: succ (-> Nat Nat)))
+The /annotation/ is =(: Name Kind)= or a bare name (kind inferred). The
+/params/ are binders brought into scope for constructor types; =[]= means
+none. Each /constructor/ is =(: CtorName CtorType)= or a bare name (type
+inferred as the defined type applied to its parameters). The type name is in
+scope within its own constructor types, enabling recursive types — no special
+keyword is needed.
 
-(def (: plus (-> Nat Nat Nat))
-  (λ [(: m Nat) (: n Nat)]
-    (match m
-      [zero n]
-      [(succ m′) (succ (plus m′ n))])))
+=induction= is a /special form/.
 
-(def (: head (∀ [(: n Nat) (: a (universe 0))]
-                (-> (Vec (succ n) a) a)))
-  (λ [(: n Nat) (: a (universe 0)) (: xs (Vec (succ n) a))]
-    (match xs [(cons m x xs′) x])))
+The following examples illustrate progressively complex inductive definitions:
+
+Booleans have two nullary constructors:
+
+#+BEGIN_SRC clojure
+(induction (: Bool Type) [] True False)
 #+END_SRC
 
-** Type Inference
-- All unannotated definitions infer the most general type.
-- Inference is conservative: either succeeds uniquely or fails.
-- Annotations do not affect behaviour, only document intent.
+Natural numbers have a zero and a recursive successor:
 
-** Protocols (Preview)
-#+BEGIN_SRC lisp
-(defprotocol Num [a]
-  (: zero a)
-  (: plus (-> a a a)))
-
-(definstance (: Num Nat)
-  (: zero zero)
-  (: plus (\lambda [(x Nat) (y Nat)] ...)))
-(Vec (plus 2 2) Int)
+#+BEGIN_SRC clojure
+(induction (: Nat Type) []
+           Zero
+           (: Succ (-> Nat Nat)))
 #+END_SRC
 
-** Scope and Closures
+=Maybe= is parameterised by a type =A=:
 
-Serene uses *lexical scoping*: variables are bound according to the structure of the code, not the call site. The scoping rules apply uniformly to all binding forms—such as `\lambda`, `let`, `match`, and `def`.
+#+BEGIN_SRC clojure
+(induction (: Maybe (Π (: A Type) Type)) [A]
+           Nothing
+           (: Just (-> A (Maybe A))))
+#+END_SRC
 
-- *Bindings are local* to their enclosing expression.
-- *Shadowing* is permitted.
-- *Closures* capture their environment.
-- *Name resolution* is lexical.
+=Vec= is indexed by both a type and a length:
 
-#+BEGIN_SRC lisp
-(def (: make-adder (-> Int (-> Int Int)))
-  (λ [(: x Int)]
-    (λ [(: y Int)] (+ x y))))
+#+BEGIN_SRC clojure
+(induction (: Vec (Π [(: A Type) (: n Nat)] Type)) [A n]
+           (: VNil  (Vec A Zero))
+           (: VCons (Π (: m Nat)
+                      (-> A (Vec A m) (Vec A (Succ m))))))
+#+END_SRC
+
+*** 5.3 Records
+
+At the core level, records are single-constructor inductive types. The macro
+=defrecord= provides convenient syntax, expanding into an =induction=
+definition plus accessor functions for each field.
+
+#+BEGIN_SRC clojure
+(defrecord (: Point Type) []
+           (: x Nat)
+           (: y Nat))
+#+END_SRC
+
+
+** 6. The Type System
+
+*** 6.1 Type Inference
+
+Serene uses /bidirectional type checking/. Type annotations push type
+information downward into sub-expressions; expressions push type information
+upward toward the enclosing context. The two directions meet at unification
+points, where the compiler checks consistency.
+
+The inference algorithm either determines the /most general type/ or fails with
+an error. It never guesses and never falls back to a default. When the
+compiler cannot determine a unique type, it reports an error and asks for an
+annotation. Bare names — without type annotations — are allowed in any binder
+position (see section 4.1). The compiler must infer the type; if it cannot
+determine a unique type, it must fail.
+
+Universe levels are inferred when possible. Quantities default to =ω=
+(unrestricted); =0= and =1= must be written explicitly.
+
+Inference may be deferred via holes (=?= or =?name=), which introduce
+metavariables. All metavariables must be resolved before compilation
+completes. An unresolved hole is a compile-time error.
+
+*** 6.2 Totality and Recursion
+
+Every function in Serene must be /total/: it must produce a value for every
+well-typed input. This rules out infinite loops, partial pattern matches, and
+non-terminating recursion.
+
+The primary recursion mechanism is /structural recursion/. A function may call
+itself recursively, provided each recursive call is made on a /structurally
+smaller/ argument — a direct sub-component of the original argument. The
+compiler verifies this statically.
+
+#+BEGIN_SRC clojure
+(defn (: add (-> Nat Nat Nat))
+  [Zero    y] y
+  [(Succ x) y] (Succ (add x y)))
+#+END_SRC
+
+Here =x= is structurally smaller than =(Succ x)=, so the recursion is
+permitted.
+
+Some algorithms are not structurally recursive but are still known to
+terminate. For these cases, the programmer provides an explicit /fuel/
+argument — a natural number that decreases with each call. This is nothing
+more than structural recursion on the fuel:
+
+#+BEGIN_SRC clojure
+(def (: ack-fuel (-> Nat Nat Nat Nat))
+  (fn [(: fuel Nat) (: m Nat) (: n Nat)]
+    (case fuel
+      [Zero n]
+      [(Succ f)
+       (case m
+         [Zero (Succ n)]
+         [(Succ m1)
+          (case n
+            [Zero       (ack-fuel f m1 (Succ Zero))]
+            [(Succ n1)  (ack-fuel f m1 (ack-fuel f m n1))])])])))
+#+END_SRC
+
+Serene deliberately rejects two alternatives. /General recursion/ is not
+supported — there is no =Partial= escape hatch and no way to write a function
+that might diverge. /Well-founded recursion via measures/ (user-defined
+termination orderings, sized types, lexicographic orders) is also rejected:
+it adds substantial complexity to the termination checker and to error
+messages, violating the principle of a small, composable rule set. Fuel-based
+encoding covers the same use cases with simpler machinery.
+
+Termination checking is not yet implemented in the stage0 compiler and will be
+added in a later stage.
+
+
+** 7. Reduction and Normalisation
+
+Evaluation proceeds by applying reduction rules until no more apply. The
+resulting irreducible expression is in /normal form/ and is a value.
+
+*** 7.1 Beta Reduction
+
+The fundamental computation rule. Applying a lambda to an argument substitutes
+the argument for the parameter in the body:
+
+=((fn x body) arg)= → =body[x := arg]=
+
+*** 7.2 Eliminators
+
+Each type former has elimination rules that compute when applied to the
+corresponding introduction form:
+
+- =(car (cons a b))= → =a=
+- =(cdr (cons a b))= → =b=
+- =(case v [pat body] ...)= → =body[bindings]= for the first matching =pat=
+- =(subst P refl val)= → =val=
+- =(force (lazy expr))= → the result of evaluating =expr=
+
+*** 7.3 Eta Equality
+
+Two values are /eta-equal/ when they are extensionally the same despite having
+different syntactic form:
+
+- =(fn x (f x))= = =f= , when =x= does not occur free in =f=
+- =(cons (car p) (cdr p))= = =p=
+
+*** 7.4 Evaluation Order
+
+Serene uses /call-by-value/ at both compile time and runtime: arguments are
+fully evaluated before being passed to a function. At runtime, all bindings
+with quantity =0= are erased — only values with quantity =1= or =ω= remain.
+All type-level computation must terminate, guaranteed by the totality
+requirement.
+
+
+** 8. Primitive Types
+
+The following types are built into the language because they require special
+runtime representations that cannot be expressed via =induction=:
+
+| Type      | Description                                    |
+|-----------+------------------------------------------------|
+| =Int=     | Machine-width signed integer                   |
+| =Float=   | Machine-width floating-point number             |
+| =String=  | A sequence of characters                        |
+| =Keyword= | An interned named constant (O(1) equality)     |
+
+=Seq= has dedicated literal syntax (=[1 2 3]=) and an optimised runtime
+representation, but is theoretically an inductive type (see section 3).
+
+All other commonly-used types — =Nat=, =Bool=, =List=, =Maybe=, =Vec= — are
+defined in the standard library using =induction=.
+
+
+** 9. Program Structure
+
+*** 9.1 Namespaces
+
+The namespace is the unit of compilation. A single source file may contain
+multiple namespace declarations. Namespaces are declared in a Clojure-inspired
+style:
+
+#+BEGIN_SRC clojure
+(ns MyLib.Data.List
+  (require MyLib.Core))
+#+END_SRC
+
+Namespace names are hierarchical, using dotted notation (e.g.
+=Serene.Core.Errors=). All definitions within a namespace are public by
+default. A mechanism for private definitions is planned but not required for
+the stage0 compiler. First-class namespaces — treating a namespace as a value
+— are a long-term aspiration, not a near-term goal.
+
+*** 9.2 Scope and Closures
+
+Serene uses /lexical scoping/: a variable's binding is determined by the
+textual structure of the program, not by the call site. Bindings are local to
+their enclosing expression. Shadowing is permitted — an inner binding with the
+same name as an outer binding takes precedence within its scope. Closures
+capture their environment: a function returned from a =let= or =fn= retains
+access to the bindings that were in scope when it was created.
+
+In this example, the inner lambda captures =x= from the enclosing scope.
+Calling =add-five= with =2= produces =7=:
+
+#+BEGIN_SRC clojure
+(def (: make-adder (-> Nat (-> Nat Nat)))
+  (fn (: x Nat)
+    (fn (: y Nat) (+ x y))))
 
 (def add-five (make-adder 5))
-(add-five 2) ; → 7
+(add-five 2)
 #+END_SRC
 
-** Totality and Recursion
+*** 9.3 Naming Synonyms
 
-Serene enforces totality for all functions: every function must terminate for all well-typed inputs. This commitment enables strong guarantees such as memory safety, predictable evaluation, and decidable type checking. Consequently, Serene prohibits general recursion and partial functions by design.
+Several forms have Unicode synonyms for readability. The reader replaces each
+synonym with the primary name before any further processing:
 
-*** Structural Recursion (Required)
+| Concept    | Primary   | Synonym     |
+|------------+-----------+-------------|
+| Lambda     | =fn=      | =λ=         |
+| Pi type    | =Π=       | =∀=         |
+| Sigma type | =Σ=       | =∃=         |
+| Annotation | =(: e t)= | =(the t e)= |
 
-All recursive functions must be written in a structurally recursive style. That is, recursive calls must be made on arguments that are syntactically smaller. The compiler enforces this constraint statically.
+*** 9.4 Entry Point
 
-#+BEGIN_SRC serene
-(def length [(: xs (List a))]
-  (match xs
-    [nil 0]
-    [(cons _ tail) (succ (length tail))]))
-#+END_SRC
+=main= is the entry point of a Serene program. Its type and the mechanism for
+performing I/O are to be determined alongside the design of the effects system.
 
-This form of recursion is predictable, simple to implement, and makes termination checking transparent to the user.
 
-*** Fuel-Based Recursion
+** 10. Protocols
 
-Some computations are not structurally recursive but are still terminating. In these cases, Serene encourages an encoding style based on *fuel*—an explicit counter argument that bounds the recursion.
+Protocols provide ad-hoc polymorphism — the ability for different types to
+implement the same interface. In Serene, a protocol is a record type: a
+function from a type to a record type containing the method implementations.
 
-#+BEGIN_SRC serene
-(def retry [(: fuel Nat) (: try (-> Result))]
-  (match fuel
-    [zero fail]
-    [(succ f) (match (try)
-                 [success x x]
-                 [fail (retry f try)])]))
-#+END_SRC
+The following aspects have been decided. A protocol such as =Eq= has kind
+=Type -> Type=: given a type, it produces a record of method implementations
+for that type. =(& (Eq a) (Ord a))= merges two protocol records, taking the
+union of their fields. Structural subtyping applies: a record with more fields
+than required satisfies a protocol that demands fewer. =defprotocol= and
+=definstance= are top-level special forms. Protocol dictionaries are explicit
+values — there is no implicit resolution.
 
-This technique models bounded retries, search loops, and backtracking, while preserving totality. Since the fuel argument strictly decreases, termination is evident and enforced.
+The following aspects are deferred to a future design phase: how to express
+protocol constraints in binder positions; how to declare superclass
+relationships (e.g. =Ord= requires =Eq=); the surface syntax of =defprotocol=
+and =definstance=; and named instances and instance selection.
 
-*** Rejected Idea: Partial Functions
 
-We considered supporting partial functions via a `Partial` type qualifier or metadata annotation. However, we rejected this approach for the following reasons:
+** 11. Future Directions
 
-- Violates Serene’s principle of "correctness over convenience"
-- Introduces implicit unsoundness at the boundary of total and partial code
-- Complicates type checking and user understanding
-- Requires a whole system of purity tracking, totality propagation, and unsafe coercions
+*** 11.1 Coinduction
 
-Instead, all functions in Serene must be total. Users can use explicit `Maybe` or `Either` types to express failure or non-returning computations.
+Coinductive types — types representing potentially infinite structures such as
+streams — require a different totality guarantee: /productivity/ rather than
+termination. A productive definition must produce a constructor before making
+any corecursive call. Serene begins with =Lazy= (evaluation control only) and
+will add a proper coinduction mechanism in a later stage.
 
-*** Rejected Idea: General Well-Founded Recursion
+*** 11.2 Package System
 
-We also considered supporting well-founded recursion via user-defined measures (e.g., lexicographic orderings) or sized types. While this would allow definitions such as the Ackermann function, it was rejected for the following reasons:
+A package system for managing dependencies and distributing libraries is
+planned but not yet designed.
 
-- Substantially increases complexity of the termination checker
-- Introduces new syntax and user obligations for defining and verifying measures
-- Makes error messages harder to understand and reason about
-- Violates Serene’s design principle of having a small, composable rule set
+*** 11.3 Effects and I/O
 
-Serene remains limited to structural recursion in its initial form. However, users may encode well-founded or non-structural behaviour using fuel arguments or coinductive techniques.
-
-*** Example: Fuel-Based Ackermann Approximation
-
-The Ackermann function is known to be total but not structurally recursive. In Serene, one must encode it using fuel:
-
-#+BEGIN_SRC serene
-(def ack-fuel [(: fuel Nat) (: m Nat) (: n Nat)]
-  (match fuel
-    [zero n] ; give up
-    [(succ f)
-     (match m
-       [zero (succ n)]
-       [(succ m1)
-         (match n
-           [zero (ack-fuel f m1 1)]
-           [(succ n1)
-            (ack-fuel f m1 (ack-fuel f m n1))])])]))
-#+END_SRC
-
-This encoding ensures termination by bounding recursion depth, even though the original function cannot be expressed structurally.
-
-*** Summary
-
-Serene enforces totality through structural recursion. Computations that are not structurally recursive can be encoded using explicit constructs such as fuel.
-Rejected alternatives such as partial functions and general well-founded recursion are documented to clarify Serene’s priorities: simplicity, predictability, and mathematical integrity.
-
----
-
-This concludes the core language description. All features build upon this uniform, total, and type-safe foundation.
+The mechanism for performing side effects and I/O has not been decided. It will
+be designed alongside the =main= entry point and the runtime system.
