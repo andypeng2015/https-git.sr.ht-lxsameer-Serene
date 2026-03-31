@@ -99,6 +99,13 @@ mutual
   scopePattern ctx (PVar n)  =
     let (ctx', n') = bindName n.text ctx
     in ok (ctx', PVar n')
+  scopePattern ctx (PComputed e) = do
+    -- Computed patterns don't bind variables; scope-check the expression
+    -- using the current locals but don't extend scope.
+    -- We need the env here — but scopePattern doesn't take Env.
+    -- For now, PComputed expressions are scope-checked at the call site
+    -- (elaboration). Pass through unchanged.
+    ok (ctx, PComputed e)
   scopePattern ctx (PCon n ps) = do
     (ctx', ps') <- scopePatterns ctx ps
     ok (ctx', PCon n ps')
@@ -206,6 +213,15 @@ mutual
     (c2, prf') <- scopeExpr env (withCounter c1 ctx) prf
     (c3, v')   <- scopeExpr env (withCounter c2 ctx) v
     ok (c3, Subst m mot' prf' v')
+
+  -- Lazy / Force
+  scopeExpr env ctx (ELazy m e) = do
+    (c, e') <- scopeExpr env ctx e
+    ok (c, ELazy m e')
+
+  scopeExpr env ctx (EForce m e) = do
+    (c, e') <- scopeExpr env ctx e
+    ok (c, EForce m e')
 
   -- Inductive: scope-check each constructor type in the current env.
   -- `Self` in constructor types resolves via the env (see scopeDecl for DDefType).

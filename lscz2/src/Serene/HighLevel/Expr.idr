@@ -102,12 +102,14 @@ data Literal
   = LitI64    Integer
   | LitF64    Double
   | LitString String
+  | LitKeyword String
 
 public export
 Show Literal where
   show (LitI64 n)    = show n
   show (LitF64 d)    = show d
   show (LitString s) = show s
+  show (LitKeyword s) = ":\{s}"
 
 public export
 Show Level where
@@ -120,30 +122,23 @@ Show Level where
 -- Pattern
 -------------------------------------------------------------------------------
 
-||| A pattern in a case alternative.
-|||
-||| Patterns are deliberately shallow: nested constructor patterns are
-||| represented by nesting `PCon` nodes, not separately.
-public export
-data Pattern
-  = PVar  Name                -- ^ Variable pattern — always matches, binds the name
-  | PCon  Name (List Pattern) -- ^ Constructor pattern
-  | PLit  Literal             -- ^ Literal pattern
-  | PWild                     -- ^ Wildcard — matches anything, binds nothing
-
-public export covering
-Show Pattern where
-  show PWild       = "_"
-  show (PVar n)    = show n
-  show (PLit l)    = show l
-  show (PCon n []) = show n
-  show (PCon n ps) = "(\{show n}\{concatMap (\p => " \{show p}") ps})"
-
 -------------------------------------------------------------------------------
--- Binder, Expr, and CaseAlt  (mutually recursive)
+-- Pattern, Binder, Expr, and CaseAlt  (mutually recursive)
 -------------------------------------------------------------------------------
 
 mutual
+  ||| A pattern in a case alternative.
+  |||
+  ||| Patterns are deliberately shallow: nested constructor patterns are
+  ||| represented by nesting `PCon` nodes, not separately.
+  public export
+  data Pattern
+    = PVar  Name                -- ^ Variable pattern — always matches, binds the name
+    | PCon  Name (List Pattern) -- ^ Constructor pattern
+    | PLit  Literal             -- ^ Literal pattern
+    | PWild                     -- ^ Wildcard — matches anything, binds nothing
+    | PComputed Expr            -- ^ Computed pattern: ,expr — evaluate and match against value
+
   ||| A typed, quantified name introduction.
   |||
   ||| Captures the three things that always travel together in a binding
@@ -237,6 +232,10 @@ mutual
     ||| An optional name allows the same hole to appear in multiple
     ||| positions and be solved consistently (named holes).
     Hole : Metadata -> Maybe Name -> Expr
+    ||| Deferred evaluation: (lazy expr)
+    ELazy : Metadata -> Expr -> Expr
+    ||| Force evaluation of a lazy value: (force expr)
+    EForce : Metadata -> Expr -> Expr
     ||| An inductive type body.
     |||
     ||| Each entry is `(CtorName, ctorType)`. The special name `Self`
@@ -273,6 +272,8 @@ HasMetadata Expr where
   metadata (Subst    m _ _ _) = m
   metadata (LamCase  m _)     = m
   metadata (Hole     m _)     = m
+  metadata (ELazy    m _)     = m
+  metadata (EForce   m _)     = m
   metadata (Inductive m _)   = m
 
 public export
@@ -280,6 +281,15 @@ HasMetadata CaseAlt where
   metadata (MkCaseAlt m _ _) = m
 
 mutual
+  public export covering
+  Show Pattern where
+    show PWild          = "_"
+    show (PVar n)       = show n
+    show (PLit l)       = show l
+    show (PCon n [])    = show n
+    show (PCon n ps)    = "(\{show n}\{concatMap (\p => " \{show p}") ps})"
+    show (PComputed e)  = ",\{show e}"
+
   public export covering
   Show Binder where
     show (MkBinder _ q n ty) = "(: \{show n} \{show ty} \{show q})"
@@ -313,6 +323,8 @@ mutual
       "(fn" ++ concatMap (\(p, e) => " [\{show p} \{show e}]") arms ++ ")"
     show (Hole      _ Nothing)  = "?"
     show (Hole      _ (Just n)) = "?\{show n}"
+    show (ELazy     _ e)        = "(lazy \{show e})"
+    show (EForce    _ e)        = "(force \{show e})"
     show (Inductive _ cs)       =
       "(induction\{concatMap (\(n, ty) => " [\{show n} \{show ty}]") cs})"
 

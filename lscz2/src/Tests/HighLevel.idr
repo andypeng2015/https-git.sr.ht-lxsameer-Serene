@@ -198,6 +198,43 @@ exprLowerTests =
 
   , test "malformed induction constructor is a lowering error" $
       failsWith (lowerExpr "(induction (bad form))") MalformedSpecialForm
+
+  -- Reader synonyms
+  , test "λ is a synonym for fn" $
+      showsAs (lowerExpr "(λ (: x A) x)") "(fn (: x A ω) x)"
+
+  , test "∀ is a synonym for Π" $
+      showsAs (lowerExpr "(∀ (: x A) B)") "(Π (: x A ω) B)"
+
+  , test "∃ is a synonym for Σ" $
+      showsAs (lowerExpr "(∃ (: x A) B)") "(Σ (: x A ω) B)"
+
+  -- `the` synonym
+  , test "(the Nat x) becomes Ann with Many quantity" $
+      showsAs (lowerExpr "(the Nat x)") "(: x Nat ω)"
+
+  , test "(the Nat x 0) becomes Ann with Zero quantity" $
+      showsAs (lowerExpr "(the Nat x 0)") "(: x Nat 0)"
+
+  , test "(the Nat x 1) becomes Ann with One quantity" $
+      showsAs (lowerExpr "(the Nat x 1)") "(: x Nat 1)"
+
+  -- Keyword literals
+  , test ":foo becomes keyword literal" $
+      showsAs (lowerExpr ":foo") ":foo"
+
+  , test ":bar-baz keyword with hyphen" $
+      showsAs (lowerExpr ":bar-baz") ":bar-baz"
+
+  -- lazy / force
+  , test "(lazy x) becomes ELazy" $
+      showsAs (lowerExpr "(lazy x)") "(lazy x)"
+
+  , test "(force x) becomes EForce" $
+      showsAs (lowerExpr "(force x)") "(force x)"
+
+  , test "(force (lazy x)) nested" $
+      showsAs (lowerExpr "(force (lazy x))") "(force (lazy x))"
   ]
 
 -------------------------------------------------------------------------------
@@ -240,6 +277,12 @@ programLowerTests =
 
   , test "expression list at top level is a lowering error" $
       failsWith (lowerProgram "(+ 1 2)") MalformedSpecialForm
+
+  , test "(def x 42) with bare name lowers to DDef with inferred type" $
+      showsAs (lowerProgram "(def x 42)") "[(def (: x ? ω) 42)]"
+
+  , test "(def (the Nat x) 42) with the-binder lowers to DDef" $
+      showsAs (lowerProgram "(def (the Nat x) 42)") "[(def (: x Nat ω) 42)]"
   ]
 
 -------------------------------------------------------------------------------

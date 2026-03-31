@@ -44,6 +44,7 @@ data Syntax
   | SQuasiquote    Metadata Syntax
   | SUnquote       Metadata Syntax
   | SUnquoteSplice Metadata Syntax
+  | SKeyword       Metadata String
 
 
 public export
@@ -63,6 +64,7 @@ mutual
   showSyntax (SQuasiquote    _ s) = "`\{showSyntax s}"
   showSyntax (SUnquote       _ s) = ",\{showSyntax s}"
   showSyntax (SUnquoteSplice _ s) = ",@\{showSyntax s}"
+  showSyntax (SKeyword       _ s) = ":\{s}"
 
   showSyntaxList : List Syntax -> String
   showSyntaxList []        = ""
@@ -87,6 +89,7 @@ HasMetadata Syntax where
   metadata (SQuasiquote    m _) = m
   metadata (SUnquote       m _) = m
   metadata (SUnquoteSplice m _) = m
+  metadata (SKeyword       m _) = m
 
 
 -------------------------------------------------------------------------------
@@ -595,7 +598,17 @@ pSymbol = label "symbol" $ do
   end <- getState
   let m = metadataAt start.ns (cast start.line) (cast start.col)
                      (cast (end.offset `minus` start.offset))
-  pure (SSymbol m (pack (c :: cs)))
+      raw = pack (c :: cs)
+      name = case raw of
+               "λ" => "fn"
+               "∀" => "Π"
+               "∃" => "Σ"
+               _   => raw
+  case c of
+    ':' => case cs of
+             (_ :: _) => pure (SKeyword m (pack cs))
+             _        => pure (SSymbol m name)
+    _   => pure (SSymbol m name)
 
 
 mutual

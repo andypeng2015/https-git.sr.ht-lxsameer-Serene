@@ -88,9 +88,10 @@ isSSeq _          = False
 
 -- True if a Syntax node is a typed binder: a bare symbol or (: name ty [q])
 isBinder : Syntax -> Bool
-isBinder (SSymbol _ _)                  = True
-isBinder (SList _ (SSymbol _ ":" :: _)) = True
-isBinder _                              = False
+isBinder (SSymbol _ _)                    = True
+isBinder (SList _ (SSymbol _ ":" :: _))   = True
+isBinder (SList _ (SSymbol _ "the" :: _)) = True
+isBinder _                                = False
 
 -- Right-fold a non-empty list of already-lowered types into nested non-dependent
 -- Pi types.  Each arrow binder gets a fresh wildcard name since the domain is
@@ -130,6 +131,15 @@ mutual
   parseBinder (SList m [SSymbol _ ":", SSymbol _ n, ty, SNumber _ (I64 1)]) = do
     ty' <- lower ty
     ok (MkBinder m One (mkName n) ty')
+  parseBinder (SList m [SSymbol _ "the", ty, SSymbol _ n]) = do
+    ty' <- lower ty
+    ok (MkBinder m Many (mkName n) ty')
+  parseBinder (SList m [SSymbol _ "the", ty, SSymbol _ n, SNumber _ (I64 0)]) = do
+    ty' <- lower ty
+    ok (MkBinder m Zero (mkName n) ty')
+  parseBinder (SList m [SSymbol _ "the", ty, SSymbol _ n, SNumber _ (I64 1)]) = do
+    ty' <- lower ty
+    ok (MkBinder m One (mkName n) ty')
   parseBinder s =
     failure (metadata s) MalformedSpecialForm
       "binder must be 'name', '(: name ty)', or '(: name ty q)'"
@@ -160,6 +170,9 @@ mutual
   parsePattern (SNumber _ (I64 n))        = ok (PLit (LitI64 n))
   parsePattern (SFloat  _ d)              = ok (PLit (LitF64 d))
   parsePattern (SString _ s)              = ok (PLit (LitString s))
+  parsePattern (SUnquote _ e) = do
+    e' <- lower e
+    ok (PComputed e')
   parsePattern (SList _ (SSymbol _ c :: ps)) = do
     ps' <- traverse parsePattern ps
     ok (PCon (mkName c) ps')
@@ -266,6 +279,7 @@ mutual
   lower (SNumber m (I64 n)) = ok (Lit m (LitI64 n))
   lower (SFloat  m d)       = ok (Lit m (LitF64 d))
   lower (SString m s)       = ok (Lit m (LitString s))
+  lower (SKeyword m s)      = ok (Lit m (LitKeyword s))
 
   -- Bare symbols
   lower (SSymbol m "Type") = ok (Universe m LZero)
@@ -408,6 +422,25 @@ mutual
       _ => failure m MalformedSpecialForm
              "(: expr ty) or (: expr ty q)"
 
+  -- (the ty expr)    — Type annotation synonym (reversed argument order)
+  -- (the ty expr q)  — Type annotation with quantity
+  lower (SList m (SSymbol _ "the" :: args)) =
+    case args of
+      [ty, expr] => do
+        expr' <- lower expr
+        ty'   <- lower ty
+        ok (Ann m Many expr' ty')
+      [ty, expr, SNumber _ (I64 0)] => do
+        expr' <- lower expr
+        ty'   <- lower ty
+        ok (Ann m Zero expr' ty')
+      [ty, expr, SNumber _ (I64 1)] => do
+        expr' <- lower expr
+        ty'   <- lower ty
+        ok (Ann m One expr' ty')
+      _ => failure m MalformedSpecialForm
+             "(the ty expr) or (the ty expr q)"
+
   -- (let [b1 v1 b2 v2 ...] body)  — let bindings via SSeq, single or multiple
   lower (SList m (SSymbol _ "let" :: args)) =
     case args of
@@ -453,6 +486,20 @@ mutual
   lower (SList m (SSymbol _ "induction" :: ctorSyns)) = do
     ctors <- traverse lowerInductiveCtor ctorSyns
     ok (Inductive m ctors)
+
+  -- (lazy expr)  — deferred evaluation
+  lower (SList m [SSymbol _ "lazy", e]) = do
+    e' <- lower e
+    ok (ELazy m e')
+  lower (SList m (SSymbol _ "lazy" :: _)) =
+    failure m MalformedSpecialForm "(lazy expr) expects exactly one argument"
+
+  -- (force expr)  — force evaluation of a lazy value
+  lower (SList m [SSymbol _ "force", e]) = do
+    e' <- lower e
+    ok (EForce m e')
+  lower (SList m (SSymbol _ "force" :: _)) =
+    failure m MalformedSpecialForm "(force expr) expects exactly one argument"
 
   -- Function application: (f arg1 arg2 ...)
   lower (SList m [_]) =
