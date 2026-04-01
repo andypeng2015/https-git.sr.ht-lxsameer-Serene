@@ -1,0 +1,119 @@
+* Formal Syntactic Grammar
+
+This grammar defines how tokens (produced by the lexical grammar in
+=lexical_structure.org=) compose into valid Serene programs. Terminals are
+token classes from the lexical grammar (=SYMBOL=, =INTEGER=, =FLOAT=,
+=STRING=, =KEYWORD=) or literal tokens in single quotes.
+
+#+BEGIN_SRC text
+;; ── Program ────────────────────────────────────────────────
+
+program        ::= toplevel*
+
+;; ── Top-level forms ────────────────────────────────────────
+
+toplevel       ::= def | induction | defn | defrecord | ns
+
+def            ::= '(' 'def' expr expr ')'
+induction      ::= '(' 'induction' expr '[' expr* ']' expr* ')'
+defn           ::= '(' 'defn' expr '[' expr* ']' expr+ ')'
+defrecord      ::= '(' 'defrecord' expr '[' expr* ']' expr* ')'
+ns             ::= '(' 'ns' SYMBOL expr* ')'
+
+;; ── Expressions ────────────────────────────────────────────
+
+expr           ::= atom
+                 | seq
+                 | quote | quasiquote | unquote | unquote-splice
+                 | special-form
+                 | application
+
+atom           ::= SYMBOL | INTEGER | FLOAT | STRING | KEYWORD
+                 | 'refl' | '_' | '?' | '?' SYMBOL | 'Type'
+
+seq            ::= '[' expr* ']'
+
+;; ── Special forms ──────────────────────────────────────────
+
+special-form   ::= annotation | lambda | pi | sigma
+                 | let | case | lazy
+                 | arrow | identity | universe
+                 | cons | car | cdr | subst | force
+
+annotation     ::= '(' ':' expr expr ')'
+                 | '(' ':' expr expr INTEGER ')'
+                 | '(' 'the' expr expr ')'
+                 | '(' 'the' expr expr INTEGER ')'
+
+lambda         ::= '(' 'fn' expr expr ')'
+                 | '(' 'fn' seq expr ')'
+                 | '(' 'fn' seq expr (seq expr)* ')'
+
+pi             ::= '(' 'Π' expr expr ')'
+                 | '(' 'Π' seq expr ')'
+
+sigma          ::= '(' 'Σ' expr expr ')'
+                 | '(' 'Σ' seq expr ')'
+
+let            ::= '(' 'let' '[' (expr expr)+ ']' expr ')'
+
+case           ::= '(' 'case' expr ('[' expr expr ']')+ ')'
+
+lazy           ::= '(' 'lazy' expr ')'
+
+quote          ::= '(' 'quote' expr ')' | "'" expr
+quasiquote     ::= '(' 'quasiquote' expr ')' | '`' expr
+unquote        ::= '(' 'unquote' expr ')' | ',' expr
+unquote-splice ::= '(' 'unquote-splice' expr ')' | ',@' expr
+
+;; ── Regular constructs ─────────────────────────────────────
+
+arrow          ::= '(' '->' expr expr+ ')'
+identity       ::= '(' '≡' expr expr expr ')'
+universe       ::= '(' 'Type' expr ')'
+cons           ::= '(' 'cons' expr expr ')'
+car            ::= '(' 'car' expr ')'
+cdr            ::= '(' 'cdr' expr ')'
+subst          ::= '(' 'subst' expr expr expr ')'
+force          ::= '(' 'force' expr ')'
+
+;; ── Application (fallthrough) ──────────────────────────────
+
+application    ::= '(' expr expr+ ')'
+
+;; ── Patterns (in case arms and multi-clause fn) ────────────
+
+pattern        ::= '_'
+                 | SYMBOL
+                 | INTEGER | FLOAT | STRING | KEYWORD
+                 | '(' SYMBOL pattern* ')'
+                 | '(' 'cons' pattern pattern ')'
+                 | ',' expr
+
+;; ── Terminals (from lexical grammar) ───────────────────────
+;;
+;; SYMBOL     — as defined in lexical_structure.org
+;; INTEGER    — as defined in lexical_structure.org
+;; FLOAT      — as defined in lexical_structure.org
+;; STRING     — as defined in lexical_structure.org
+;; KEYWORD    — as defined in lexical_structure.org
+#+END_SRC
+
+** Notes
+
+- *Disambiguation:* =application= overlaps with every special form. The head
+  symbol determines which production applies — if the head is a special form
+  keyword (=fn=, =Π=, =def=, etc.), that production is used; otherwise it is
+  an application. This is standard for Lisp-family grammars.
+
+- *Synonyms:* =λ= is accepted wherever =fn= appears, =∀= wherever =Π=
+  appears, =∃= wherever =Σ= appears. The reader normalises these before
+  parsing (see lexical_structure.org §3.5.3).
+
+- *Patterns* are syntactically a subset of expressions. The grammar lists them
+  separately for clarity, but the reader does not distinguish them — pattern
+  interpretation happens in later compiler phases.
+
+- *Sequences in special forms:* =[...]= in =fn=, =Π=, =Σ=, =let=, =case=,
+  and =induction= is the same =seq= production as in expression position.
+  Disambiguation is contextual.
