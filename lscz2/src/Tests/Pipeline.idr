@@ -19,6 +19,7 @@ module Tests.Pipeline
 import Tests.Core
 import Serene.Core
 import Serene.Pipeline
+import Serene.Graph
 import Data.IORef
 import Data.List1
 
@@ -29,9 +30,6 @@ passA = makePass show
 
 passB : Pass String String
 passB = makePass (++ "!!")
-
-passC : PassT String IO String
-passC = MkPass ok
 
 --------------------------------------------------------------------------------
 -- Passes that form a String -> String pipeline
@@ -64,8 +62,10 @@ stringPipeline = charCount |> doubleCount |> formatRatio
 
 ||| Run a pass and check that it succeeds with the expected value.
 runOk : (Show a, Eq a) => a -> Pass b a -> b -> IO Bool
-runOk expected p input =
-  case runResult (p.runPass input) of
+runOk expected p input = do
+  g <- newGraph
+  result <- runResultIO (p.runPass g input)
+  case result of
     Right actual => assertEqual expected actual
     Left errs    => do
       report $ putStrLn "\tpass failed: \{showErrors errs}"
@@ -73,8 +73,10 @@ runOk expected p input =
 
 ||| Run a pass and check that it fails.
 runFails : Pass b a -> b -> IO Bool
-runFails p input =
-  case runResult (p.runPass input) of
+runFails p input = do
+  g <- newGraph
+  result <- runResultIO (p.runPass g input)
+  case result of
     Left _  => pure True
     Right _ => do
       report $ putStrLn "\texpected failure, but pass succeeded"
@@ -102,44 +104,28 @@ pipelineTests =
 
   , test "failure in the first pass short-circuits the pipeline" $
       let failPass : Pass Int String
-          failPass = MkPass $ \_ => failure absurdMetadata Absurd "deliberate"
+          failPass = MkPass $ \_, _ => failure absurdMetadata Absurd "deliberate"
       in runFails (failPass |> passB) 42
 
   , test "failure in a middle pass short-circuits the pipeline" $
       let failB : Pass String String
-          failB = MkPass $ \_ => failure absurdMetadata Absurd "deliberate"
+          failB = MkPass $ \_, _ => failure absurdMetadata Absurd "deliberate"
       in runFails (passA |> failB) 42
-
-  -- |=> composition
-  , test "|=> lifts a pass into an IO context" $ do
-      result <- runResultIO ((passA |=> passC).runPass 4)
-      case result of
-        Right v => assertEqual "4" v
-        Left e  => do
-          report $ putStrLn "\tunexpected failure: \{showErrors e}"
-          pure False
-
-  , test "|=> composes a |> chain with a second pass" $ do
-      result <- runResultIO ((passA |> passB |=> passC).runPass 4)
-      case result of
-        Right v => assertEqual "4!!" v
-        Left e  => do
-          report $ putStrLn "\tunexpected failure: \{showErrors e}"
-          pure False
 
   -- tapPass
   , test "tapPass observes intermediate values without changing pipeline output" $ do
       seen <- newIORef (the (List String) [])
-      let passAIO : PassT Int IO String
-          passAIO = MkPass $ \a => ok (show a)
-          passBIO : PassT String IO String
-          passBIO = MkPass $ \t => ok (t ++ "!!")
-          tap : PassT String IO String
+      let passAIO : Pass Int String
+          passAIO = MkPass $ \_, a => ok (show a)
+          passBIO : Pass String String
+          passBIO = MkPass $ \_, t => ok (t ++ "!!")
+          tap : Pass String String
           tap = tapPass $ \x => do
             modifyIORef seen (x ::)
             ok ()
           comp = passAIO |> tap |> passBIO
-      result <- runResultIO (comp.runPass 4)
+      g <- newGraph
+      result <- runResultIO (comp.runPass g 4)
       vals   <- readIORef seen
       b1 <- case result of
               Right v => assertEqual "4!!" v
@@ -168,7 +154,7 @@ pipelineTests =
 
   , test "failure in a middle stage of a complex pipeline short-circuits" $
       let failOnLong : Pass Nat (Nat, Nat)
-          failOnLong = MkPass $ \n =>
+          failOnLong = MkPass $ \_, n =>
             if n > 3
               then failure absurdMetadata Absurd "input too long"
               else ok (n, n * 2)
