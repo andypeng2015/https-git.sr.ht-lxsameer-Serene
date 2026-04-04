@@ -16,4 +16,9 @@ modules = Main
           , Serene.Core.Errors
           , Serene.Core.Result
           , Serene.Reader
+          , Serene.Graph
+          , Serene.HighLevel
+          , Serene.HighLevel.Expression
+          , Serene.Compiler
+          , Serene.Compiler.Pipelines
 depends = contrib

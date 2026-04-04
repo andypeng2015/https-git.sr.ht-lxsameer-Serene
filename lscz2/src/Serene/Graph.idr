@@ -1,0 +1,103 @@
+{- Serene programming language
+Copyright (C) 2019-2026 Sameer Rahmani <lxsameer@lxsameer.com>
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU General Public License for more details.
+
+You should have received a copy of the GNU General Public License
+along with this program.  If not, see <https://www.gnu.org/licenses/>.
+-}
+module Serene.Graph
+
+import Data.IORef
+import Data.List
+import Data.SortedMap
+
+import Serene.Reader
+import Serene.Core
+import Serene.HighLevel.Expression
+
+%default covering
+
+
+-------------------------------------------------------------------------------
+-- Node State
+-------------------------------------------------------------------------------
+public export
+data NodeState
+  = AST        Syntax
+  | Semantic   Expr
+  -- | Elaborated Term
+  -- | Checked    Term Value
+  -- | Evaluated  Value Value
+  -- | BlackHole
+
+
+-- The XML stlyle show output is just for debugging
+public export
+Show NodeState where
+  show (AST stx)         = "<ast>\{show stx}</ast>"
+  show (Semantic e)      = "<semantic>\{show e}<\semantic>"
+  -- show (Elaborated t)  = "<elaborated>\{show t}<\elaborated>"
+  -- show (Checked t v)   = "<checked><term>\{show t}</term><val>\{show val}</val></checked>"
+  -- show (Evaluated v _) = "<evaluated>\{show v}</evaluated>"
+  -- show BlackHole       = "<blackhole>"
+
+
+-------------------------------------------------------------------------------
+-- Node
+-------------------------------------------------------------------------------
+||| A single node in the graph: its mutable state plus its Metadata.
+public export
+record Node where
+  constructor MkNode
+  state : IORef NodeState
+
+
+-------------------------------------------------------------------------------
+-- Graph
+-------------------------------------------------------------------------------
+
+||| The central mutable graph of named entities.
+||| Outer IORef allows adding/removing nodes.
+||| Each node has its own IORef for in-place state transitions.
+public export
+record Graph where
+  constructor MkGraph
+  nodes          : IORef (SortedMap Name Node)
+
+
+||| Create a new empty graph.
+export
+newGraph : IO Graph
+newGraph = do
+  nodes <- newIORef empty
+  pure (MkGraph nodes)
+
+
+
+||| Add a node to the graph.
+export
+addNode : Graph -> Name -> NodeState -> ResultIO ()
+addNode g name st = do
+  ref <- liftIO $ newIORef st
+  liftIO $ modifyIORef g.nodes (insert name $ MkNode ref)
+  ok ()
+
+
+||| Look up a node by name.
+export
+lookupNode : Graph -> Name -> ResultIO Node
+lookupNode g name = do
+  m <- liftIO $ readIORef g.nodes
+  case lookup name m of
+    -- TODO: provide a metadata for the lookup site instead of absurdMetadata here
+    Nothing   => failure absurdMetadata CantResolveSymbol "Unknown name: \{name}"
+    Just node => ok node
