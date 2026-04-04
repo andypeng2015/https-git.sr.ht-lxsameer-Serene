@@ -57,6 +57,19 @@
             src = ./.;
             idrisLibraries = [ ];
           };
+
+          repl-helper = pkgs.writeScriptBin "lscz-repl" ''
+            #! ${pkgs.stdenv.shell}
+
+            idris2 --build ./repl.ipkg
+            rlwrap build/exec/lscz-repl
+          '';
+          tests-helper = pkgs.writeScriptBin "lscz-tests" ''
+            #! ${pkgs.stdenv.shell}
+
+            idris2 --build ./tests.ipkg
+            build/exec/lscz-tests
+          '';
         in
         {
           devShells.default = pkgs.mkShell {
@@ -66,6 +79,8 @@
               idris2Pkgs.idris2Api
               pkgs.rlwrap
               pkgs.idris2Packages.pack
+              repl-helper
+              tests-helper
             ];
 
             shellHook = ''
