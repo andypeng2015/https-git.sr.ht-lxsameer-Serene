@@ -62,7 +62,7 @@ stringPipeline = charCount |> doubleCount |> formatRatio
 -- Helpers
 --------------------------------------------------------------------------------
 
-||| Run a pure pass and check that it succeeds with the expected value.
+||| Run a pass and check that it succeeds with the expected value.
 runOk : (Show a, Eq a) => a -> Pass b a -> b -> IO Bool
 runOk expected p input =
   case runResult (p.runPass input) of
@@ -71,7 +71,7 @@ runOk expected p input =
       report $ putStrLn "\tpass failed: \{showErrors errs}"
       pure False
 
-||| Run a pure pass and check that it fails.
+||| Run a pass and check that it fails.
 runFails : Pass b a -> b -> IO Bool
 runFails p input =
   case runResult (p.runPass input) of
@@ -92,7 +92,7 @@ pipelineTests =
   , test "runPass executes a basic pass" $
       runOk "4" passA 4
 
-  , test "|> composes two passes with the same monad" $
+  , test "|> composes two passes left-to-right" $
       runOk "4!!" (passA |> passB) 4
 
   , test "|> associates left across three passes" $
@@ -110,8 +110,8 @@ pipelineTests =
           failB = MkPass $ \_ => failure absurdMetadata Absurd "deliberate"
       in runFails (passA |> failB) 42
 
-  -- |=> cross-monad composition
-  , test "|=> lifts a pure pass into an IO context" $ do
+  -- |=> composition
+  , test "|=> lifts a pass into an IO context" $ do
       result <- runResultIO ((passA |=> passC).runPass 4)
       case result of
         Right v => assertEqual "4" v
@@ -119,7 +119,7 @@ pipelineTests =
           report $ putStrLn "\tunexpected failure: \{showErrors e}"
           pure False
 
-  , test "|=> composes a |> chain with an effectful pass" $ do
+  , test "|=> composes a |> chain with a second pass" $ do
       result <- runResultIO ((passA |> passB |=> passC).runPass 4)
       case result of
         Right v => assertEqual "4!!" v

@@ -22,10 +22,9 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ||| A pipeline is modeled as a sequence of composable transformation passes.
 ||| Each pass:
 |||
-||| * Consumes a value of type `a`
+||| * Consumes a `Graph` and a value of type `a`
 ||| * Produces a value of type `b`
-||| * Executes inside a monadic context `m`
-||| * May fail using the `ResultT` effect
+||| * Runs in `ResultIO` (may fail or perform IO)
 |||
 ||| The design is intentionally minimal and explicit:
 ||| passes are plain functions wrapped in a record
@@ -40,14 +39,16 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 ||| elaborate : Pass Expr Core
 ||| typecheck : Pass Core Typed
 |||
-||| pipeline : Pass Text Typed
+||| pipeline : Pass String Typed
 ||| pipeline = parse |> elaborate |> typecheck
 ||| ```
 |||
 module Serene.Pipeline
 
-import Serene.Core
 import Debug.Trace
+
+import Serene.Core
+import Serene.Graph
 
 %hide Prelude.Ops.infixl.(|>)
 
@@ -56,35 +57,26 @@ import Debug.Trace
 -------------------------------------------------------------------------------
 
 ||| A single compilation pass transforming a value of type `a` into a value of
-||| type `b`, running inside the monad `m` and able to fail with an `ErrorList`.
+||| type `b`, running in `ResultIO` and able to fail with an `ErrorList`.
 |||
 ||| @ a The input type (e.g. a source string, a list of `Syntax` nodes, a typed AST).
-||| @ m The inner monad.  Use `Identity` for pure passes (see `Pass`) and `IO`
-|||     for passes that need effects such as file reads or external tool calls.
 ||| @ b The output type produced on success.
 |||
-||| Passes are composed left-to-right with `|>` when both sides share the same
-||| monad, or with `|=>` when the left pass needs to be lifted into a larger
-||| monad.  Run the assembled pipeline with `runPass`.
+||| Every pass also receives the current `Graph`. Passes are composed
+||| left-to-right with `|>`.  Run the assembled pipeline with `runPass`.
 public export
-record PassT (a : Type) (m : Type -> Type) (b : Type) where
+record Pass (a : Type) (b : Type) where
   constructor MkPass
-  ||| Run this pass on an input value, returning either an `ErrorList` or the
-  ||| transformed output inside `m`.
-  runPass : a -> ResultT m b
+  ||| Run this pass on a graph and an input value, returning either an
+  ||| `ErrorList` or the transformed output in `ResultIO`.
+  runPass : Graph -> a -> ResultIO b
 
-||| A pure pass that does not require an external monadic context.
-|||
-||| This is a specialization of 'PassT' to 'Identity'.
-public export
-Pass : Type -> Type -> Type
-Pass a b = PassT a Identity b
 
 
 public export
-Monad m => Functor (PassT a m) where
-  map f p = MkPass $ \a => do
-    b <- p.runPass a
+Functor (Pass a) where
+  map f p = MkPass $ \g, a => do
+    b <- p.runPass g a
     pure $ f b
 
 
@@ -102,36 +94,14 @@ export infixl 9 |>
 |||
 |||   1. Run the first pass.
 |||   2. If it succeeds, feed the result into the second.
-|||   3. If it fails, stop immediately and propagate the failure. Checkout 'Serene.Result'
+|||   3. If it fails, stop immediately and propagate the failure. See 'Serene.Result'.
 |||
 ||| The operator associates to the left.
 public export
-(|>) : Monad m => PassT a m b -> PassT b m c -> PassT a m c
-pa |> pb = MkPass $ \a => do
-  b <- pa.runPass a
-  pb.runPass b
-
-
-export infixl 9 |=>
-||| Compose two passes that contain  different inner monads,
-||| lifting the first pass into the monad of the second.
-|||
-||| Requires a natural transformation from `m` to `n` via `TransformResult`.
-|||
-||| Example:
-||| ```idris2
-||| passA : Pass a b
-||| passB : PassT a IO b
-|||
-||| passC : PassT a IO b
-||| passC =  passA |=> passB
-||| ```
-public export
-(|=>) : Monad m => Monad n => TransformResult m n =>
-        PassT a m b ->
-        PassT b n c ->
-        PassT a n c
-pf |=> pg = MkPass $ \a => ((transform . pf.runPass) >=> pg.runPass) a
+(|>) : Pass a b -> Pass b c -> Pass a c
+pa |> pb = MkPass $ \g, a => do
+  b <- pa.runPass g a
+  pb.runPass g b
 
 -------------------------------------------------------------------------------
 -- Passes
@@ -141,18 +111,18 @@ public export
 showPass : Show a => Pass a String
 showPass = MkPass printInput
   where
-    printInput : Show b => b -> Result String
-    printInput = ok . show
+    printInput : Show b => Graph -> b -> ResultIO String
+    printInput g = ok . show
 
 
 -------------------------------------------------------------------------------
 -- Helper functions
 -------------------------------------------------------------------------------
 
-||| Construct a simple non-failing pass.
+||| Construct a pass from a total function that cannot fail.
 |||
-||| This is a convenience helper for wrapping pure functions
-||| that cannot fail.
+||| The `Graph` argument is ignored. Use this when the transformation
+||| is pure and needs neither effects nor error handling.
 |||
 ||| Example:
 |||
@@ -160,15 +130,9 @@ showPass = MkPass printInput
 ||| second : Pass (a, b) b
 ||| second = makePass snd
 ||| ```
-|||
-||| Use this when:
-|||
-|||   * The transformation is total
-|||   * No effectful computation is required
-|||   * No error handling is necessary
 public export
 makePass : (a -> b) -> Pass a b
-makePass f = MkPass $ \a => ok (f a)
+makePass f = MkPass $ \_, a => ok (f a)
 
 
 ||| Identity pass that lets you observe values flowing through a pipeline.
@@ -179,16 +143,15 @@ makePass f = MkPass $ \a => ok (f a)
 ||| Example:
 |||
 ||| ```idris2
-||| pipeline : PassT Input IO Output
+||| pipeline : Pass Input Output
 ||| pipeline =
 |||   parse
-|||     |> tapPass (liftIO . putStrLn . ("after parse: " ++) . show)
+|||     |> tapPass (\x => do putStrLn ("after parse: " ++ show x); ok ())
 |||     |> lower
-|||     |> tapPass (liftIO . putStrLn . ("after lower: " ++) . show)
 ||| ```
 public export
-tapPass : Monad m => (a -> ResultT m ()) -> PassT a m a
-tapPass tap = MkPass $ \a => do
+tapPass : (a -> ResultIO ()) -> Pass a a
+tapPass tap = MkPass $ \g, a => do
   tap a
   ok a
 
@@ -205,8 +168,6 @@ tapPass tap = MkPass $ \a => do
 
 
 ||| Specialized tap pass that emits a trace line using a custom renderer.
-|||
-||| Useful in pure pipelines where `HasIO` is not available.
 public export
-traceTapPass : Monad m => (a -> String) -> PassT a m a
+traceTapPass : (a -> String) -> Pass a a
 traceTapPass render = tapPass $ \a => ok $ trace "[TAP] \{render a}" ()
