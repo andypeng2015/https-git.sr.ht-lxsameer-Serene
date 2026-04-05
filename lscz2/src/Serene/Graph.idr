@@ -23,7 +23,9 @@ import Data.SortedMap
 import Serene.Reader
 import Serene.Core
 import Serene.HighLevel.Expression
-import Serene.CoreTT.Term
+import Serene.TT.Term
+import Serene.Value
+
 
 %default covering
 
@@ -38,9 +40,11 @@ mutual
     | AST        Syntax
     | Semantic   Expr
     | Elaborated Term
-    -- | Checked    Term Value
-    -- | Evaluated  Value Value
-    -- | BlackHole
+    | Checked    Term Value
+    -- ^ Type checked term + its type as Value
+    | Evaluated  Value Value
+    -- ^ Evaluated Value plus its type as Value
+    | BlackHole
 
   ||| A single node in the graph: its mutable state plus its Metadata.
   public export
@@ -65,11 +69,11 @@ public export
 Show NodeState where
   show (NS n)            = "<ns>\{show n}</ns>"
   show (AST stx)         = "<ast>\{show stx}</ast>"
-  show (Semantic e)      = "<semantic>\{show e}<\semantic>"
-  -- show (Elaborated t)  = "<elaborated>\{show t}<\elaborated>"
-  -- show (Checked t v)   = "<checked><term>\{show t}</term><val>\{show val}</val></checked>"
-  -- show (Evaluated v _) = "<evaluated>\{show v}</evaluated>"
-  -- show BlackHole       = "<blackhole>"
+  show (Semantic e)      = "<semantic>\{show e}</semantic>"
+  show (Elaborated t)    = "<elaborated>\{show t}</elaborated>"
+  show (Checked t v)     = "<checked><term>\{show t}</term><type>\{show v}</type></checked>"
+  show (Evaluated v t)   = "<evaluated><val>\{show v}</val><type>\{show t}</type></evaluated>"
+  show BlackHole         = "<blackhole/>"
 
 -------------------------------------------------------------------------------
 -- Graph

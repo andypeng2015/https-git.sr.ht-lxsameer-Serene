@@ -46,6 +46,8 @@ data ErrorType
   | NoExpressionToMatch
   | NoMatchFound
   | EmptyParser
+  | CyclicDependency
+  | NotReady
 
 public export
 Eq ErrorType where
@@ -69,6 +71,8 @@ Eq ErrorType where
   NoExpressionToMatch    == NoExpressionToMatch    = True
   NoMatchFound           == NoMatchFound           = True
   EmptyParser            == EmptyParser            = True
+  CyclicDependency       == CyclicDependency       = True
+  NotReady               == NotReady               = True
   _                      == _                      = False
 
 public export
@@ -93,6 +97,8 @@ Show ErrorType where
   show NoExpressionToMatch    = "NoExpressionToMatch"
   show NoMatchFound           = "NoMatchFound"
   show EmptyParser            = "EmptyParser"
+  show CyclicDependency       = "CyclicDependency"
+  show NotReady               = "NotReady"
 
 -- ------------------------------------------------------------------ --
 -- Error

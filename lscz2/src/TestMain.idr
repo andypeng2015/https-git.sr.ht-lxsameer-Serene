@@ -19,10 +19,12 @@ module TestMain
 import Tests.Core
 import Tests.Reader
 import Tests.Pipeline
+import Tests.Realize
 
 main : IO ()
 main = testMain
   [ Tests.Reader.tests
   , Tests.Reader.metaTests
   , Tests.Pipeline.tests
+  , Tests.Realize.tests
   ]

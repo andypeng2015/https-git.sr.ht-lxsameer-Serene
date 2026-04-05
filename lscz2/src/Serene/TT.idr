@@ -14,6 +14,6 @@ GNU General Public License for more details.
 You should have received a copy of the GNU General Public License
 along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -}
-module Serene.CoreTT
+module Serene.TT
 
-import public Serene.CoreTT.Term
+import public Serene.TT.Term

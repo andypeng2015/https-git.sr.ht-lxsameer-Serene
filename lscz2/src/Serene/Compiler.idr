@@ -16,4 +16,6 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -}
 module Serene.Compiler
 
+import public Serene.Compiler.Backend
+import public Serene.Compiler.Interpreter
 import public Serene.Compiler.Pipelines
