@@ -34,9 +34,6 @@ record Symbol where
 -------------------------------------------------------------------------------
 
 ||| Surface-level expression type.
-|||
-||| Extended for dependent types: includes Pi, Arrow (non-dependent function
-||| sugar), Let, Type (universe), and Hole (for future unification).
 public export
 data Expr
   = Sym   Metadata Symbol

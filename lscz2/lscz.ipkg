@@ -19,6 +19,8 @@ modules = Main
           , Serene.Graph
           , Serene.HighLevel
           , Serene.HighLevel.Expression
+          , Serene.TT
+          , Serene.TT.Term
           , Serene.Compiler
           , Serene.Compiler.Pipelines
 depends = contrib

@@ -23,43 +23,53 @@ import Data.SortedMap
 import Serene.Reader
 import Serene.Core
 import Serene.HighLevel.Expression
+import Serene.CoreTT.Term
 
 %default covering
 
 
 -------------------------------------------------------------------------------
--- Node State
+-- Node & Namespace
 -------------------------------------------------------------------------------
-public export
-data NodeState
-  = AST        Syntax
-  | Semantic   Expr
-  -- | Elaborated Term
-  -- | Checked    Term Value
-  -- | Evaluated  Value Value
-  -- | BlackHole
+mutual
+  public export
+  data NodeState
+    = NS Namespace
+    | AST        Syntax
+    | Semantic   Expr
+    | Elaborated Term
+    -- | Checked    Term Value
+    -- | Evaluated  Value Value
+    -- | BlackHole
+
+  ||| A single node in the graph: its mutable state plus its Metadata.
+  public export
+  record Node where
+    constructor MkNode
+    state : IORef NodeState
+    -- A reference to the root node of the namespace
+    ns : Maybe(IORef Node)
+
+  public export
+  record Namespace where
+    constructor MkNS
+    name : Name
 
 
 -- The XML stlyle show output is just for debugging
 public export
+Show Namespace where
+  show ns = ns.name
+
+public export
 Show NodeState where
+  show (NS n)            = "<ns>\{show n}</ns>"
   show (AST stx)         = "<ast>\{show stx}</ast>"
   show (Semantic e)      = "<semantic>\{show e}<\semantic>"
   -- show (Elaborated t)  = "<elaborated>\{show t}<\elaborated>"
   -- show (Checked t v)   = "<checked><term>\{show t}</term><val>\{show val}</val></checked>"
   -- show (Evaluated v _) = "<evaluated>\{show v}</evaluated>"
   -- show BlackHole       = "<blackhole>"
-
-
--------------------------------------------------------------------------------
--- Node
--------------------------------------------------------------------------------
-||| A single node in the graph: its mutable state plus its Metadata.
-public export
-record Node where
-  constructor MkNode
-  state : IORef NodeState
-
 
 -------------------------------------------------------------------------------
 -- Graph
@@ -73,7 +83,6 @@ record Graph where
   constructor MkGraph
   nodes          : IORef (SortedMap Name Node)
 
-
 ||| Create a new empty graph.
 export
 newGraph : IO Graph
@@ -82,13 +91,20 @@ newGraph = do
   pure (MkGraph nodes)
 
 
+||| Add a Namespace to the graph.
+addNamespace : Graph -> Namespace -> ResultIO ()
+addNamespace g ns = do
+  let st = NS ns
+  ref <- liftIO $ newIORef st
+  liftIO $ modifyIORef g.nodes (insert ns.name $ MkNode ref Nothing)
+  ok ()
 
 ||| Add a node to the graph.
 export
-addNode : Graph -> Name -> NodeState -> ResultIO ()
-addNode g name st = do
+addNode : Graph -> (ns : IORef Node) -> Name -> NodeState -> ResultIO ()
+addNode g ns name st = do
   ref <- liftIO $ newIORef st
-  liftIO $ modifyIORef g.nodes (insert name $ MkNode ref)
+  liftIO $ modifyIORef g.nodes (insert name $ MkNode ref $ Just ns)
   ok ()
 
 
