@@ -19,6 +19,7 @@ modules = Main
           , Serene.Graph
           , Serene.HighLevel
           , Serene.HighLevel.Expression
+          , Serene.HighLevel.Semantic
           , Serene.TT
           , Serene.TT.Term
           , Serene.Value

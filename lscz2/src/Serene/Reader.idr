@@ -718,16 +718,6 @@ pProgram = do
 -------------------------------------------------------------------------------
 -- Public entry point
 -------------------------------------------------------------------------------
-||| Read a source string into a list of S-expressions.
-||| Returns either a Serene `ErrorList` (for integration with the
-||| rest of the pipeline) or the parsed syntax forms.
-public export
-readSrc : String -> Either ErrorList (List Syntax)
-readSrc src =
-  case runParser pProgram "reader" src of
-    Left e  => Left (toSereneError e ::: [])
-    Right (xs, _) => Right xs
-
 
 ||| Read a source string into a list of S-expressions in the given namespace.
 ||| @ ns The name of namespace that this source belongs to

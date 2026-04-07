@@ -19,6 +19,7 @@ module Main
 import Serene.Core
 import Serene.Reader
 import Serene.Pipeline
+import Serene.HighLevel.Semantic
 
 main : IO ()
 main = putStrLn "lscz2"
