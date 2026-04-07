@@ -27,17 +27,13 @@ import Serene.TT.Term
 import Serene.Value
 
 
-%default covering
-
-
 -------------------------------------------------------------------------------
 -- Node & Namespace
 -------------------------------------------------------------------------------
 mutual
   public export
   data NodeState
-    = NS Namespace
-    | AST        Syntax
+    = AST        Syntax
     | Semantic   Expr
     | Elaborated Term
     | Checked    Term Value
@@ -51,23 +47,21 @@ mutual
   record Node where
     constructor MkNode
     state : IORef NodeState
-    -- A reference to the root node of the namespace
-    ns : Maybe(IORef Node)
 
   public export
   record Namespace where
     constructor MkNS
     name : Name
-
+    nodes : IORef (SortedMap Name Node)
 
 -- The XML stlyle show output is just for debugging
 public export
 Show Namespace where
   show ns = ns.name
 
-public export
+-- Make it total here
+public export covering
 Show NodeState where
-  show (NS n)            = "<ns>\{show n}</ns>"
   show (AST stx)         = "<ast>\{show stx}</ast>"
   show (Semantic e)      = "<semantic>\{show e}</semantic>"
   show (Elaborated t)    = "<elaborated>\{show t}</elaborated>"
@@ -85,10 +79,10 @@ Show NodeState where
 public export
 record Graph where
   constructor MkGraph
-  nodes          : IORef (SortedMap Name Node)
+  nodes          : IORef (SortedMap Name Namespace)
 
 ||| Create a new empty graph.
-export
+public export
 newGraph : IO Graph
 newGraph = do
   nodes <- newIORef empty
@@ -96,27 +90,37 @@ newGraph = do
 
 
 ||| Add a Namespace to the graph.
+public export
 addNamespace : Graph -> Namespace -> ResultIO ()
 addNamespace g ns = do
-  let st = NS ns
-  ref <- liftIO $ newIORef st
-  liftIO $ modifyIORef g.nodes (insert ns.name $ MkNode ref Nothing)
+  liftIO $ modifyIORef g.nodes (insert ns.name ns)
   ok ()
 
 ||| Add a node to the graph.
-export
-addNode : Graph -> (ns : IORef Node) -> Name -> NodeState -> ResultIO ()
-addNode g ns name st = do
+public export
+addNode : Namespace -> Name -> NodeState -> ResultIO ()
+addNode ns name st = do
   ref <- liftIO $ newIORef st
-  liftIO $ modifyIORef g.nodes (insert name $ MkNode ref $ Just ns)
+  liftIO $ modifyIORef ns.nodes (insert name $ MkNode ref)
   ok ()
 
 
-||| Look up a node by name.
-export
-lookupNode : Graph -> Name -> ResultIO Node
-lookupNode g name = do
+||| Look up a namespace by name.
+public export
+lookupNamespace : Graph -> Name -> ResultIO Namespace
+lookupNamespace g name = do
   m <- liftIO $ readIORef g.nodes
+  case lookup name m of
+    -- TODO: provide a metadata for the lookup site instead of absurdMetadata here
+    Nothing   => failure absurdMetadata CantResolveSymbol "Unknown name: \{name}"
+    Just ns   => ok ns
+
+
+||| Look up a node by name.
+public export
+lookupNode : Namespace -> Name -> ResultIO Node
+lookupNode ns name = do
+  m <- liftIO $ readIORef ns.nodes
   case lookup name m of
     -- TODO: provide a metadata for the lookup site instead of absurdMetadata here
     Nothing   => failure absurdMetadata CantResolveSymbol "Unknown name: \{name}"
