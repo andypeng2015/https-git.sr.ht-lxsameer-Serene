@@ -39,7 +39,7 @@ record Backend where
   eval : Graph -> Term -> ResultIO Value
 
 
-||| Demand-driven evaluation of a named node.
+||| Demand-driven evaluation of a named node within a namespace.
 |||
 ||| State machine:
 |||   Evaluated  -> return cached value (cache hit)
@@ -50,9 +50,10 @@ record Backend where
 ||| The backend's `eval` function may call `realize` recursively for
 ||| dependencies; the BlackHole state prevents infinite loops.
 export
-realize : Backend -> Graph -> Name -> ResultIO (Value, Value)
-realize backend g name = do
-  node <- lookupNode g name
+realize : Backend -> Graph -> Name -> Name -> ResultIO (Value, Value)
+realize backend g nsName name = do
+  ns   <- lookupNamespace g nsName
+  node <- lookupNode ns name
   st   <- liftIO $ readIORef node.state
   case st of
     Evaluated val ty => ok (val, ty)

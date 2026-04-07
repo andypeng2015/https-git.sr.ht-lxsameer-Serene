@@ -30,6 +30,9 @@ import Serene.Compiler.Interpreter
 %hide Prelude.Ops.infixl.(|>)
 
 
+-------------------------------------------------------------------------------
+-- Pipelines
+-------------------------------------------------------------------------------
 
 ||| Parse source text into a list of Syntax nodes.
 public export
@@ -49,6 +52,14 @@ readerPipeline ns g
   |> MkPass (\_, stxs => ok (g, show stxs))
 
 
+||| Realize a node by name within a namespace using the given backend.
+public export
+realizePass : Backend -> Name -> Pass Name (Value, Value)
+realizePass backend nsName = MkPass $ \g, name => realize backend g nsName name
+
+-------------------------------------------------------------------------------
+-- pipeline lookup
+-------------------------------------------------------------------------------
 ||| All available named pipelines.
 public export
 availablePipelines : List (String, String -> Graph -> Pass String (Graph, String))
@@ -61,9 +72,3 @@ availablePipelines =
 public export
 lookupPipeline : String -> Maybe (String -> Graph -> Pass String (Graph, String))
 lookupPipeline = flip lookup availablePipelines
-
-
-||| Realize a node by name using the given backend.
-public export
-realizePass : Backend -> Pass Name (Value, Value)
-realizePass backend = MkPass $ \g, name => realize backend g name
