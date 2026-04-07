@@ -32,11 +32,22 @@ import Serene.Compiler.Interpreter
 %default covering
 
 
-||| Helper: create a graph with a single node in the given state.
-addTestNode : Graph -> Name -> NodeState -> IO ()
-addTestNode g name st = do
+||| Helper: create a graph with a namespace containing a single node.
+testGraph : Name -> NodeState -> IO Graph
+testGraph name st = do
   ref <- newIORef st
-  modifyIORef g.nodes (insert name (MkNode ref Nothing))
+  nsNodes <- newIORef (insert name (MkNode ref) empty)
+  let ns = MkNS "test" nsNodes
+  gNodes <- newIORef (insert "test" ns empty)
+  pure (MkGraph gNodes)
+
+||| Helper: create a graph with an empty namespace.
+emptyTestGraph : IO Graph
+emptyTestGraph = do
+  nsNodes <- newIORef empty
+  let ns = MkNS "test" nsNodes
+  gNodes <- newIORef (insert "test" ns empty)
+  pure (MkGraph gNodes)
 
 
 realizeTests : List Test
@@ -44,9 +55,8 @@ realizeTests =
   [ test "realize returns value for a Checked literal node" $ do
       let term = Lit absurdMetadata (Str "hello")
           ty   = VLit (Str "String")
-      g <- newGraph
-      addTestNode g "x" (Checked term ty)
-      result <- runResultIO (realize interpreter g "x")
+      g <- testGraph "x" (Checked term ty)
+      result <- runResultIO (realize interpreter g "test" "x")
       case result of
         Right (VLit (Str "hello"), _) => pure True
         Right (v, _) => do
@@ -59,33 +69,34 @@ realizeTests =
   , test "realize caches result in Evaluated state" $ do
       let term = Lit absurdMetadata (Str "cached")
           ty   = VLit (Str "String")
-      g <- newGraph
-      addTestNode g "y" (Checked term ty)
-      _ <- runResultIO (realize interpreter g "y")
-      m <- readIORef g.nodes
-      case lookup "y" m of
-        Nothing => do report $ putStrLn "\tnode not found"; pure False
-        Just node => do
-          st <- readIORef node.state
-          case st of
-            Evaluated _ _ => pure True
-            _ => do report $ putStrLn "\texpected Evaluated, got: \{show st}"; pure False
+      g <- testGraph "y" (Checked term ty)
+      _ <- runResultIO (realize interpreter g "test" "y")
+      ns <- runResultIO (lookupNamespace g "test")
+      case ns of
+        Left _ => do report $ putStrLn "\tnamespace not found"; pure False
+        Right ns' => do
+          m <- readIORef ns'.nodes
+          case lookup "y" m of
+            Nothing => do report $ putStrLn "\tnode not found"; pure False
+            Just node => do
+              st <- readIORef node.state
+              case st of
+                Evaluated _ _ => pure True
+                _ => do report $ putStrLn "\texpected Evaluated, got: \{show st}"; pure False
 
   , test "realize detects cycles via BlackHole" $ do
-      g <- newGraph
-      addTestNode g "loop" BlackHole
-      result <- runResultIO (realize interpreter g "loop")
+      g <- testGraph "loop" BlackHole
+      result <- runResultIO (realize interpreter g "test" "loop")
       assertLeft result
 
   , test "realize fails on non-Checked node" $ do
-      g <- newGraph
-      addTestNode g "early" (AST (SSymbol absurdMetadata "x"))
-      result <- runResultIO (realize interpreter g "early")
+      g <- testGraph "early" (AST (SSymbol absurdMetadata "x"))
+      result <- runResultIO (realize interpreter g "test" "early")
       assertLeft result
 
   , test "realize fails on unknown node" $ do
-      g <- newGraph
-      result <- runResultIO (realize interpreter g "nonexistent")
+      g <- emptyTestGraph
+      result <- runResultIO (realize interpreter g "test" "nonexistent")
       assertLeft result
   ]
 
