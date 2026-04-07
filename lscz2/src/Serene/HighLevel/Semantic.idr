@@ -68,6 +68,24 @@ mutual
   toPatterns stx = failure (metadata stx) MalformedSpecialForm
     "Expected parameter vector [...], got: \{show stx}"
 
+  toConDecl : Syntax -> Result ConDecl
+  toConDecl s@(SList m [SSymbol _ ":", _, _]) = do
+    sym <- toSymbol s
+    case sym of
+      MkSymbol name (Just ty) _ => ok (MkConDecl m sym ty)
+      _ => failure m MalformedSpecialForm
+        "Constructor declaration requires a type annotation"
+  toConDecl stx = failure (metadata stx) MalformedSpecialForm
+    "Expected constructor declaration (: Name Type), got: \{show stx}"
+
+  toArrow : Metadata -> List Syntax -> Result Expr
+  toArrow m [] = failure m MalformedSpecialForm "-> requires at least two arguments"
+  toArrow m [x] = toExpr x
+  toArrow m (x :: rest) = do
+    x' <- toExpr x
+    rest' <- toArrow m rest
+    let anon = PVar m (MkSymbol "_" (Just x') Many)
+    ok (Pi m [anon] rest')
 
   toExpr : Syntax -> Result Expr
   toExpr (SList m []) = failure m MalformedSpecialForm
@@ -92,11 +110,43 @@ mutual
   toExpr (SList m (SSymbol _ "λ" :: _)) = failure m MalformedSpecialForm
     "Expected (λ [params] body)"
 
-  toExpr (SList m ((SSymbol msym "∀") :: xs)) = ?forall_
-  toExpr (SList m ((SSymbol msym "∃") :: xs)) = ?exists_
-  toExpr (SList m ((SSymbol msym "->") :: xs)) = ?arrow
-  toExpr (SList m ((SSymbol msym "def") :: xs)) = ?def
-  toExpr (SList m ((SSymbol msym "deftype") :: xs)) = ?deftype
+  -- Forall / Pi: (∀ [params] body)
+  toExpr (SList m [SSymbol _ "∀", params, body]) = do
+    ps    <- toPatterns params
+    body' <- toExpr body
+    ok (Pi m ps body')
+  toExpr (SList m (SSymbol _ "∀" :: _)) = failure m MalformedSpecialForm
+    "Expected (∀ [params] body)"
+
+  -- Exists / Sigma: (∃ [params] body)
+  toExpr (SList m [SSymbol _ "∃", params, body]) = do
+    ps    <- toPatterns params
+    body' <- toExpr body
+    ok (Sigma m ps body')
+  toExpr (SList m (SSymbol _ "∃" :: _)) = failure m MalformedSpecialForm
+    "Expected (∃ [params] body)"
+  -- Arrow: (-> A B ...) desugars to nested Pi with anonymous binders
+  toExpr (SList m (SSymbol _ "->" :: args)) = toArrow m args
+  -- Def: (def symbol value)
+  toExpr (SList m [SSymbol _ "def", name, value]) = do
+    sym <- toSymbol name
+    val <- toExpr value
+    ok (Def m sym val)
+  toExpr (SList m (SSymbol _ "def" :: _)) = failure m MalformedSpecialForm
+    "Expected (def name value)"
+  -- DefType: (deftype name params... (: Con Type) ...)
+  toExpr (SList m (SSymbol _ "deftype" :: name :: rest)) = do
+    sym <- toSymbol name
+    let (paramStxs, conStxs) = span (not . isConDecl) rest
+    params <- traverse toPattern paramStxs
+    cons   <- traverse toConDecl conStxs
+    ok (DefType m sym params cons)
+    where
+      isConDecl : Syntax -> Bool
+      isConDecl (SList _ [SSymbol _ ":", _, _]) = True
+      isConDecl _ = False
+  toExpr (SList m [SSymbol _ "deftype"]) = failure m MalformedSpecialForm
+    "Expected (deftype name ...)"
   toExpr (SList m ((SSymbol x str) :: xs)) = ?a_15
   toExpr (SList m ((SList x ys) :: xs)) = ?a_13
   toExpr (SList m ((SSeq x ys) :: xs)) = ?a_14
