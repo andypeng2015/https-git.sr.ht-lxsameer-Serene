@@ -173,10 +173,18 @@ mutual
   toExpr (SKeyword m k) = ok (Keyword m k)
 
 
-  -- Invalid in expression and TODOs
-  toExpr (SSeq m _) = failure m MalformedSpecialForm
-    "Vector literal [...] is not valid in expression position"
-  toExpr (SQuote m _) = failure m NotImplemented "Quote is not yet supported"
-  toExpr (SQuasiquote m _) = failure m NotImplemented "Quasiquote is not yet supported"
-  toExpr (SUnquote m _) = failure m NotImplemented "Unquote is not yet supported"
-  toExpr (SUnquoteSplice m _) = failure m NotImplemented "Splice is not yet supported"
+  toExpr (SSeq m xs) = do
+    xs' <- traverse toExpr xs
+    ok (Seq m xs')
+  toExpr (SQuote m x) = do
+    x' <- toExpr x
+    ok (Quote m x')
+  toExpr (SQuasiquote m x) = do
+    x' <- toExpr x
+    ok (Quasiquote m x')
+  toExpr (SUnquote m x) = do
+    x' <- toExpr x
+    ok (Unquote m x')
+  toExpr (SUnquoteSplice m x) = do
+    x' <- toExpr x
+    ok (UnquoteSplice m x')

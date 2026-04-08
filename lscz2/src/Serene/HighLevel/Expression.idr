@@ -112,7 +112,12 @@ mutual
     | Sigma     Metadata (List Pattern) Expr
     | IdType    Metadata Expr Expr
     | Refl      Metadata
-    | Keyword   Metadata Name
+    | Keyword       Metadata Name
+    | Seq           Metadata (List Expr)
+    | Quote         Metadata Expr
+    | Quasiquote    Metadata Expr
+    | Unquote       Metadata Expr
+    | UnquoteSplice Metadata Expr
 
 
 -------------------------------------------------------------------------------
@@ -147,6 +152,11 @@ mutual
     metadata (IdType m _ _)     = m
     metadata (Refl m)           = m
     metadata (Keyword m _)      = m
+    metadata (Seq m _)          = m
+    metadata (Quote m _)        = m
+    metadata (Quasiquote m _)   = m
+    metadata (Unquote m _)      = m
+    metadata (UnquoteSplice m _) = m
 
 
 -------------------------------------------------------------------------------
@@ -192,6 +202,11 @@ mutual
   showExpr (IdType _ a b)       = "(≡ \{showExpr a} \{showExpr b})"
   showExpr (Refl _)             = "refl"
   showExpr (Keyword _ k)        = ":\{k}"
+  showExpr (Seq _ xs)           = "[\{unwords (map showExpr xs)}]"
+  showExpr (Quote _ e)          = "'\{showExpr e}"
+  showExpr (Quasiquote _ e)     = "`\{showExpr e}"
+  showExpr (Unquote _ e)        = ",\{showExpr e}"
+  showExpr (UnquoteSplice _ e)  = ",@\{showExpr e}"
 
   public export covering
   Show Symbol where show = showSymbol
