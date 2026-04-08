@@ -112,6 +112,7 @@ mutual
     | Sigma     Metadata (List Pattern) Expr
     | IdType    Metadata Expr Expr
     | Refl      Metadata
+    | Keyword   Metadata Name
 
 
 -------------------------------------------------------------------------------
@@ -145,6 +146,7 @@ mutual
     metadata (Sigma m _ _)      = m
     metadata (IdType m _ _)     = m
     metadata (Refl m)           = m
+    metadata (Keyword m _)      = m
 
 
 -------------------------------------------------------------------------------
@@ -189,6 +191,7 @@ mutual
   showExpr (Sigma _ ps body)    = "(∃ [\{unwords (map showPattern ps)}] \{showExpr body})"
   showExpr (IdType _ a b)       = "(≡ \{showExpr a} \{showExpr b})"
   showExpr (Refl _)             = "refl"
+  showExpr (Keyword _ k)        = ":\{k}"
 
   public export covering
   Show Symbol where show = showSymbol

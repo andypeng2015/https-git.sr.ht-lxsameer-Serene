@@ -131,6 +131,7 @@ mutual
     ok (Sigma m ps body')
   toExpr (SList m (SSymbol _ "∃" :: _)) = failure m MalformedSpecialForm
     "Expected (∃ [params] body)"
+
   -- Arrow: (-> A B ...) desugars to nested Pi with anonymous binders
   toExpr (SList m (SSymbol _ "->" :: args)) = toArrow m args
   -- Def: (def symbol value)
@@ -140,6 +141,7 @@ mutual
     ok (Def m sym val)
   toExpr (SList m (SSymbol _ "def" :: _)) = failure m MalformedSpecialForm
     "Expected (def name value)"
+
   -- DefType: (deftype name params... (: Con Type) ...)
   toExpr (SList m (SSymbol _ "deftype" :: name :: rest)) = do
     sym <- toSymbol name
@@ -153,6 +155,8 @@ mutual
       isConDecl _ = False
   toExpr (SList m [SSymbol _ "deftype"]) = failure m MalformedSpecialForm
     "Expected (deftype name ...)"
+
+
   -- General application: (f x y z) → App (App (App f x) y) z
   toExpr (SList m (f :: args)) = do
     f' <- toExpr f
@@ -166,6 +170,8 @@ mutual
   toExpr (SNumber m (I64 n)) = ok (Lit m (LitInt n))
   toExpr (SString m s) = ok (Lit m (LitStr s))
   toExpr (SFloat m d) = ok (Lit m (LitFloat d))
+  toExpr (SKeyword m k) = ok (Keyword m k)
+
 
   -- Invalid in expression and TODOs
   toExpr (SSeq m _) = failure m MalformedSpecialForm
@@ -174,5 +180,3 @@ mutual
   toExpr (SQuasiquote m _) = failure m NotImplemented "Quasiquote is not yet supported"
   toExpr (SUnquote m _) = failure m NotImplemented "Unquote is not yet supported"
   toExpr (SUnquoteSplice m _) = failure m NotImplemented "Splice is not yet supported"
-  toExpr (SKeyword m k) = failure m MalformedSpecialForm
-    "Keyword :\{k} is not valid in expression position"
