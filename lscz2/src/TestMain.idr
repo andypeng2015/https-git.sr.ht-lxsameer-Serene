@@ -20,6 +20,7 @@ import Tests.Core
 import Tests.Reader
 import Tests.Pipeline
 import Tests.Realize
+import Tests.Semantic
 
 main : IO ()
 main = testMain
@@ -27,4 +28,5 @@ main = testMain
   , Tests.Reader.metaTests
   , Tests.Pipeline.tests
   , Tests.Realize.tests
+  , Tests.Semantic.tests
   ]

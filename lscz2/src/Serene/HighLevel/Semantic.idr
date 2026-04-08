@@ -93,6 +93,7 @@ mutual
     let anon = PVar m (MkSymbol "_" (Just x') Many)
     ok (Pi m [anon] rest')
 
+  export
   toExpr : Syntax -> Result Expr
   toExpr (SList m []) = failure m MalformedSpecialForm
     "Empty list is not a valid expression"
