@@ -78,6 +78,12 @@ mutual
   toConDecl stx = failure (metadata stx) MalformedSpecialForm
     "Expected constructor declaration (: Name Type), got: \{show stx}"
 
+  toApp : Metadata -> Expr -> List Syntax -> Result Expr
+  toApp m f [] = ok f
+  toApp m f (x :: xs) = do
+    x' <- toExpr x
+    toApp m (App m f x') xs
+
   toArrow : Metadata -> List Syntax -> Result Expr
   toArrow m [] = failure m MalformedSpecialForm "-> requires at least two arguments"
   toArrow m [x] = toExpr x
@@ -147,25 +153,26 @@ mutual
       isConDecl _ = False
   toExpr (SList m [SSymbol _ "deftype"]) = failure m MalformedSpecialForm
     "Expected (deftype name ...)"
-  toExpr (SList m ((SSymbol x str) :: xs)) = ?a_15
-  toExpr (SList m ((SList x ys) :: xs)) = ?a_13
-  toExpr (SList m ((SSeq x ys) :: xs)) = ?a_14
-  toExpr (SList m ((SFloat x dbl) :: xs)) = ?a_16
-  toExpr (SList m ((SString x str) :: xs)) = ?a_17
-  toExpr (SList m ((SNumber x y) :: xs)) = ?a_18
-  toExpr (SList m ((SQuote x y) :: xs)) = ?a_19
-  toExpr (SList m ((SQuasiquote x y) :: xs)) = ?a_20
-  toExpr (SList m ((SUnquote x y) :: xs)) = ?a_21
-  toExpr (SList m ((SUnquoteSplice x y) :: xs)) = ?a_22
-  toExpr (SList m ((SKeyword x str) :: xs)) = ?a_23
-  toExpr (SList m xs) = ?rest
-  toExpr (SSeq x xs) = ?a_1
-  toExpr (SSymbol x str) = ?a_2
-  toExpr (SFloat x dbl) = ?a_3
-  toExpr (SString x str) = ?a_4
-  toExpr (SNumber x y) = ?a_5
-  toExpr (SQuote x y) = ?a_6
-  toExpr (SQuasiquote x y) = ?a_7
-  toExpr (SUnquote x y) = ?a_8
-  toExpr (SUnquoteSplice x y) = ?a_9
-  toExpr (SKeyword x str) = ?a_10
+  -- General application: (f x y z) → App (App (App f x) y) z
+  toExpr (SList m (f :: args)) = do
+    f' <- toExpr f
+    toApp m f' args
+  -- Atoms
+  toExpr (SSymbol m "refl") = ok (Refl m)
+  toExpr (SSymbol m name) =
+    if isPrefixOf "?" name
+      then ok (Hole m (substr 1 (length name) name))
+      else ok (Sym m (MkSymbol name Nothing Many))
+  toExpr (SNumber m (I64 n)) = ok (Lit m (LitInt n))
+  toExpr (SString m s) = ok (Lit m (LitStr s))
+  toExpr (SFloat m d) = ok (Lit m (LitFloat d))
+
+  -- Invalid in expression and TODOs
+  toExpr (SSeq m _) = failure m MalformedSpecialForm
+    "Vector literal [...] is not valid in expression position"
+  toExpr (SQuote m _) = failure m NotImplemented "Quote is not yet supported"
+  toExpr (SQuasiquote m _) = failure m NotImplemented "Quasiquote is not yet supported"
+  toExpr (SUnquote m _) = failure m NotImplemented "Unquote is not yet supported"
+  toExpr (SUnquoteSplice m _) = failure m NotImplemented "Splice is not yet supported"
+  toExpr (SKeyword m k) = failure m MalformedSpecialForm
+    "Keyword :\{k} is not valid in expression position"
