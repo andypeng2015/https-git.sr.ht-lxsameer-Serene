@@ -59,6 +59,7 @@ even when I didn't believe in myself
 #+INCLUDE: ./preface.org
 #+INCLUDE: ./principles_and_values.org
 #+INCLUDE: ./lang_description.org
+#+INCLUDE: ./examples.org
 #+INCLUDE: ./type_system.org
 #+INCLUDE: ./chapter_4.org
 #+INCLUDE: ./chapter_5.org

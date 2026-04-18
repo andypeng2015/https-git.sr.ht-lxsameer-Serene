@@ -17,9 +17,3 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 module Serene.Namespace
 
 import Serene.Core
-
-
-public export
-record Namespace where
-  constructor MkNS
-  name : Name

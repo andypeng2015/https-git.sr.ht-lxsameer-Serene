@@ -16,4 +16,4 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -}
 module Serene.HighLevel
 
-import public  Serene.HighLevel.Expression
+import public Serene.HighLevel.Expression

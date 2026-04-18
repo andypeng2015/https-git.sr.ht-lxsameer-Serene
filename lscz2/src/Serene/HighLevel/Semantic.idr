@@ -189,3 +189,7 @@ mutual
   toExpr (SUnquoteSplice m x) = do
     x' <- toExpr x
     ok (UnquoteSplice m x')
+
+
+syntaxToExpr : List Syntax -> Result (List Expr)
+syntaxToExpr = traverse toExpr
