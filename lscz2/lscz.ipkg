@@ -22,6 +22,7 @@ modules = Main
           , Serene.HighLevel.Semantic
           , Serene.TT
           , Serene.TT.Term
+          , Serene.TT.Checker
           , Serene.Value
           , Serene.Compiler
           , Serene.Compiler.Backend

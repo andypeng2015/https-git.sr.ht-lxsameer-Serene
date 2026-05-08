@@ -125,3 +125,31 @@ lookupNode ns name = do
     -- TODO: provide a metadata for the lookup site instead of absurdMetadata here
     Nothing   => failure absurdMetadata CantResolveSymbol "Unknown name: \{name}"
     Just node => ok node
+
+-------------------------------------------------------------------------------
+-- GraphIO
+-------------------------------------------------------------------------------
+public export
+record GraphIO a where
+  constructor MkGraphIO
+  runGraphIO : Namespace -> ResultIO a
+
+export
+Functor GraphIO where
+  map f a = MkGraphIO $ \ns => do
+    res <- runGraphIO a ns
+    ok $ f res
+
+export
+Applicative GraphIO where
+  pure a = MkGraphIO $ \ns => ok a
+  gf <*> ga = MkGraphIO $ \ns => do
+    f <- runGraphIO gf ns
+    x <- runGraphIO ga ns
+    ok $ f x
+
+export
+Monad GraphIO where
+  ga >>= f = MkGraphIO $ \ns => do
+    a <- runGraphIO ga ns
+    runGraphIO (f a) ns

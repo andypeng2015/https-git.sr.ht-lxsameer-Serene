@@ -81,6 +81,7 @@
               pkgs.idris2Packages.pack
               repl-helper
               tests-helper
+              pkgs.graphviz
             ];
 
             shellHook = ''

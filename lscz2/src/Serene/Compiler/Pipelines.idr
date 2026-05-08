@@ -23,6 +23,7 @@ import Serene.Core.Result
 import Serene.Pipeline
 import Serene.Reader
 import Serene.Graph
+import Serene.TT.Term
 import Serene.Value
 import Serene.Compiler.Backend
 import Serene.Compiler.Interpreter
@@ -48,14 +49,14 @@ printPass = MkPass (\_, a => ok (show a))
 public export
 readerPipeline : String -> Graph -> Pass String (Graph, String)
 readerPipeline ns g
-  =  MkPass (\_, s => transform (read ns s))
+  =  readPass ns
   |> MkPass (\_, stxs => ok (g, show stxs))
 
 
 ||| Realize a node by name within a namespace using the given backend.
 public export
-realizePass : Backend -> Name -> Pass Name (Value, Value)
-realizePass backend nsName = MkPass $ \g, name => realize backend g nsName name
+realizePass : Backend -> Namespace -> Pass Name (Value, Value)
+realizePass backend ns = MkPass $ \g, name => runGraphIO (realize backend name) ns
 
 -------------------------------------------------------------------------------
 -- pipeline lookup

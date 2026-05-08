@@ -16,17 +16,36 @@ along with this program.  If not, see <https://www.gnu.org/licenses/>.
 -}
 module Serene.Value
 
+import Serene.Core
 import Serene.TT.Term
 
+mutual
+  public export
+  record Env where
+    constructor MkEnv
+    ctx : List Value
 
-||| Semantic values produced by evaluation.
-|||
-||| Shared between all backends. Values do not carry source metadata —
-||| that belongs to Term.
-public export
-data Value
-  = VLit Literal
 
-public export
-Show Value where
-  show (VLit l) = show l
+  data Neutral
+    = NVar Name
+    | NApp Neutral Value
+
+  ||| Semantic values produced by evaluation.
+  |||
+  ||| Shared between all backends. Values do not carry source metadata —
+  ||| that belongs to Term.
+  public export
+  data Value
+    = VLit Literal
+    | VClosure Env Name Term
+
+  public export
+  Show Neutral where
+    show (NVar n)   = n
+    show (NApp f x) = "(\{show f} \{show x})"
+
+
+  public export
+  Show Value where
+    show (VLit l) = show l
+    show (VClosure _ n t) = "<closure \{n} (\{show t})>"

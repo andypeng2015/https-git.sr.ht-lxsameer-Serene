@@ -20,6 +20,8 @@ import Data.IORef
 
 import Serene.Core
 import Serene.TT.Term
+import Serene.TT.Checker
+import Serene.TT.Monad
 import Serene.Value
 import Serene.Graph
 
@@ -29,30 +31,32 @@ import Serene.Graph
 ||| A pluggable evaluation backend.
 |||
 ||| The backend receives a type-checked Term and produces a Value.
-||| It also receives the Graph so it can call `realize` on dependencies.
+||| It runs in `GraphIO` so it can access the current namespace
+||| (e.g. to call `realize` on dependencies).
 ||| The `eval` function must NOT manage node state transitions —
 ||| that is the responsibility of `realize`.
 public export
 record Backend where
   constructor MkBackend
   name : String
-  eval : Graph -> Term -> ResultIO Value
+  eval : Term -> TC Value
 
 
-||| Demand-driven evaluation of a named node within a namespace.
+
+||| Demand driven evaluation of a named node within a namespace.
 |||
 ||| State machine:
 |||   Evaluated  -> return cached value (cache hit)
 |||   Checked    -> set BlackHole, call backend eval, set Evaluated, return
+|||   Elaborated -> call checkTopLevel, then retry
 |||   BlackHole  -> CyclicDependency error
-|||   _          -> NotReady error (node hasn't reached Checked stage)
+|||   _          -> NotReady error (node hasn't reached Elaborated stage)
 |||
 ||| The backend's `eval` function may call `realize` recursively for
 ||| dependencies; the BlackHole state prevents infinite loops.
 export
-realize : Backend -> Graph -> Name -> Name -> ResultIO (Value, Value)
-realize backend g nsName name = do
-  ns   <- lookupNamespace g nsName
+realize : Backend -> Name -> GraphIO (Value, Value)
+realize backend name = MkGraphIO $ \ns => do
   node <- lookupNode ns name
   st   <- liftIO $ readIORef node.state
   case st of
@@ -60,9 +64,14 @@ realize backend g nsName name = do
 
     Checked term ty => do
       liftIO $ writeIORef node.state BlackHole
-      val <- backend.eval g term
+      let tc = runTC (backend.eval term) $ MkEnv []
+      val <- runGraphIO tc ns
       liftIO $ writeIORef node.state (Evaluated val ty)
       ok (val, ty)
+
+    Elaborated _ => do
+      _ <- runGraphIO (checkTopLevel name) ns
+      runGraphIO (realize backend name) ns
 
     BlackHole =>
       failure absurdMetadata CyclicDependency
@@ -70,4 +79,4 @@ realize backend g nsName name = do
 
     _ =>
       failure absurdMetadata NotReady
-        "Node '\{name}' is not yet type-checked (state: \{show st})"
+        "Node '\{name}' is not yet elaborated (state: \{show st})"

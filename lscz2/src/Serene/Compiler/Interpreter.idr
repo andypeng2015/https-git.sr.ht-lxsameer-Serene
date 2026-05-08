@@ -29,9 +29,9 @@ import Serene.Graph
 |||
 ||| Currently handles only literals because that is all Term can express.
 ||| Grows clause by clause as Term gains constructors.
-evalTerm : Graph -> Term -> ResultIO Value
-evalTerm g (Lit _ lit) = ok (VLit lit)
-
+evalTerm : Term -> GraphIO Value
+evalTerm (Lit _ lit) = pure (VLit lit)
+evalTerm _ = MkGraphIO $ \_ => failure absurdMetadata TODO "not implemented"
 
 ||| The interpreter backend.
 export
