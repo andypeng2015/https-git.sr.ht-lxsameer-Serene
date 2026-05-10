@@ -36,7 +36,7 @@ mutual
   ||| that belongs to Term.
   public export
   data Value
-    = VLit Literal
+    = VConst Constant
     | VClosure Env Name Term
 
   public export
@@ -47,5 +47,5 @@ mutual
 
   public export
   Show Value where
-    show (VLit l) = show l
+    show (VConst c) = show c
     show (VClosure _ n t) = "<closure \{n} (\{show t})>"

@@ -18,6 +18,7 @@ module Serene.Compiler.Interpreter
 
 import Serene.Core
 import Serene.TT.Term
+import Serene.TT.Monad
 import Serene.Value
 import Serene.Compiler.Backend
 import Serene.Graph
@@ -27,13 +28,17 @@ import Serene.Graph
 
 ||| Evaluate a Term to a Value by direct interpretation.
 |||
-||| Currently handles only literals because that is all Term can express.
+||| Currently handles only constants because that is all Term can express.
 ||| Grows clause by clause as Term gains constructors.
-evalTerm : Term -> GraphIO Value
-evalTerm (Lit _ lit) = pure (VLit lit)
-evalTerm _ = MkGraphIO $ \_ => failure absurdMetadata TODO "not implemented"
+evalTerm : Term -> TC Value
+evalTerm (Const _ c) = pure (VConst c)
+evalTerm _ = MkTC $ \_ => MkGraphIO $ \_ => failure absurdMetadata TODO "not implemented"
+
+||| Read back a Value to a Term.
+readBackTerm : Nat -> Value -> TC Term
+readBackTerm lvl v = MkTC $ \_ => MkGraphIO $ \_ => failure absurdMetadata TODO "readBack not implemented"
 
 ||| The interpreter backend.
 export
 interpreter : Backend
-interpreter = MkBackend "interpreter" evalTerm
+interpreter = MkBackend "interpreter" evalTerm readBackTerm

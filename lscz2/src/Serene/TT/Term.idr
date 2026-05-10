@@ -25,24 +25,77 @@ public export
 Level : Type
 Level = Nat
 
+public export
+data PrimType
+  = IntType
+  | Int8Type
+  | Int16Type
+  | Int32Type
+  | Int64Type
+  | Bits8Type -- Just unsigned bits
+  | Bits16Type
+  | Bits32Type
+  | Bits64Type
+  | StringType
+  | CharType
+  | DoubleType
+  | WorldType
 
 public export
-data Literal
-  = LitInt Integer
-  | LitStr String
-  | LitFloat Double
+Show PrimType where
+  show IntType = "Int"
+  show Int8Type = "I8"
+  show Int16Type = "I16"
+  show Int32Type = "I32"
+  show Int64Type = "I64"
+  show Bits8Type = "B8"
+  show Bits16Type = "B16"
+  show Bits32Type = "B32"
+  show Bits64Type = "B64"
+  show StringType = "String"
+  show CharType = "Char"
+  show DoubleType = "Double"
+  show WorldType = "%World"
 
 public export
-Show Literal where
-  show (LitInt n)   = show n
-  show (LitStr s)   = show s
-  show (LitFloat d) = show d
+data Constant
+  = I   Int
+  | I8  Int8
+  | I16 Int16
+  | I32 Int32
+  | I64 Int64
+  | B8  Bits8
+  | B16 Bits16
+  | B32 Bits32
+  | B64 Bits64
+  | Str String
+  | Ch  Char
+  | Db  Double
+  | PrT PrimType  -- primitive type AS a constant value
+  | WorldVal      -- the IO token
+
+public export
+Show Constant where
+  show (I i) = show i
+  show (I8 i) = show i
+  show (I16 i) = show i
+  show (I32 i) = show i
+  show (I64 i) = show i
+  show (B8 m) = show m
+  show (B16 m) = show m
+  show (B32 m) = show m
+  show (B64 m) = show m
+  show (Str str) = show str
+  show (Ch c) = show c
+  show (Db dbl) = show dbl
+  show (PrT x) = show x
+  show WorldVal = "%MkWorld"
 
 
 ||| Core TT Term type.
 public export
 data Term
-  = Lit Metadata Literal
+  = Const Metadata Constant
   | Var Metadata Name
   | Lam Metadata Name Term Term
   -- ^ binder name, binder type, body
@@ -59,7 +112,7 @@ data Term
 
 public export
 HasMetadata Term where
-  metadata (Lit m _)     = m
+  metadata (Const m _)     = m
   metadata (Var m _)     = m
   metadata (Lam m _ _ _) = m
   metadata (Pi  m _ _ _) = m
@@ -73,7 +126,7 @@ HasMetadata Term where
 %default covering
 
 showTerm : Term -> String
-showTerm (Lit _ l)        = show l
+showTerm (Const _ c)        = show c
 showTerm (Var _ n)        = n
 showTerm (Lam _ n ty b)   = "(λ [(: \{n} \{showTerm ty})] \{showTerm b})"
 showTerm (Pi  _ n a b)    = "(∀ [(: \{n} \{showTerm a})] \{showTerm b})"

@@ -30,13 +30,21 @@ import Serene.Value
 -------------------------------------------------------------------------------
 -- read_back : Nat -> Value -> GraphIO Term
 -- read_back lvl v = ?quote
+mutual
+  infer : Term -> TC Value
+  infer (Const m c) = ?infer_const
+  infer (Var m str) = ?infer_var
+  infer (Lam m str y z) = ?infer_lam
+  infer (Pi m str y z) = ?infer_pi
+  infer (App m y z) = ?infer_app
+  infer (Ann m y z) = ?infer_ann
+  infer (Let m str y z w) = ?infer_let
+  infer (U m k) = ?infer_u
+  infer (MetaVar m str) = ?infer_meta
 
-infer : Term -> TC Value
-infer tm = ?infer_
 
-
-check : Term -> Value -> TC ()
-check tm ty = ?check_
+  check : Term -> Value -> TC ()
+  check tm ty = ?check_
 
 ||| Substitute all solved metavariables in a term.
 zonk : Term -> GraphIO Term

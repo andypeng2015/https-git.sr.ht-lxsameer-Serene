@@ -50,12 +50,12 @@ emptyTestNS = do
 realizeTests : List Test
 realizeTests =
   [ test "realize returns value for a Checked literal node" $ do
-      let term = Lit absurdMetadata (LitStr "hello")
-          ty   = VLit (LitStr "String")
+      let term = Const absurdMetadata (Str "hello")
+          ty   = VConst (PrT StringType)
       ns <- testNS "x" (Checked term ty)
       result <- runResultIO (runGraphIO (realize interpreter "x") ns)
       case result of
-        Right (VLit (LitStr "hello"), _) => pure True
+        Right (VConst (Str "hello"), _) => pure True
         Right (v, _) => do
           report $ putStrLn "\tunexpected value: \{show v}"
           pure False
@@ -64,8 +64,8 @@ realizeTests =
           pure False
 
   , test "realize caches result in Evaluated state" $ do
-      let term = Lit absurdMetadata (LitStr "cached")
-          ty   = VLit (LitStr "String")
+      let term = Const absurdMetadata (Str "cached")
+          ty   = VConst (PrT StringType)
       ns <- testNS "y" (Checked term ty)
       _ <- runResultIO (runGraphIO (realize interpreter "y") ns)
       m <- readIORef ns.nodes
