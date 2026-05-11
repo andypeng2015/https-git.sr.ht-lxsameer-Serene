@@ -70,6 +70,9 @@
             idris2 --build ./tests.ipkg
             build/exec/lscz-tests
           '';
+          typst = pkgs.typst.withPackages (p: [
+            p.curryst
+          ]);
         in
         {
           devShells.default = pkgs.mkShell {
@@ -81,7 +84,7 @@
               pkgs.idris2Packages.pack
               repl-helper
               tests-helper
-              pkgs.graphviz
+              typst
             ];
 
             shellHook = ''

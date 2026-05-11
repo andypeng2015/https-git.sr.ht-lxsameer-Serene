@@ -28,11 +28,28 @@ import Serene.Value
 -------------------------------------------------------------------------------
 -- NbE and Bidirectional type checker
 -------------------------------------------------------------------------------
+constType : Constant -> Value
+constType (I _)    = VConst (PrT IntType)
+constType (I8 _)   = VConst (PrT Int8Type)
+constType (I16 _)  = VConst (PrT Int16Type)
+constType (I32 _)  = VConst (PrT Int32Type)
+constType (I64 _)  = VConst (PrT Int64Type)
+constType (B8 _)   = VConst (PrT Bits8Type)
+constType (B16 _)  = VConst (PrT Bits16Type)
+constType (B32 _)  = VConst (PrT Bits32Type)
+constType (B64 _)  = VConst (PrT Bits64Type)
+constType (Str _)  = VConst (PrT StringType)
+constType (Ch _)   = VConst (PrT CharType)
+constType (Db _)   = VConst (PrT DoubleType)
+constType (PrT _)  = VU 0 -- primitive types live in Universe 0
+constType WorldVal = VConst (PrT WorldType)
+
 -- read_back : Nat -> Value -> GraphIO Term
 -- read_back lvl v = ?quote
+
 mutual
   infer : Term -> TC Value
-  infer (Const m c) = ?infer_const
+  infer (Const m c) = pure $ constType c
   infer (Var m str) = ?infer_var
   infer (Lam m str y z) = ?infer_lam
   infer (Pi m str y z) = ?infer_pi
