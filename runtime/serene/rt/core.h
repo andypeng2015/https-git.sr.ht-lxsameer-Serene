@@ -24,6 +24,8 @@
 #include "llvm-c/Core.h"
 #include "llvm-c/Types.h"
 
+#include <mps.h>
+
 typedef struct srn_context_t srn_context_t;
 typedef struct srn_expr_t srn_expr_t;
 typedef struct srn_value_t srn_value_t;

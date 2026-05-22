@@ -27,6 +27,39 @@
         "aarch64-macos-none"
       ];
 
+      mps' = pkgs.stdenv.mkDerivation {
+        name = "mps-pkgconfig";
+        version = "1.118";
+        nativeBuildInputs = [ pkgs.pkg-config ];
+        outputs = [ "out" "dev" ];
+
+        # No source
+        unpackPhase = "true";
+        buildPhase = ''
+          mkdir -p $out/
+          mkdir -p $dev/lib/pkgconfig/
+          cp -rv ${pkgs.mps}/lib* $out/lib/
+          cp -rv ${pkgs.mps}/bin $out/
+          cp -rv ${pkgs.mps}/include $dev/
+        '';
+
+        installPhase = ''
+          cat > $dev/lib/pkgconfig/mps.pc << EOF
+          prefix=${placeholder "out"}
+          libdir=${placeholder "out"}/lib
+          includedir=${placeholder "dev"}/include
+
+          Name: libmps
+          Description: GC
+          Version: 1.118
+          URL: https://memory-pool-system.readthedocs.io
+          Libs: -L${placeholder "out"}/lib -lmps
+          Libs.private:  -lpthread -lrt
+          Cflags: -I${placeholder "dev"}/include
+          EOF
+        '';
+      };
+
       nativeFile = pkgs.writeTextFile {
         name = "native.ini";
         text = ''
@@ -130,6 +163,8 @@
           llvmPackages_latest.llvm
           llvmPackages_latest.lldb
           meson
+          mps'
+          readline
           ninja
           valgrind
           libxml2

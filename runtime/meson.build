@@ -107,10 +107,28 @@ llvm_dep = dependency(
   modules : ['support', 'core', 'orcjit', 'target', 'asmprinter', 'codegen', 'x86']
 )
 
+
+mps_dep = dependency('mps',
+  static : true,
+  required : true,
+  include_type: 'system',
+  method : 'pkg-config'
+)
+
+readline_dep = dependency(
+  'readline',
+  # TODO: build a static readline
+  # static : true,
+  include_type: 'system',
+  required : true,
+)
+
+
 # Collect all dependencies
 deps = [
   thread_dep,
   llvm_dep,
+  mps_dep,
 ]
 
 include_directories('.')
@@ -184,5 +202,7 @@ summary({
 summary({
   'pthread'           : thread_dep,
   'LLVM'              : llvm_dep.name(),
+  'mps'               : mps_dep,
+  'readline'          : readline_dep,
   'LLVM version'      : llvm_dep.version(),
 }, section: 'Dependencies')
