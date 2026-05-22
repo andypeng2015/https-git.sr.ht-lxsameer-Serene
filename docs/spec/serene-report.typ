@@ -99,21 +99,22 @@
     pagebreak()
 }
 
-#v(1fr)
-#align(center)[
-    _To the love of my life,_ \
-    _who always had faith in me,_ \
-    _even when I didn't believe in myself_
-]
-#v(1fr)
+// #v(1fr)
+// #align(center)[
+//     _To the love of my life,_ \
+//     _who always had faith in me,_ \
+//     _even when I didn't believe in myself_
+// ]
+// #v(1fr)
 
-#pagebreak()
+// #pagebreak()
 
 #include "preface.typ"
 #part-page("The Language")
 #include "principles_and_values.typ"
 #include "lang_description.typ"
 #part-page("Theory")
+#include "theory.typ"
 // #include "type_system.typ"
 // #include "chapter_4.typ"
 // #include "chapter_5.typ"
