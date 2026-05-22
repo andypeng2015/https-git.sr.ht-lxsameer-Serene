@@ -31,6 +31,9 @@ typedef struct srn_mm_t srn_mm_t;
 typedef struct hmap_t hmap_t;
 typedef struct srn_namespace_t srn_namespace_t;
 typedef struct srn_error_t srn_error_t;
+typedef struct srn_context_t srn_context_t;
+typedef struct srn_value_t srn_value_t;
+typedef struct srn_metadata_t srn_metadata_t;
 
 typedef uint64_t srn_object_id_t;
 // Start allocating IDs from 100, earlier IDs are reserved
@@ -80,6 +83,12 @@ typedef struct srn_engine_t {
   hmap_t *namespaces;
   srn_spinlock_t ns_lock;
 
+  // Engine wide intern table for keywords. Keys are the keyword name bytes;
+  // values are the interned srn_value_t* (with tag VKeyword). Lock before
+  // any lookup-then-insert.
+  hmap_t *keywords;
+  srn_spinlock_t keywords_lock;
+
 } srn_engine_t;
 
 // -----------------------------------------------------------------------------
@@ -103,3 +112,16 @@ srn_allocate_object_id(srn_engine_t *engine);
 // -----------------------------------------------------------------------------
 [[gnu::nonnull(1)]]
 srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len);
+
+// -----------------------------------------------------------------------------
+// Keyword interning
+// -----------------------------------------------------------------------------
+
+// Return the canonical interned keyword value for `name`. If a keyword with
+// the same name has been interned in this engine before, the same
+// srn_value_t* is returned. Otherwise the value is built, registered in the
+// engine wide keyword table, and returned. This function is thread safe, via
+// the `keywords_lock`.
+[[gnu::nonnull(1, 2)]] srn_value_t *
+srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata,
+                          const char *name);

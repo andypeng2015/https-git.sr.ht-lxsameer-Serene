@@ -37,18 +37,17 @@ size_t srn_string_length(const srn_string_t *s) {
 
 srn_string_t *srn_string_copy(srn_context_t *ctx, const srn_string_t *src) {
   PANIC_IF_NULL(ctx);
-  size_t alloc_size  = sizeof(srn_string_t) + src->size;
+  size_t alloc_size = sizeof(srn_string_t) + src->size;
   srn_string_t *copy = srn_allocate(ctx, alloc_size, alignof(srn_string_t));
   memcpy(copy->buffer, src->buffer, src->size);
   copy->size = src->size;
-  copy->len  = src->len;
+  copy->len = src->len;
   return copy;
 }
 
 bool srn_string_is_empty(const srn_string_t *s) { return s->len == 0; }
 
-srn_value_ref srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                              const char *src) {
+srn_value_t *srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata, const char *src) {
   PANIC_IF_NULL(ctx);
   size_t size = strnlen(src, SRN_STRING_MAX_LEN);
   if (size == SRN_STRING_MAX_LEN) {
@@ -59,19 +58,18 @@ srn_value_ref srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata,
 
   // The one is there for '\0'. We include the null terminator to have easier
   // time dealing with C strings
-  size_t alloc_size    = sizeof(srn_string_t) + size + 1;
+  size_t alloc_size = sizeof(srn_string_t) + size + 1;
   srn_string_t *string = srn_allocate(ctx, alloc_size, alignof(srn_string_t));
   // For now we only handle ASCII, but when we implement WTF8 we should
   // handel len here
 
-  string->len  = size;
+  string->len = size;
   string->size = size + 1; // Again null terminator
   memcpy(&string->buffer, src, size);
   // Inject the null terminator at the end of the buffer to make it C friendly
   string->buffer[string->len] = '\0';
 
-  srn_value_ref string_value =
-      srn_value_make(ctx, VString, metadata, (void *)string);
+  srn_value_t *string_value = srn_value_make(ctx, VString, metadata, (void *)string);
   return string_value;
 }
 

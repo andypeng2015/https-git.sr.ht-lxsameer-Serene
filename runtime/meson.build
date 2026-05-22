@@ -154,6 +154,12 @@ runtime_files = files(
   'rt/symbols.c',
   'rt/protocols.c',
   'rt/core.c',
+  'rt/pairs.c',
+  'rt/keywords.c',
+  'rt/seqs.c',
+  'rt/maps.c',
+  'rt/sets.c',
+  'rt/print.c',
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
   'rt/mm/default.c',
@@ -175,6 +181,36 @@ pkg.generate(
   name: 'serene.runtime',
   version: version,
 )
+
+chaos_files = files(
+  'chaos/reader.c',
+)
+
+libchaos = static_library(
+  'libchaos',
+  runtime_files,
+  chaos_files,
+  install : true,
+  dependencies: deps,
+  include_directories: runtime_include_path,
+)
+
+chaos = executable(
+  'chaos',
+  'chaos/main.c',
+  link_with: libchaos,
+  include_directories: runtime_include_path,
+)
+
+pkg.generate(
+  libchaos,
+  name: 'serene.runtime',
+  version: version,
+)
+
+if get_option('with-tests').enabled()
+  subdir('tests')
+endif
 
 
 summary({

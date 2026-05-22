@@ -24,6 +24,7 @@
 #include "hashmap_tests.h"
 #include "mm_tests.h"
 #include "ns_tests.h"
+#include "reader_tests.h"
 #include "seq_tests.h"
 #include "symbol_tests.h"
 #include "value_tests.h"
@@ -48,6 +49,7 @@ TEST_LIST = {
     HMAP_TESTS(ENTRY),
     NS_TESTS(ENTRY),
     SYMBOL_TESTS(ENTRY),
-    VALUE_TESTS(ENTRY){NULL, NULL},
+    VALUE_TESTS(ENTRY) READER_TESTS(ENTRY),
+    {NULL, NULL},
 
 };

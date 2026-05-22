@@ -18,12 +18,20 @@
 
 #pragma once
 
+#include "serene/rt/engine.h"
+
 typedef struct srn_context_t srn_context_t;
 typedef struct srn_value_t srn_value_t;
-typedef struct srn_value_t *srn_value_ref;
+
 // TODO(lxsameer): This is a short term solution. We need to implement protocols
 // in Serene and use them to implement `eq` functionality.
 
 // Check to values for equality. Return a boolean
-srn_value_ref srn_value_eq(srn_context_t *ctx, const srn_value_ref a,
-                           const srn_value_ref b);
+srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a,
+                          const srn_value_t *b);
+
+// Compute the xxHash32 of a value using the engine seed. The invariant
+// srn_value_eq(a, b) == true_v  =>  srn_value_hash(a) == srn_value_hash(b)
+// must hold for every tag.
+[[gnu::nonnull(1, 2)]]
+srn_hash_t srn_value_hash(srn_context_t *ctx, const srn_value_t *v);

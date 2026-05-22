@@ -41,8 +41,8 @@ static void test_namespace_registeration() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
 
-  srn_value_ref name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
-  srn_value_ref ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
+  srn_value_t *name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
+  srn_value_t *ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
 
   TEST_CHECK(TYPE(ns) == VNamespace);
   srn_error_t *err = srn_context_register_namespace(ctx, AS_NS(ns));

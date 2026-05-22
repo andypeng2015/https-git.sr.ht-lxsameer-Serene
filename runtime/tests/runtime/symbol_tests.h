@@ -34,10 +34,10 @@ static void test_symbol_make() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
 
-  srn_value_ref name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
-  srn_value_ref ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
-  srn_value_ref symbol_name = srn_string_make(ctx, &absurd_metadata, "foo");
-  srn_value_ref sym =
+  srn_value_t *name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
+  srn_value_t *ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
+  srn_value_t *symbol_name = srn_string_make(ctx, &absurd_metadata, "foo");
+  srn_value_t *sym =
       srn_symbol_make(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(symbol_name));
 
   TEST_CHECK(IS_A(sym, VSymbol));
@@ -53,25 +53,25 @@ static void test_symbol_intern() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
 
-  srn_value_ref name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
-  srn_value_ref symname = srn_string_make(ctx, &absurd_metadata, "foo");
+  srn_value_t *name    = srn_string_make(ctx, &absurd_metadata, "serene.tests");
+  srn_value_t *symname = srn_string_make(ctx, &absurd_metadata, "foo");
 
-  srn_value_ref ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
+  srn_value_t *ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
   TEST_CHECK(ns->type == VNamespace);
 
-  srn_value_ref symbol =
+  srn_value_t *symbol =
       srn_symbol_intern(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(symname));
 
   TEST_CHECK(AS_NS(ns)->sym_table.len == 1);
   TEST_CHECK(IS_A(symbol, VSymbol));
   TEST_CHECK(srn_string_eq(AS_SYMBOL(symbol)->name, AS_STRING(symname)));
 
-  srn_value_ref symbol1 =
+  srn_value_t *symbol1 =
       srn_symbol_intern(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(symname));
   TEST_CHECK(AS_NS(ns)->sym_table.len == 1);
   TEST_CHECK(IS_A(symbol1, VSymbol));
   TEST_CHECK(srn_string_eq(AS_SYMBOL(symbol1)->name, AS_STRING(symname)));
-  srn_value_ref check = srn_value_eq(ctx, symbol, symbol1);
+  srn_value_t *check = srn_value_eq(ctx, symbol, symbol1);
   TEST_CHECK(IS_TRUE(check));
 
   RELEASE_CONTEXT(ctx);
@@ -82,18 +82,14 @@ static void test_gensym() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
 
-  srn_value_ref name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
-  srn_value_ref ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
+  srn_value_t *name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
+  srn_value_t *ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
 
-  srn_value_ref sym1 =
-      srn_symbol_gen(ctx, &absurd_metadata, AS_NS(ns), nullptr);
-  srn_value_ref sym2 =
-      srn_symbol_gen(ctx, &absurd_metadata, AS_NS(ns), nullptr);
+  srn_value_t *sym1 = srn_symbol_gen(ctx, &absurd_metadata, AS_NS(ns), nullptr);
+  srn_value_t *sym2 = srn_symbol_gen(ctx, &absurd_metadata, AS_NS(ns), nullptr);
 
-  srn_value_ref sym1_name =
-      srn_string_make(ctx, &absurd_metadata, "gensym_101");
-  srn_value_ref sym2_name =
-      srn_string_make(ctx, &absurd_metadata, "gensym_102");
+  srn_value_t *sym1_name = srn_string_make(ctx, &absurd_metadata, "gensym_101");
+  srn_value_t *sym2_name = srn_string_make(ctx, &absurd_metadata, "gensym_102");
 
   // gensym should intern the symbol
   TEST_CHECK(AS_NS(ns)->sym_table.len == 2);

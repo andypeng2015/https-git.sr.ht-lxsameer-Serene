@@ -14,6 +14,9 @@ Checks: >
   clang-misra-*,
   google-*,
   llvm-*,
+  -bugprone-easily-*,
+  -misc-no-rec*,
+  -readability-identifier-length,
 
 WarningsAsErrors: >
   clang-analyzer-*,

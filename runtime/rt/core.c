@@ -21,8 +21,8 @@
 #include "serene/rt/context.h"
 #include "serene/utils.h"
 
-srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag,
-                            srn_metadata_t *metadata, void *payload) {
+srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag, srn_metadata_t *metadata,
+                            void *payload) {
   PANIC_IF_NULL(ctx);
 
   switch (tag) {
@@ -36,24 +36,26 @@ srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag,
     break;
   }
 
-  srn_value_ref v = ALLOC(ctx, srn_value_t);
-  v->type         = tag;
-  v->metadata     = metadata;
+  srn_value_t *v = ALLOC(ctx, srn_value_t);
+  v->type = tag;
+  v->metadata = metadata;
 
   // At this point payload should not be null
   PANIC_IF_NULL(payload);
 
   switch (tag) {
   case VI64:
-    v->as.i64 = *(int *)payload;
+    v->as.i64 = *(int64_t *)payload;
     break;
   case VF64:
     v->as.f64 = *(double *)payload;
     break;
   case VList:
-    PANIC("Not implemented");
+    v->as.pair = (srn_pair_t *)payload;
+    break;
   case VSeq:
-    PANIC("Not implemented");
+    v->as.seq = (srn_seq_t *)payload;
+    break;
   case VQuote:
     PANIC("Not implemented");
   case VClosure:
@@ -66,6 +68,15 @@ srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag,
     break;
   case VSymbol:
     v->as.symbol = (srn_symbol_t *)payload;
+    break;
+  case VKeyword:
+    v->as.keyword = (srn_keyword_t *)payload;
+    break;
+  case VMap:
+    v->as.map = (srn_map_t *)payload;
+    break;
+  case VSet:
+    v->as.set = (srn_set_t *)payload;
     break;
   case VError:
     v->as.error = (srn_error_t *)payload;

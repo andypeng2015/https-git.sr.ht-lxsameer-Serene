@@ -34,14 +34,19 @@ typedef struct srn_error_t srn_error_t;
 typedef struct srn_namespace_t srn_namespace_t;
 typedef struct srn_string_t srn_string_t;
 typedef struct srn_symbol_t srn_symbol_t;
-typedef srn_value_t *srn_value_ref;
+typedef struct srn_pair_t srn_pair_t;
+typedef struct srn_keyword_t srn_keyword_t;
+typedef struct srn_seq_t srn_seq_t;
+typedef struct srn_map_t srn_map_t;
+typedef struct srn_set_t srn_set_t;
+
 // -----------------------------------------------------------------------------
 // Internal ABI
 // In C we can't mark fastcc portably; we treat codeptrs as plain fn ptrs.
 // LLVM IR will set calling convention = fastcc on definitions & calls.
 // -----------------------------------------------------------------------------
-typedef srn_value_ref (*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv,
-                                     uint32_t argc);
+typedef srn_value_t *(*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv,
+                                    uint32_t argc);
 
 typedef struct srn_src_location_t {
   // ID of the source buffer that is registered with the source manager
@@ -67,7 +72,6 @@ static srn_metadata_t absurd_metadata = {nullptr, nullptr};
 // This is type will be represented in LLVM like:
 // %srn_value_t = type { i64, ptr, i64 } ; { tag, loc, payload }
 // -----------------------------------------------------------------------------
-
 typedef enum srn_value_tag_e : size_t {
   VNil = 0,
   VTrue,
@@ -81,6 +85,9 @@ typedef enum srn_value_tag_e : size_t {
   VNamespace,
   VString,
   VSymbol,
+  VKeyword,
+  VMap,
+  VSet,
   // VError should be last
   VError,
 } srn_value_tag_t;
@@ -99,10 +106,16 @@ typedef struct srn_value_t {
     srn_string_t *string;
     srn_symbol_t *symbol;
     srn_error_t *error;
+    srn_pair_t *pair;
+    srn_keyword_t *keyword;
+    srn_seq_t *seq;
+    srn_map_t *map;
+    srn_set_t *set;
   } as;
 } srn_value_t;
 
-_Static_assert(sizeof(((srn_value_ref)0)->as) == 8,
+#define SIZE_OF_VALUE_PALYLOAD 8
+_Static_assert(sizeof(((srn_value_t *)0)->as) == SIZE_OF_VALUE_PALYLOAD,
                "srn_value_t's union has the wrong size");
 
 static srn_value_t nil_v   = {.type = VNil};
@@ -123,6 +136,11 @@ static srn_value_t false_v = {.type = VFalse};
 #define AS_STRING(value_ref)  ((value_ref)->as.string)
 #define AS_SYMBOL(value_ref)  ((value_ref)->as.symbol)
 #define AS_ERROR(value_ref)   ((value_ref)->as.error)
+#define AS_PAIR(value_ref)    ((value_ref)->as.pair)
+#define AS_KEYWORD(value_ref) ((value_ref)->as.keyword)
+#define AS_SEQ(value_ref)     ((value_ref)->as.seq)
+#define AS_MAP(value_ref)     ((value_ref)->as.map)
+#define AS_SET(value_ref)     ((value_ref)->as.set)
 
 // Creates a new serene value. We always heap allocate the values. So, ANY value
 // creation should go through this function

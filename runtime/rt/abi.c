@@ -18,17 +18,12 @@
 
 #include "serene/rt/abi.h"
 
-#include <stdio.h>
-#include <stdlib.h>
-
-#include "config.h"
 #include "serene/rt/closures.h"
 #include "serene/rt/context.h"
 #include "serene/rt/core.h"
 #include "serene/utils.h"
 
-srn_value_ref srn_apply_c(srn_context_t *ctx, srn_value_ref fn,
-                          srn_value_ref argv, uint32_t argc) {
+srn_value_t *srn_apply_c(srn_context_t *ctx, srn_value_t *fn, srn_value_t *argv, uint32_t argc) {
   if (IS_A(fn, VClosure)) {
     PANIC_WITH_CTX(ctx, "apply: not a function");
   }
@@ -37,27 +32,25 @@ srn_value_ref srn_apply_c(srn_context_t *ctx, srn_value_ref fn,
     PANIC_WITH_CTX(ctx, "Not a closure value");
   }
   srn_fnptr_t fnptr = cl->fn;
-  // Internal fn type is (srn_context_t*, srn_value_ref*, u32) -> srn_value_ref
+  // Internal fn type is (srn_context_t*, srn_value_t**, u32) -> srn_value_t*
   // using fastcc in IR, but here it's just a plain function pointer; call
   // through.
   return fnptr(ctx, argv, argc);
 }
 
-srn_value_ref srn_call_cprimitive(srn_context_t *ctx, srn_cprim_fn_t f,
-                                  srn_value_ref argv, uint32_t argc) {
+srn_value_t *srn_call_cprimitive(srn_context_t *ctx, srn_cprim_fn_t f, srn_value_t *argv,
+                                 uint32_t argc) {
   return f(ctx, argv, argc);
 }
 
-srn_value_ref srn_call0(srn_context_t *ctx, srn_value_ref fun) {
+srn_value_t *srn_call0(srn_context_t *ctx, srn_value_t *fun) {
   return srn_apply_c(ctx, fun, nullptr, 0);
 }
-srn_value_ref srn_call1(srn_context_t *ctx, srn_value_ref fun,
-                        srn_value_ref a0) {
-  srn_value_ref argv[1] = {a0};
-  return srn_apply_c(ctx, fun, (srn_value_ref)argv, 1);
+srn_value_t *srn_call1(srn_context_t *ctx, srn_value_t *fun, srn_value_t *a0) {
+  srn_value_t *argv[1] = {a0};
+  return srn_apply_c(ctx, fun, (srn_value_t *)argv, 1);
 }
-srn_value_ref srn_call2(srn_context_t *ctx, srn_value_ref fun, srn_value_ref a0,
-                        srn_value_ref a1) {
-  srn_value_ref argv[2] = {a0, a1};
-  return srn_apply_c(ctx, fun, (srn_value_ref)argv, 2);
+srn_value_t *srn_call2(srn_context_t *ctx, srn_value_t *fun, srn_value_t *a0, srn_value_t *a1) {
+  srn_value_t *argv[2] = {a0, a1};
+  return srn_apply_c(ctx, fun, (srn_value_t *)argv, 2);
 }
