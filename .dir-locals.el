@@ -8,6 +8,7 @@
                                          (project-root (project-current))))))))
  (c-ts-mode . ((eval . (progn
                          (define-key c-ts-mode-map (kbd "C-c C-a") #'eglot-code-actions)
+                         (flycheck-mode -1)
                          (setq compile-command
                                (format "meson compile -C %s/build"
                                        (project-root (project-current))))))))
