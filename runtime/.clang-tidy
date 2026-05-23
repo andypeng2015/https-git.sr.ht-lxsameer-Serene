@@ -17,6 +17,7 @@ Checks: >
   -bugprone-easily-*,
   -misc-no-rec*,
   -readability-identifier-length,
+  -readability-function-cognitive-comp*,
 
 WarningsAsErrors: >
   clang-analyzer-*,

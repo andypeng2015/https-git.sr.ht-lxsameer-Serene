@@ -49,8 +49,7 @@ static void test_namespace_registeration() {
 
   TEST_CHECK(err == nullptr);
 
-  TEST_CHECK(ctx->engine->namespaces != nullptr);
-  TEST_CHECK(ctx->engine->namespaces->len == 1);
+  TEST_CHECK(ctx->engine->namespaces.len == 1);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);

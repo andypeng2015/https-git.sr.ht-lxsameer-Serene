@@ -98,11 +98,12 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
   engine->mm = mm;
 
   engine->jit = srn_jit_make(mm);
-  // Since we have no context yet, we set it to null and later on with the first
-  // insert we will populate it.
-  engine->namespaces = nullptr;
+  // Both registries start empty. An empty hmap_t is just {.len = 0,
+  // .root = nullptr} and matches what hmap_empty would return, so we can
+  // initialize them inline without needing a context here.
+  engine->namespaces = (hmap_t){.len = 0, .root = nullptr};
   srn_spinlock_init(&engine->ns_lock);
-  engine->keywords = nullptr;
+  engine->keywords = (hmap_t){.len = 0, .root = nullptr};
   srn_spinlock_init(&engine->keywords_lock);
   atomic_init(&engine->object_id_counter, ENGINE_FIRST_OBJECT_ID);
 
@@ -138,14 +139,12 @@ srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metad
 
   srn_spinlock_lock(&engine->keywords_lock);
 
-  // Fast path: a keyword with this name already exists.
-  if (engine->keywords != nullptr) {
-    hmap_key_t lookup = {.data = (void *)name, .len = name_len};
-    void *found = hmap_lookup(ctx, engine->keywords, &lookup, nullptr);
-    if (found != nullptr) {
-      srn_spinlock_unlock(&engine->keywords_lock);
-      return (srn_value_t *)found;
-    }
+  // Fast path: return any existing entry under the same name.
+  hmap_key_t lookup = {.data = (void *)name, .len = name_len};
+  void *found = hmap_lookup(ctx, &engine->keywords, &lookup, nullptr);
+  if (found != nullptr) {
+    srn_spinlock_unlock(&engine->keywords_lock);
+    return (srn_value_t *)found;
   }
 
   if (name_len == SRN_STRING_MAX_LEN) {
@@ -178,24 +177,13 @@ srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metad
   v->metadata = metadata;
   v->as.keyword = kw;
 
-  // Lazily allocate the engine-level intern table on first insert. The
-  // hmap_t header lives in immortal memory so it survives any context. The
-  // hmap nodes themselves are still allocated through `ctx`, mirroring the
-  // namespace registry's lifetime behavior.
-  if (engine->keywords == nullptr) {
-    engine->keywords = srn_mm_immortal_allocate_aligned(mm, sizeof(hmap_t), alignof(hmap_t));
-    hmap_t empty = hmap_empty(ctx);
-    memcpy(engine->keywords, &empty, sizeof(hmap_t));
-  }
-
   // The hmap_key_t holds a pointer to the key bytes, not a copy of them.
   // Both the key struct and its bytes must outlive any context, so allocate
   // the key struct immortally and point it at the interned name buffer.
   hmap_key_t *k = srn_mm_immortal_allocate(mm, hmap_key_t);
   k->data = (void *)name_str->buffer;
   k->len = name_str->len;
-  hmap_t updated = hmap_insert(ctx, engine->keywords, k, (void *)v);
-  memcpy(engine->keywords, &updated, sizeof(hmap_t));
+  engine->keywords = hmap_insert(ctx, &engine->keywords, k, (void *)v);
 
   srn_spinlock_unlock(&engine->keywords_lock);
   return v;

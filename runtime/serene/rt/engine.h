@@ -21,6 +21,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "serene/rt/impl/hashmap.h"
 #include "serene/utils.h"
 
 #define SRN_HASH_TYPE uint32_t
@@ -80,13 +81,13 @@ typedef struct srn_engine_t {
   // A hashmap that maps namespace names to their value. When operating on
   // this map, e.g. inserting a namespace which will lead to a new `hmap_t`
   // make sure to lock the spinlock.
-  hmap_t *namespaces;
+  hmap_t namespaces;
   srn_spinlock_t ns_lock;
 
   // Engine wide intern table for keywords. Keys are the keyword name bytes;
   // values are the interned srn_value_t* (with tag VKeyword). Lock before
   // any lookup-then-insert.
-  hmap_t *keywords;
+  hmap_t keywords;
   srn_spinlock_t keywords_lock;
 
 } srn_engine_t;
