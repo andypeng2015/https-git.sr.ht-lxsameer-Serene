@@ -22,9 +22,39 @@
 #include "serene/rt/engine.h"
 #include "serene/rt/errors.h"
 #include "serene/rt/impl/hashmap.h"
-#include "serene/rt/pairs.h"
 #include "serene/rt/protocols.h"
 #include "serene/utils.h"
+
+static bool srn_vmap_cmp(srn_context_t *ctx, const hmap_key_t *a, const hmap_key_t *b) {
+  srn_value_t *va = (srn_value_t *)a->data;
+  srn_value_t *vb = (srn_value_t *)b->data;
+  srn_value_t *res = srn_value_eq(ctx, va, vb);
+  switch (TYPE(res)) {
+  case VFalse:
+    return false;
+  case VTrue:
+    return true;
+  default:
+    PANIC("Should never happen");
+  }
+}
+
+[[gnu::nonnull(1)]]
+static hmap_hash_t srn_vmap_hash(srn_context_t *ctx, const hmap_key_t *k) {
+  PANIC_IF_NULL(k);
+  PANIC_IF_NULL(k->data);
+  srn_value_t *v = (srn_value_t *)k->data;
+
+  PANIC_IF_NULL(v);
+  return srn_value_hash(ctx, v);
+}
+
+static const hmap_control_t value_map = {
+    .cmp = &srn_vmap_cmp,
+    .hash = &srn_vmap_hash,
+    .insert = hmap_insert_ctl,
+    .lookup = hmap_lookup_ctl,
+};
 
 srn_value_t *srn_map_empty(srn_context_t *ctx, srn_metadata_t *metadata) {
   PANIC_IF_NULL(ctx);
@@ -39,22 +69,16 @@ srn_value_t *srn_map_assoc(srn_context_t *ctx, srn_metadata_t *metadata, srn_val
   PANIC_IF_NULL(map);
   PANIC_IF_NULL(key);
   PANIC_IF_NULL(value);
+
   if (!IS_A(map, VMap)) {
     return srn_errors_make_error(ctx, metadata, ABSURD, "expected a map");
   }
 
-  // The hmap key is the value's xxhash32. Hash collisions silently merge two
-  // distinct keys; acceptable for now (move to xxhash64 if collisions bite).
-  srn_hash_t *h = ALLOC(ctx, srn_hash_t);
-  *h = srn_value_hash(ctx, key);
-  hmap_key_t *k = hmap_make_key(ctx, h, sizeof(*h));
-
-  // Store the original (key, value) pair so iteration / lookup can recover
-  // the user-visible key.
-  srn_value_t *entry = srn_pair_make(ctx, metadata, key, value);
+  hmap_key_t *k = hmap_make_key(ctx, key, sizeof(*key));
 
   srn_map_t *old = AS_MAP(map);
   srn_map_t *neu = ALLOC(ctx, srn_map_t);
-  neu->inner = hmap_insert(ctx, &old->inner, k, (void *)entry);
+
+  neu->inner = value_map.insert(&value_map, ctx, &old->inner, k, value);
   return srn_value_make(ctx, VMap, metadata, (void *)neu);
 }

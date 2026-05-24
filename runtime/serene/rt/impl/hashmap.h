@@ -96,6 +96,20 @@ typedef struct hmap_t {
   hmap_node_t *root;
 } hmap_t;
 
+// If we ever want to modify some of these behaviours for a new instance
+// of hashmap, we should use this control type.
+typedef struct hmap_control_t {
+  bool (*cmp)(srn_context_t *ctx, const hmap_key_t *a, const hmap_key_t *b);
+  hmap_hash_t (*hash)(srn_context_t *ctx, const hmap_key_t *k);
+  hmap_t (*insert)(const struct hmap_control_t *ctl, srn_context_t *ctx,
+                   const hmap_t *hmap, hmap_key_t *k, void *v);
+  void *(*lookup)(const struct hmap_control_t *ctl, srn_context_t *ctx,
+                  const hmap_t *hmap, const hmap_key_t *k, void *default_value);
+
+} hmap_control_t;
+
+extern hmap_control_t hmap_default_control;
+
 // Create, initialize and return a new hashmap
 [[nodiscard]] [[gnu::nonnull(1)]] hmap_t hmap_empty(srn_context_t *ctx);
 // Insert the given key `k` with the value `v` in the given hash `hmap` and
@@ -104,6 +118,12 @@ typedef struct hmap_t {
 // mutate the old map.
 [[nodiscard]] [[gnu::nonnull(1, 2, 3)]] hmap_t
 hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k, void *v);
+
+// Just like the `hmap_insert` function but, it receives a `hmap_control_t` to
+// customize the comparison and hashing function.
+[[nodiscard]] [[gnu::nonnull(1, 2, 3)]]
+hmap_t hmap_insert_ctl(const hmap_control_t *ctl, srn_context_t *ctx,
+                       const hmap_t *hmap, hmap_key_t *k, void *v);
 
 // Lookup the given `k` in the given `hmap` and return the value if it's been
 // found. Otherwise return the `default_value` value. Since a `nullptr` is a
@@ -114,6 +134,11 @@ hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k, void *v);
 void *hmap_lookup(srn_context_t *ctx, const hmap_t *hmap, const hmap_key_t *k,
                   void *default_value);
 
+// Just like the `hmap_lookup` function but, it receives a `hmap_control_t` to
+// customize the comparison and hashing function.
+void *hmap_lookup_ctl(const hmap_control_t *ctl, srn_context_t *ctx,
+                      const hmap_t *hmap, const hmap_key_t *k,
+                      void *default_value);
 // This is a simple hack to mock the hash function during tests to force a high
 // collision hashing function. Outside of tests, this will be a wrapper around
 // `srn_hash`.

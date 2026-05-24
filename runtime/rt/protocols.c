@@ -134,20 +134,18 @@ static inline srn_hash_t combine2(srn_engine_t *engine, srn_hash_t a, srn_hash_t
 srn_hash_t srn_value_hash(srn_context_t *ctx, const srn_value_t *v) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(v);
+
   srn_engine_t *engine = ctx->engine;
 
   switch (v->type) {
   case VNil: {
-    const uint8_t b = 0;
-    return srn_hash(engine, &b, sizeof(b));
+    return 0;
   }
   case VTrue: {
-    const uint8_t b = 1;
-    return srn_hash(engine, &b, sizeof(b));
+    return 1;
   }
   case VFalse: {
-    const uint8_t b = 2;
-    return srn_hash(engine, &b, sizeof(b));
+    return 2;
   }
 
   case VI64: {
@@ -156,14 +154,8 @@ srn_hash_t srn_value_hash(srn_context_t *ctx, const srn_value_t *v) {
   }
 
   case VF64: {
-    // Normalize -0.0 -> +0.0 (they compare equal under IEEE ==).
     double d = AS_F64(v);
-    uint64_t bits;
-    memcpy(&bits, &d, sizeof(bits));
-    if (d == 0.0) {
-      bits = 0;
-    }
-    return srn_hash(engine, &bits, sizeof(bits));
+    return srn_hash(engine, &d, sizeof(d));
   }
 
   case VString: {

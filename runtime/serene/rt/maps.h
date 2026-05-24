@@ -19,6 +19,8 @@
 
 #include "serene/rt/core.h"
 #include "serene/rt/impl/hashmap.h"
+#include "serene/rt/protocols.h"
+#include "serene/utils.h"
 
 typedef struct srn_context_t srn_context_t;
 
@@ -27,6 +29,25 @@ typedef struct srn_context_t srn_context_t;
 typedef struct srn_map_t {
   hmap_t inner;
 } srn_map_t;
+
+// ---------------------------------------------------------------------------
+// Lifetime contract for keys and values
+//
+// srn_map_assoc does NOT copy `key` or `value`. The underlying hmap stores
+// the caller-supplied srn_value_t* directly: the key sits inside an
+// hmap_key_t.data pointer, and the value occupies the entry's value slot.
+// Both pointers must remain valid for at least as long as the map itself.
+//
+// In practice this means: every key and value placed in a map must live in
+// a memory chain whose lifetime is equal to or longer than the chain that
+// holds the map. Interned values (keywords, namespaces) live in
+// engine immortal memory and are always safe. Values allocated inside a
+// short lived chain (per form, per call) must not be stored in a map whose
+// chain outlasts them, or the map will dangle.
+//
+// The runtime does not detect violations of this rule. A dangling key or
+// value silently corrupts later lookups and iterations.
+// ---------------------------------------------------------------------------
 
 [[gnu::nonnull(1)]] srn_value_t *srn_map_empty(srn_context_t *ctx,
                                                srn_metadata_t *metadata);
