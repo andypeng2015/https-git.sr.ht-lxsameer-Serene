@@ -75,9 +75,6 @@ srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag, srn_metadat
   case VMap:
     v->as.map = (srn_map_t *)payload;
     break;
-  case VSet:
-    v->as.set = (srn_set_t *)payload;
-    break;
   case VError:
     v->as.error = (srn_error_t *)payload;
     break;

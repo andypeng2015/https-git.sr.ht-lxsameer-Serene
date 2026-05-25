@@ -21,7 +21,7 @@
 typedef struct srn_context_t srn_context_t;
 
 // Print a value to `out` in its S-expression form. Atoms round-trip with the
-// reader; compounds without a public iterator (VMap, VSet) print as opaque
+// reader; compounds without a public iterator (VMap) print as opaque
 // placeholders for now.
 [[gnu::nonnull(1, 2, 3)]]
 void srn_value_print(FILE *out, srn_context_t *ctx, const srn_value_t *v);

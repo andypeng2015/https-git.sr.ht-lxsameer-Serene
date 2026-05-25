@@ -24,7 +24,6 @@
 #include "serene/rt/namespaces.h"
 #include "serene/rt/pairs.h"
 #include "serene/rt/seqs.h"
-#include "serene/rt/sets.h"
 #include "serene/rt/strings.h"
 #include "serene/rt/symbols.h"
 #include "serene/utils.h"
@@ -448,53 +447,10 @@ static srn_value_t *read_map(chaos_reader_t *r) {
   return m;
 }
 
-// ---------------------------------------------------------------------------
-// Set  #{a b c}  →  srn_set
-//
-// Called from the '#' dispatch; the '#' has already been consumed and the
-// caller passes the position of the '#' so the span starts there.
-// ---------------------------------------------------------------------------
-
-static srn_value_t *read_set_body(chaos_reader_t *r, uint16_t start_line, uint16_t start_col,
-                                  size_t start_pos) {
-  advance(r); // consume '{'
-
-  srn_metadata_t *md = make_metadata(r, start_line, start_col, 0);
-  srn_value_t *set = srn_set_empty(r->ctx, md);
-
-  for (;;) {
-    skip_ws_and_comments(r);
-    if (at_eof(r)) {
-      return set_error(r, "unterminated set");
-    }
-    if (peek(r) == '}') {
-      advance(r);
-      break;
-    }
-    srn_value_t *elem = read_form(r);
-    if (elem == nullptr) {
-      return nullptr;
-    }
-    set = srn_set_conj(r->ctx, md, set, elem);
-    if (IS_A(set, VError)) {
-      return set;
-    }
-  }
-
-  md->loc->len = (uint16_t)(r->pos - start_pos);
-  return set;
-}
-
 static srn_value_t *read_dispatch(chaos_reader_t *r) {
-  uint16_t start_line = r->line;
-  uint16_t start_col = r->col;
-  size_t start_pos = r->pos;
   advance(r); // consume '#'
   if (at_eof(r)) {
     return set_error(r, "unexpected EOF after '#'");
-  }
-  if (peek(r) == '{') {
-    return read_set_body(r, start_line, start_col, start_pos);
   }
   return set_error(r, "unsupported dispatch macro");
 }

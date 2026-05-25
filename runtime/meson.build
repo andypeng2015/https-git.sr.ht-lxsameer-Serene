@@ -149,7 +149,6 @@ runtime_files = files(
   'rt/keywords.c',
   'rt/seqs.c',
   'rt/maps.c',
-  'rt/sets.c',
   'rt/print.c',
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',

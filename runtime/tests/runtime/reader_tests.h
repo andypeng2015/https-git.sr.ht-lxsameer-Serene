@@ -21,7 +21,6 @@
 #include <serene/rt/namespaces.h>
 #include <serene/rt/pairs.h>
 #include <serene/rt/seqs.h>
-#include <serene/rt/sets.h>
 #include <serene/rt/strings.h>
 #include <serene/rt/symbols.h>
 
@@ -45,8 +44,6 @@
       X("reader::vector_items", test_reader_vector_items),                   \
       X("reader::map_empty", test_reader_map_empty),                         \
       X("reader::map_items", test_reader_map_items),                         \
-      X("reader::set_empty", test_reader_set_empty),                         \
-      X("reader::set_items", test_reader_set_items),                         \
       X("reader::comments_skipped", test_reader_comments_skipped),           \
       X("reader::commas_are_ws", test_reader_commas_are_ws),                 \
       X("reader::eof", test_reader_eof),                                     \
@@ -342,32 +339,6 @@ static void test_reader_map_items() {
   srn_value_t *v = read_one(&r);
   TEST_CHECK(IS_A(v, VMap));
   TEST_CHECK(AS_MAP(v)->inner.len == 2);
-
-  RELEASE_CONTEXT(ctx);
-  SHUTDOWN_ENGINE(mm, engine);
-}
-
-static void test_reader_set_empty() {
-  MAKE_ENGINE(mm, engine);
-  MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "#{}");
-
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VSet));
-  TEST_CHECK(AS_SET(v)->inner.len == 0);
-
-  RELEASE_CONTEXT(ctx);
-  SHUTDOWN_ENGINE(mm, engine);
-}
-
-static void test_reader_set_items() {
-  MAKE_ENGINE(mm, engine);
-  MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "#{1 2 3}");
-
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VSet));
-  TEST_CHECK(AS_SET(v)->inner.len == 3);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);

@@ -38,7 +38,6 @@ typedef struct srn_pair_t srn_pair_t;
 typedef struct srn_keyword_t srn_keyword_t;
 typedef struct srn_seq_t srn_seq_t;
 typedef struct srn_map_t srn_map_t;
-typedef struct srn_set_t srn_set_t;
 
 // -----------------------------------------------------------------------------
 // Internal ABI
@@ -87,7 +86,6 @@ typedef enum srn_value_tag_e : size_t {
   VSymbol,
   VKeyword,
   VMap,
-  VSet,
   // VError should be last
   VError,
 } srn_value_tag_t;
@@ -110,7 +108,6 @@ typedef struct srn_value_t {
     srn_keyword_t *keyword;
     srn_seq_t *seq;
     srn_map_t *map;
-    srn_set_t *set;
   } as;
 } srn_value_t;
 
@@ -140,7 +137,6 @@ static srn_value_t false_v = {.type = VFalse};
 #define AS_KEYWORD(value_ref) ((value_ref)->as.keyword)
 #define AS_SEQ(value_ref)     ((value_ref)->as.seq)
 #define AS_MAP(value_ref)     ((value_ref)->as.map)
-#define AS_SET(value_ref)     ((value_ref)->as.set)
 
 // Creates a new serene value. We always heap allocate the values. So, ANY value
 // creation should go through this function

@@ -22,7 +22,6 @@
 #include "serene/rt/namespaces.h"
 #include "serene/rt/pairs.h"
 #include "serene/rt/seqs.h"
-#include "serene/rt/sets.h"
 #include "serene/rt/strings.h"
 #include "serene/rt/symbols.h"
 #include "serene/utils.h"
@@ -163,12 +162,6 @@ void srn_value_print(FILE *out, srn_context_t *ctx, const srn_value_t *v) {
     // CHAMT walker is not exposed; show size only for now.
     srn_map_t *m = AS_MAP(v);
     (void)fprintf(out, "#<map size=%zu>", m->inner.len);
-    break;
-  }
-
-  case VSet: {
-    srn_set_t *s = AS_SET(v);
-    (void)fprintf(out, "#<set size=%zu>", s->inner.len);
     break;
   }
 

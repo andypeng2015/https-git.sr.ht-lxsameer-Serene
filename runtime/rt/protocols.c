@@ -27,7 +27,6 @@
 #include "serene/rt/namespaces.h"
 #include "serene/rt/pairs.h"
 #include "serene/rt/seqs.h"
-#include "serene/rt/sets.h"
 #include "serene/rt/strings.h"
 #include "serene/rt/symbols.h"
 #include "serene/utils.h"
@@ -107,9 +106,6 @@ srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a, const srn_va
     // same underlying CHAMT instance. Structural map equality is parked until
     // there's a real need (and a corresponding hmap walker).
     return equality_to_value(AS_MAP(a) == AS_MAP(b));
-
-  case VSet:
-    return equality_to_value(AS_SET(a) == AS_SET(b));
 
   case VClosure:
     return equality_to_value(AS_CLOSURE(a) == AS_CLOSURE(b));
@@ -202,9 +198,6 @@ srn_hash_t srn_value_hash(srn_context_t *ctx, const srn_value_t *v) {
 
   case VMap: {
     PANIC("Hashmaps are not hashable");
-  }
-  case VSet: {
-    PANIC("Sets are not hashable");
   }
 
   case VClosure: {
