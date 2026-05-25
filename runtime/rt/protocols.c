@@ -78,6 +78,7 @@ srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a, const srn_va
     if (srn_value_eq(ctx, pa->car, pb->car) == &false_v) {
       return &false_v;
     }
+
     return srn_value_eq(ctx, pa->cdr, pb->cdr);
   }
 
@@ -177,8 +178,8 @@ srn_hash_t srn_value_hash(srn_context_t *ctx, const srn_value_t *v) {
   }
 
   case VList:
-    // Lists are intentionally not hashable; they can't be used as map/set
-    // keys. Use a seq or other container if you need a hashable sequence.
+    // Lists are intentionally not hashable; they can't be used as map keys.
+    // Use a seq or other container if you need a hashable sequence.
     PANIC("Lists are not hashable");
 
   case VSeq: {
