@@ -51,7 +51,7 @@ srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag, srn_metadat
     v->as.f64 = *(double *)payload;
     break;
   case VList:
-    v->as.pair = (srn_pair_t *)payload;
+    v->as.list = (srn_list_t *)payload;
     break;
   case VSeq:
     v->as.seq = (srn_seq_t *)payload;

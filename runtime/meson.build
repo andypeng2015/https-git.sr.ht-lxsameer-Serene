@@ -145,7 +145,7 @@ runtime_files = files(
   'rt/symbols.c',
   'rt/protocols.c',
   'rt/core.c',
-  'rt/pairs.c',
+  'rt/lists.c',
   'rt/keywords.c',
   'rt/seqs.c',
   'rt/maps.c',

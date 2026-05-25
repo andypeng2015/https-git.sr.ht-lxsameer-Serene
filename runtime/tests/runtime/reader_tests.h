@@ -17,9 +17,9 @@
 
 #include <serene/rt/core.h>
 #include <serene/rt/keywords.h>
+#include <serene/rt/lists.h>
 #include <serene/rt/maps.h>
 #include <serene/rt/namespaces.h>
-#include <serene/rt/pairs.h>
 #include <serene/rt/seqs.h>
 #include <serene/rt/strings.h>
 #include <serene/rt/symbols.h>
@@ -249,17 +249,16 @@ static void test_reader_list_items() {
   srn_value_t *v = read_one(&r);
   TEST_CHECK(IS_A(v, VList));
 
-  srn_pair_t *p = AS_PAIR(v);
-  TEST_CHECK(IS_A(p->car, VI64) && AS_I64(p->car) == 1);
-  TEST_CHECK(IS_A(p->cdr, VList));
+  srn_list_t *l = AS_LIST(v);
+  TEST_CHECK(l->len == 3);
 
-  p = AS_PAIR(p->cdr);
-  TEST_CHECK(IS_A(p->car, VI64) && AS_I64(p->car) == 2);
-  TEST_CHECK(IS_A(p->cdr, VList));
-
-  p = AS_PAIR(p->cdr);
-  TEST_CHECK(IS_A(p->car, VI64) && AS_I64(p->car) == 3);
-  TEST_CHECK(IS_NIL(p->cdr));
+  srn_list_node_t *n = l->head;
+  TEST_CHECK(IS_A(n->value, VI64) && AS_I64(n->value) == 1);
+  n = n->next;
+  TEST_CHECK(IS_A(n->value, VI64) && AS_I64(n->value) == 2);
+  n = n->next;
+  TEST_CHECK(IS_A(n->value, VI64) && AS_I64(n->value) == 3);
+  TEST_CHECK(n->next == nullptr);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -273,16 +272,18 @@ static void test_reader_list_nested() {
   srn_value_t *v = read_one(&r);
   TEST_CHECK(IS_A(v, VList));
 
-  srn_pair_t *outer = AS_PAIR(v);
-  TEST_CHECK(IS_A(outer->car, VSymbol));
+  srn_list_t *outer = AS_LIST(v);
+  TEST_CHECK(outer->len == 3);
+  TEST_CHECK(IS_A(outer->head->value, VSymbol));
 
-  srn_pair_t *second = AS_PAIR(outer->cdr);
-  TEST_CHECK(IS_A(second->car, VList));
+  srn_value_t *second = outer->head->next->value;
+  TEST_CHECK(IS_A(second, VList));
 
-  srn_pair_t *inner = AS_PAIR(second->car);
-  TEST_CHECK(IS_A(inner->car, VSymbol));
-  TEST_CHECK(AS_SYMBOL(inner->car)->name->len == 1);
-  TEST_CHECK(AS_SYMBOL(inner->car)->name->buffer[0] == 'b');
+  srn_list_t *inner = AS_LIST(second);
+  TEST_CHECK(inner->len == 2);
+  TEST_CHECK(IS_A(inner->head->value, VSymbol));
+  TEST_CHECK(AS_SYMBOL(inner->head->value)->name->len == 1);
+  TEST_CHECK(AS_SYMBOL(inner->head->value)->name->buffer[0] == 'b');
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -374,12 +375,12 @@ static void test_reader_commas_are_ws() {
 
   srn_value_t *v = read_one(&r);
   TEST_CHECK(IS_A(v, VList));
-  srn_pair_t *p = AS_PAIR(v);
-  TEST_CHECK(AS_I64(p->car) == 1);
-  p = AS_PAIR(p->cdr);
-  TEST_CHECK(AS_I64(p->car) == 2);
-  p = AS_PAIR(p->cdr);
-  TEST_CHECK(AS_I64(p->car) == 3);
+  srn_list_node_t *n = AS_LIST(v)->head;
+  TEST_CHECK(AS_I64(n->value) == 1);
+  n = n->next;
+  TEST_CHECK(AS_I64(n->value) == 2);
+  n = n->next;
+  TEST_CHECK(AS_I64(n->value) == 3);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);

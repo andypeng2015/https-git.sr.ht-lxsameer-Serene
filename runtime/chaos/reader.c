@@ -20,9 +20,9 @@
 #include "serene/rt/context.h"
 #include "serene/rt/core.h"
 #include "serene/rt/keywords.h"
+#include "serene/rt/lists.h"
 #include "serene/rt/maps.h"
 #include "serene/rt/namespaces.h"
-#include "serene/rt/pairs.h"
 #include "serene/rt/seqs.h"
 #include "serene/rt/strings.h"
 #include "serene/rt/symbols.h"
@@ -350,14 +350,8 @@ static srn_value_t *read_list(chaos_reader_t *r) {
     items[count++] = elem;
   }
 
-  // Fold right-to-left into a nil-terminated cons chain.
-  srn_value_t *acc = &nil_v;
-  for (size_t i = count; i-- > 0;) {
-    acc = srn_pair_make(r->ctx, md, items[i], acc);
-  }
-
   md->loc->len = (uint16_t)(r->pos - start_pos);
-  return acc;
+  return srn_list_make(r->ctx, md, items, count);
 }
 
 // ---------------------------------------------------------------------------

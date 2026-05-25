@@ -18,9 +18,9 @@
 #include "serene/rt/errors.h"
 #include "serene/rt/impl/seq.h"
 #include "serene/rt/keywords.h"
+#include "serene/rt/lists.h"
 #include "serene/rt/maps.h"
 #include "serene/rt/namespaces.h"
-#include "serene/rt/pairs.h"
 #include "serene/rt/seqs.h"
 #include "serene/rt/strings.h"
 #include "serene/rt/symbols.h"
@@ -64,21 +64,14 @@ static inline void write_bytes(FILE *out, const uint8_t *buf, size_t len) {
 
 static void print_list(FILE *out, srn_context_t *ctx, const srn_value_t *v) {
   fputc('(', out);
+  srn_list_t *l = AS_LIST(v);
   bool first = true;
-  const srn_value_t *cur = v;
-  while (IS_A(cur, VList)) {
+  for (srn_list_node_t *n = l->head; n != nullptr; n = n->next) {
     if (!first) {
       fputc(' ', out);
     }
     first = false;
-    srn_pair_t *p = AS_PAIR(cur);
-    srn_value_print(out, ctx, p->car);
-    cur = p->cdr;
-  }
-  // Dotted-pair tail: anything that isn't nil terminates the list with " . X".
-  if (!IS_NIL(cur)) {
-    fputs(" . ", out);
-    srn_value_print(out, ctx, cur);
+    srn_value_print(out, ctx, n->value);
   }
   fputc(')', out);
 }

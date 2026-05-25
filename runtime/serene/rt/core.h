@@ -34,7 +34,7 @@ typedef struct srn_error_t srn_error_t;
 typedef struct srn_namespace_t srn_namespace_t;
 typedef struct srn_string_t srn_string_t;
 typedef struct srn_symbol_t srn_symbol_t;
-typedef struct srn_pair_t srn_pair_t;
+typedef struct srn_list_t srn_list_t;
 typedef struct srn_keyword_t srn_keyword_t;
 typedef struct srn_seq_t srn_seq_t;
 typedef struct srn_map_t srn_map_t;
@@ -65,6 +65,41 @@ typedef struct srn_metadata_t {
 
 // We use this for testing
 static srn_metadata_t absurd_metadata = {nullptr, nullptr};
+
+// -----------------------------------------------------------------------------
+// Syntaces
+// This is type will be represented in LLVM like:
+// %srn_syntax_t = type { i64, ptr, i64 } ; { tag, loc, payload }
+// -----------------------------------------------------------------------------
+typedef enum srn_syntax_tag_e : size_t {
+  SSymbol = 0,
+  SNumber,
+  SList,
+  SSeq,
+  SQuote,
+  SString,
+  SKeyword,
+  SMap,
+  // SError should be last
+  SError,
+} srn_syntax_tag_t;
+
+typedef struct srn_synax_t {
+  srn_syntax_tag_t type;
+  srn_metadata_t *metadata;
+  // IMPORTANT NOTE: The size of this union should never be larger than a word
+  union {
+    // For syntax only, we represent numbers as a strings,
+    srn_symbol_t *symbol;
+    const char *number;
+    srn_string_t *string;
+    srn_error_t *error;
+    srn_list_t *list;
+    srn_keyword_t *keyword;
+    srn_seq_t *seq;
+    srn_map_t *map;
+  } as;
+} srn_syntax_t;
 
 // -----------------------------------------------------------------------------
 // Values
@@ -104,7 +139,7 @@ typedef struct srn_value_t {
     srn_string_t *string;
     srn_symbol_t *symbol;
     srn_error_t *error;
-    srn_pair_t *pair;
+    srn_list_t *list;
     srn_keyword_t *keyword;
     srn_seq_t *seq;
     srn_map_t *map;
@@ -133,7 +168,7 @@ static srn_value_t false_v = {.type = VFalse};
 #define AS_STRING(value_ref)  ((value_ref)->as.string)
 #define AS_SYMBOL(value_ref)  ((value_ref)->as.symbol)
 #define AS_ERROR(value_ref)   ((value_ref)->as.error)
-#define AS_PAIR(value_ref)    ((value_ref)->as.pair)
+#define AS_LIST(value_ref)    ((value_ref)->as.list)
 #define AS_KEYWORD(value_ref) ((value_ref)->as.keyword)
 #define AS_SEQ(value_ref)     ((value_ref)->as.seq)
 #define AS_MAP(value_ref)     ((value_ref)->as.map)

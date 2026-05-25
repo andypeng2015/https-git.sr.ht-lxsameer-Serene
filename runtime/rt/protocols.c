@@ -23,9 +23,9 @@
 #include "serene/rt/engine.h"
 #include "serene/rt/impl/seq.h"
 #include "serene/rt/keywords.h"
+#include "serene/rt/lists.h"
 #include "serene/rt/maps.h"
 #include "serene/rt/namespaces.h"
-#include "serene/rt/pairs.h"
 #include "serene/rt/seqs.h"
 #include "serene/rt/strings.h"
 #include "serene/rt/symbols.h"
@@ -72,14 +72,21 @@ srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a, const srn_va
     return equality_to_value(AS_NS(a) == AS_NS(b));
 
   case VList: {
-    srn_pair_t *pa = AS_PAIR(a);
-    srn_pair_t *pb = AS_PAIR(b);
-
-    if (srn_value_eq(ctx, pa->car, pb->car) == &false_v) {
+    srn_list_t *la = AS_LIST(a);
+    srn_list_t *lb = AS_LIST(b);
+    if (la->len != lb->len) {
       return &false_v;
     }
-
-    return srn_value_eq(ctx, pa->cdr, pb->cdr);
+    srn_list_node_t *na = la->head;
+    srn_list_node_t *nb = lb->head;
+    while (na != nullptr) {
+      if (srn_value_eq(ctx, na->value, nb->value) == &false_v) {
+        return &false_v;
+      }
+      na = na->next;
+      nb = nb->next;
+    }
+    return &true_v;
   }
 
   case VSeq: {
