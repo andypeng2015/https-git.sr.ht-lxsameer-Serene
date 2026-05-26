@@ -14,6 +14,7 @@
  */
 #include "serene/rt/print.h"
 
+#include "serene/rt/context.h"
 #include "serene/rt/core.h"
 #include "serene/rt/errors.h"
 #include "serene/rt/impl/seq.h"
@@ -184,5 +185,123 @@ void srn_value_print(FILE *out, srn_context_t *ctx, const srn_value_t *v) {
 
 void srn_value_println(FILE *out, srn_context_t *ctx, const srn_value_t *v) {
   srn_value_print(out, ctx, v);
+  fputc('\n', out);
+}
+
+// ---------------------------------------------------------------------------
+// Syntax-side printer
+// ---------------------------------------------------------------------------
+
+static void print_quoted_string(FILE *out, const char *s) {
+  fputc('"', out);
+  for (const char *p = s; *p != '\0'; p++) {
+    switch (*p) {
+    case '"':
+      fputs("\\\"", out);
+      break;
+    case '\\':
+      fputs("\\\\", out);
+      break;
+    case '\n':
+      fputs("\\n", out);
+      break;
+    case '\t':
+      fputs("\\t", out);
+      break;
+    case '\r':
+      fputs("\\r", out);
+      break;
+    default:
+      fputc((int)(unsigned char)*p, out);
+      break;
+    }
+  }
+  fputc('"', out);
+}
+
+// Walk `body` and print each element with the given open/close brackets.
+// Elements are separated by a single space.
+static void print_seq_body(FILE *out, srn_context_t *ctx, const seq_t *body, char open,
+                           char close) {
+  fputc(open, out);
+  for (size_t i = 0; i < body->len; i++) {
+    if (i > 0) {
+      fputc(' ', out);
+    }
+    seq_lookup_result_t r = seq_get(ctx, body, i);
+    if (r.maybe_error != nullptr) {
+      fputs("#<seq-error>", out);
+      continue;
+    }
+    srn_syntax_print(out, ctx, (const srn_syntax_t *)r.data);
+  }
+  fputc(close, out);
+}
+
+void srn_syntax_print(FILE *out, srn_context_t *ctx, const srn_syntax_t *s) {
+  PANIC_IF_NULL(out);
+  PANIC_IF_NULL(ctx);
+  PANIC_IF_NULL(s);
+
+  switch (s->type) {
+  case SNil:
+    fputs("nil", out);
+    break;
+  case STrue:
+    fputs("true", out);
+    break;
+  case SFalse:
+    fputs("false", out);
+    break;
+
+  case SSymbol:
+    fputs(s->as.symbol, out);
+    break;
+  case SNumber:
+    fputs(s->as.number, out);
+    break;
+
+  case SString:
+    print_quoted_string(out, s->as.string);
+    break;
+
+  case SKeyword:
+    fputc(':', out);
+    fputs(s->as.keyword, out);
+    break;
+
+  case SList:
+    print_seq_body(out, ctx, s->as.list, '(', ')');
+    break;
+  case SSeq:
+    print_seq_body(out, ctx, s->as.seq, '[', ']');
+    break;
+  case SMap:
+    print_seq_body(out, ctx, s->as.map, '{', '}');
+    break;
+
+  case SQuote:
+    fputc('\'', out);
+    srn_syntax_print(out, ctx, s->as.quote);
+    break;
+
+  case SError: {
+    srn_error_t *e = s->as.error;
+    (void)fprintf(out, "#<error tag=%d", (int)e->tag);
+    if (e->msg != nullptr) {
+      (void)fprintf(out, " %s", e->msg);
+    }
+    fputc('>', out);
+    break;
+  }
+
+  default:
+    fputs("#<unknown>", out);
+    break;
+  }
+}
+
+void srn_syntax_println(FILE *out, srn_context_t *ctx, const srn_syntax_t *s) {
+  srn_syntax_print(out, ctx, s);
   fputc('\n', out);
 }

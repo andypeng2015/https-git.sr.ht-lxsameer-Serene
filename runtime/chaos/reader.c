@@ -15,22 +15,14 @@
 
 #include "chaos/reader.h"
 
+#include <ctype.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "serene/rt/context.h"
 #include "serene/rt/core.h"
-#include "serene/rt/keywords.h"
-#include "serene/rt/lists.h"
-#include "serene/rt/maps.h"
-#include "serene/rt/namespaces.h"
-#include "serene/rt/seqs.h"
-#include "serene/rt/strings.h"
-#include "serene/rt/symbols.h"
+#include "serene/rt/impl/seq.h"
 #include "serene/utils.h"
-
-#include <ctype.h>
-#include <errno.h>
-#include <string.h>
 
 // ---------------------------------------------------------------------------
 // Cursor helpers
@@ -66,7 +58,7 @@ static inline bool is_ws(char c) {
 
 static inline bool is_terminator(char c) {
   return c == '\0' || is_ws(c) || c == '(' || c == ')' || c == '[' || c == ']' || c == '{' ||
-         c == '}' || c == '"' || c == ';';
+         c == '}' || c == '"' || c == ';' || c == '\'';
 }
 
 static void skip_ws_and_comments(chaos_reader_t *r) {
@@ -84,24 +76,8 @@ static void skip_ws_and_comments(chaos_reader_t *r) {
   }
 }
 
-static srn_value_t *set_error(chaos_reader_t *r, const char *msg) {
-  r->status = CHAOS_READ_ERROR;
-  size_t len = strlen(msg);
-  char *copy = srn_allocate(r->ctx, len + 1, alignof(char));
-  memcpy(copy, msg, len + 1);
-  r->error_msg = copy;
-  r->error_line = r->line;
-  r->error_col = r->col;
-  return nullptr;
-}
-
 // ---------------------------------------------------------------------------
-// Metadata helpers
-//
-// We allocate the metadata + src_location once at the start of a form. For
-// compound forms (lists, vectors, maps, sets) the same metadata pointer is
-// threaded through every intermediate value, and we patch `loc->len` after
-// the closing delimiter is consumed so the final span is correct.
+// Allocation helpers
 // ---------------------------------------------------------------------------
 
 static srn_metadata_t *make_metadata(chaos_reader_t *r, uint16_t line, uint16_t col, uint16_t len) {
@@ -114,6 +90,24 @@ static srn_metadata_t *make_metadata(chaos_reader_t *r, uint16_t line, uint16_t 
   md->loc = loc;
   md->raw_expr = nullptr;
   return md;
+}
+
+static srn_syntax_t *syntax_make(srn_context_t *ctx, srn_syntax_tag_t tag, srn_metadata_t *md) {
+  srn_syntax_t *s = ALLOC(ctx, srn_syntax_t);
+  s->type = tag;
+  s->metadata = md;
+  return s;
+}
+
+static srn_syntax_t *set_error(chaos_reader_t *r, const char *msg) {
+  r->status = CHAOS_READ_ERROR;
+  size_t len = strlen(msg);
+  char *copy = srn_allocate(r->ctx, len + 1, alignof(char));
+  memcpy(copy, msg, len + 1);
+  r->error_msg = copy;
+  r->error_line = r->line;
+  r->error_col = r->col;
+  return nullptr;
 }
 
 // ---------------------------------------------------------------------------
@@ -138,47 +132,12 @@ static char *read_token(chaos_reader_t *r, size_t *out_len) {
 }
 
 // ---------------------------------------------------------------------------
-// Number parsing
+// Form readers
 // ---------------------------------------------------------------------------
 
-static srn_value_t *parse_number(chaos_reader_t *r, const char *text, srn_metadata_t *md) {
-  bool is_float = false;
-  for (size_t i = 0; text[i] != '\0'; i++) {
-    if (text[i] == '.' || text[i] == 'e' || text[i] == 'E') {
-      is_float = true;
-      break;
-    }
-  }
+static srn_syntax_t *read_form(chaos_reader_t *r);
 
-  char *end;
-  errno = 0;
-  if (is_float) {
-    double d = strtod(text, &end);
-    if (*end != '\0' || errno != 0) {
-      return nullptr;
-    }
-    return srn_value_make(r->ctx, VF64, md, &d);
-  }
-
-  long long n = strtoll(text, &end, 10);
-  if (*end != '\0' || errno != 0) {
-    return nullptr;
-  }
-  int64_t v = (int64_t)n;
-  return srn_value_make(r->ctx, VI64, md, &v);
-}
-
-// ---------------------------------------------------------------------------
-// Form readers (forward decl)
-// ---------------------------------------------------------------------------
-
-static srn_value_t *read_form(chaos_reader_t *r);
-
-// ---------------------------------------------------------------------------
-// String
-// ---------------------------------------------------------------------------
-
-static srn_value_t *read_string(chaos_reader_t *r) {
+static srn_syntax_t *read_string(chaos_reader_t *r) {
   uint16_t start_line = r->line;
   uint16_t start_col = r->col;
   size_t start_pos = r->pos;
@@ -199,7 +158,6 @@ static srn_value_t *read_string(chaos_reader_t *r) {
   }
 
   size_t raw_len = r->pos - body_start;
-  // Decoded length is at most raw_len; allocate the upper bound.
   char *buf = srn_allocate(r->ctx, raw_len + 1, alignof(char));
   size_t out = 0;
   for (size_t i = 0; i < raw_len;) {
@@ -237,15 +195,12 @@ static srn_value_t *read_string(chaos_reader_t *r) {
   advance(r); // consume closing '"'
 
   uint16_t span = (uint16_t)(r->pos - start_pos);
-  srn_metadata_t *md = make_metadata(r, start_line, start_col, span);
-  return srn_string_make(r->ctx, md, buf);
+  srn_syntax_t *s = syntax_make(r->ctx, SString, make_metadata(r, start_line, start_col, span));
+  s->as.string = buf;
+  return s;
 }
 
-// ---------------------------------------------------------------------------
-// Keyword
-// ---------------------------------------------------------------------------
-
-static srn_value_t *read_keyword(chaos_reader_t *r) {
+static srn_syntax_t *read_keyword(chaos_reader_t *r) {
   uint16_t start_line = r->line;
   uint16_t start_col = r->col;
   advance(r); // consume ':'
@@ -256,17 +211,13 @@ static srn_value_t *read_keyword(chaos_reader_t *r) {
     return set_error(r, "empty keyword");
   }
 
-  // Slashes are part of the keyword's name; we don't split on them.
-  uint16_t span = (uint16_t)(name_len + 1); // include the leading ':'
-  srn_metadata_t *md = make_metadata(r, start_line, start_col, span);
-  return srn_keyword_make(r->ctx, md, text);
+  uint16_t span = (uint16_t)(name_len + 1); // include leading ':'
+  srn_syntax_t *s = syntax_make(r->ctx, SKeyword, make_metadata(r, start_line, start_col, span));
+  s->as.keyword = text;
+  return s;
 }
 
-// ---------------------------------------------------------------------------
-// Symbol or atom (nil / true / false / number / symbol)
-// ---------------------------------------------------------------------------
-
-static srn_value_t *read_symbol_or_atom(chaos_reader_t *r) {
+static srn_syntax_t *read_symbol_or_atom(chaos_reader_t *r) {
   uint16_t start_line = r->line;
   uint16_t start_col = r->col;
   char first = peek(r);
@@ -283,177 +234,139 @@ static srn_value_t *read_symbol_or_atom(chaos_reader_t *r) {
   srn_metadata_t *md = make_metadata(r, start_line, start_col, span);
 
   if (numeric_start) {
-    srn_value_t *num = parse_number(r, text, md);
-    if (num == nullptr) {
-      return set_error(r, "invalid number literal");
-    }
-    return num;
+    srn_syntax_t *s = syntax_make(r->ctx, SNumber, md);
+    s->as.number = text;
+    return s;
   }
 
   if (strcmp(text, "nil") == 0) {
-    return &nil_v;
+    return syntax_make(r->ctx, SNil, md);
   }
   if (strcmp(text, "true") == 0) {
-    return &true_v;
+    return syntax_make(r->ctx, STrue, md);
   }
   if (strcmp(text, "false") == 0) {
-    return &false_v;
+    return syntax_make(r->ctx, SFalse, md);
   }
 
-  // Namespaced symbols (foo/bar) stay as a single interned symbol named
-  // "foo/bar" in the reader's current namespace. Splitting + ns resolution is
-  // an eval concern.
-  srn_value_t *name_v = srn_string_make(r->ctx, md, text);
-  if (IS_A(name_v, VError)) {
-    return name_v;
-  }
-  return srn_symbol_intern(r->ctx, md, r->ns, AS_STRING(name_v));
+  srn_syntax_t *s = syntax_make(r->ctx, SSymbol, md);
+  s->as.symbol = text;
+  return s;
 }
 
-// ---------------------------------------------------------------------------
-// List  (a b c)  →  nil-terminated cons chain
-// ---------------------------------------------------------------------------
+// Read forms until the matching closing delimiter is consumed, returning a
+// heap-allocated seq_t* holding the child syntax nodes. Returns nullptr on
+// an unterminated form or a propagated error from a child read; in that
+// case the reader's status/error fields have been set by set_error or by
+// the failing inner read.
+static seq_t *read_until(chaos_reader_t *r, char close, const char *unterm_msg) {
+  seq_t collected = seq_empty(r->ctx);
+  if (collected.maybe_error != nullptr) {
+    (void)set_error(r, "could not allocate empty seq");
+    return nullptr;
+  }
 
-static srn_value_t *read_list(chaos_reader_t *r) {
+  for (;;) {
+    skip_ws_and_comments(r);
+    if (at_eof(r)) {
+      (void)set_error(r, unterm_msg);
+      return nullptr;
+    }
+    if (peek(r) == close) {
+      advance(r);
+      break;
+    }
+    srn_syntax_t *elem = read_form(r);
+    if (elem == nullptr) {
+      return nullptr;
+    }
+    collected = seq_push(r->ctx, &collected, (seq_elem_t)elem);
+    if (collected.maybe_error != nullptr) {
+      (void)set_error(r, "seq push failed");
+      return nullptr;
+    }
+  }
+
+  seq_t *head = ALLOC(r->ctx, seq_t);
+  *head = collected;
+  return head;
+}
+
+static srn_syntax_t *read_list(chaos_reader_t *r) {
   uint16_t start_line = r->line;
   uint16_t start_col = r->col;
   size_t start_pos = r->pos;
   advance(r); // consume '('
 
-  srn_metadata_t *md = make_metadata(r, start_line, start_col, 0);
-
-  size_t cap = 8;
-  size_t count = 0;
-  srn_value_t **items = srn_allocate(r->ctx, cap * sizeof(srn_value_t *), alignof(srn_value_t *));
-
-  for (;;) {
-    skip_ws_and_comments(r);
-    if (at_eof(r)) {
-      return set_error(r, "unterminated list");
-    }
-    if (peek(r) == ')') {
-      advance(r);
-      break;
-    }
-    srn_value_t *elem = read_form(r);
-    if (elem == nullptr) {
-      return nullptr;
-    }
-    if (count == cap) {
-      size_t new_cap = cap * 2;
-      srn_value_t **bigger =
-          srn_allocate(r->ctx, new_cap * sizeof(srn_value_t *), alignof(srn_value_t *));
-      memcpy(bigger, items, count * sizeof(srn_value_t *));
-      items = bigger;
-      cap = new_cap;
-    }
-    items[count++] = elem;
+  seq_t *body = read_until(r, ')', "unterminated list");
+  if (body == nullptr) {
+    return nullptr;
   }
 
-  md->loc->len = (uint16_t)(r->pos - start_pos);
-  return srn_list_make(r->ctx, md, items, count);
+  uint16_t span = (uint16_t)(r->pos - start_pos);
+  srn_syntax_t *s = syntax_make(r->ctx, SList, make_metadata(r, start_line, start_col, span));
+  s->as.list = body;
+  return s;
 }
 
-// ---------------------------------------------------------------------------
-// Vector  [a b c]  →  srn_seq
-// ---------------------------------------------------------------------------
-
-static srn_value_t *read_vector(chaos_reader_t *r) {
+static srn_syntax_t *read_vector(chaos_reader_t *r) {
   uint16_t start_line = r->line;
   uint16_t start_col = r->col;
   size_t start_pos = r->pos;
   advance(r); // consume '['
 
-  srn_metadata_t *md = make_metadata(r, start_line, start_col, 0);
-  srn_value_t *vec = srn_seq_empty(r->ctx, md);
-  if (IS_A(vec, VError)) {
-    return vec;
+  seq_t *body = read_until(r, ']', "unterminated vector");
+  if (body == nullptr) {
+    return nullptr;
   }
 
-  for (;;) {
-    skip_ws_and_comments(r);
-    if (at_eof(r)) {
-      return set_error(r, "unterminated vector");
-    }
-    if (peek(r) == ']') {
-      advance(r);
-      break;
-    }
-    srn_value_t *elem = read_form(r);
-    if (elem == nullptr) {
-      return nullptr;
-    }
-    vec = srn_seq_conj(r->ctx, md, vec, elem);
-    if (IS_A(vec, VError)) {
-      return vec;
-    }
-  }
-
-  md->loc->len = (uint16_t)(r->pos - start_pos);
-  return vec;
+  uint16_t span = (uint16_t)(r->pos - start_pos);
+  srn_syntax_t *s = syntax_make(r->ctx, SSeq, make_metadata(r, start_line, start_col, span));
+  s->as.seq = body;
+  return s;
 }
 
-// ---------------------------------------------------------------------------
-// Map  {k v k v}  →  srn_map
-// ---------------------------------------------------------------------------
-
-static srn_value_t *read_map(chaos_reader_t *r) {
+static srn_syntax_t *read_map(chaos_reader_t *r) {
   uint16_t start_line = r->line;
   uint16_t start_col = r->col;
   size_t start_pos = r->pos;
   advance(r); // consume '{'
 
-  srn_metadata_t *md = make_metadata(r, start_line, start_col, 0);
-  srn_value_t *m = srn_map_empty(r->ctx, md);
-
-  for (;;) {
-    skip_ws_and_comments(r);
-    if (at_eof(r)) {
-      return set_error(r, "unterminated map");
-    }
-    if (peek(r) == '}') {
-      advance(r);
-      break;
-    }
-
-    srn_value_t *key = read_form(r);
-    if (key == nullptr) {
-      return nullptr;
-    }
-
-    skip_ws_and_comments(r);
-    if (at_eof(r) || peek(r) == '}') {
-      return set_error(r, "map literal must have an even number of forms");
-    }
-
-    srn_value_t *value = read_form(r);
-    if (value == nullptr) {
-      return nullptr;
-    }
-
-    m = srn_map_assoc(r->ctx, md, m, key, value);
-    if (IS_A(m, VError)) {
-      return m;
-    }
+  seq_t *body = read_until(r, '}', "unterminated map");
+  if (body == nullptr) {
+    return nullptr;
+  }
+  if (body->len % 2 != 0) {
+    return set_error(r, "map literal must have an even number of forms");
   }
 
-  md->loc->len = (uint16_t)(r->pos - start_pos);
-  return m;
+  uint16_t span = (uint16_t)(r->pos - start_pos);
+  srn_syntax_t *s = syntax_make(r->ctx, SMap, make_metadata(r, start_line, start_col, span));
+  s->as.map = body;
+  return s;
 }
 
-static srn_value_t *read_dispatch(chaos_reader_t *r) {
-  advance(r); // consume '#'
-  if (at_eof(r)) {
-    return set_error(r, "unexpected EOF after '#'");
+static srn_syntax_t *read_quote(chaos_reader_t *r) {
+  uint16_t start_line = r->line;
+  uint16_t start_col = r->col;
+  size_t start_pos = r->pos;
+  advance(r); // consume '\''
+
+  srn_syntax_t *q = read_form(r);
+  if (q == nullptr) {
+    if (r->status == CHAOS_READ_EOF) {
+      return set_error(r, "unexpected EOF after '");
+    }
+    return nullptr;
   }
-  return set_error(r, "unsupported dispatch macro");
+
+  uint16_t span = (uint16_t)(r->pos - start_pos);
+  srn_syntax_t *s = syntax_make(r->ctx, SQuote, make_metadata(r, start_line, start_col, span));
+  s->as.quote = q;
+  return s;
 }
 
-// ---------------------------------------------------------------------------
-// Top-level dispatch
-// ---------------------------------------------------------------------------
-
-static srn_value_t *read_form(chaos_reader_t *r) {
+static srn_syntax_t *read_form(chaos_reader_t *r) {
   skip_ws_and_comments(r);
   if (at_eof(r)) {
     r->status = CHAOS_READ_EOF;
@@ -477,8 +390,8 @@ static srn_value_t *read_form(chaos_reader_t *r) {
     return read_string(r);
   case ':':
     return read_keyword(r);
-  case '#':
-    return read_dispatch(r);
+  case '\'':
+    return read_quote(r);
   default:
     return read_symbol_or_atom(r);
   }
@@ -488,8 +401,8 @@ static srn_value_t *read_form(chaos_reader_t *r) {
 // Public API
 // ---------------------------------------------------------------------------
 
-void chaos_reader_init(chaos_reader_t *r, srn_context_t *ctx, srn_namespace_t *ns,
-                       uint16_t buffer_id, const char *src, size_t len) {
+void chaos_reader_init(chaos_reader_t *r, srn_context_t *ctx, uint16_t buffer_id, const char *src,
+                       size_t len) {
   r->src = src;
   r->len = len;
   r->pos = 0;
@@ -497,14 +410,13 @@ void chaos_reader_init(chaos_reader_t *r, srn_context_t *ctx, srn_namespace_t *n
   r->col = 1;
   r->buffer_id = buffer_id;
   r->ctx = ctx;
-  r->ns = ns;
   r->status = CHAOS_READ_OK;
   r->error_msg = nullptr;
   r->error_line = 0;
   r->error_col = 0;
 }
 
-srn_value_t *chaos_read(chaos_reader_t *r) {
+srn_syntax_t *chaos_read(chaos_reader_t *r) {
   PANIC_IF_NULL(r);
   r->status = CHAOS_READ_OK;
   r->error_msg = nullptr;

@@ -23,8 +23,7 @@
 
 #include "llvm-c/Core.h"
 #include "llvm-c/Types.h"
-
-#include <mps.h>
+#include "serene/rt/impl/seq.h"
 
 typedef struct srn_context_t srn_context_t;
 typedef struct srn_expr_t srn_expr_t;
@@ -72,7 +71,10 @@ static srn_metadata_t absurd_metadata = {nullptr, nullptr};
 // %srn_syntax_t = type { i64, ptr, i64 } ; { tag, loc, payload }
 // -----------------------------------------------------------------------------
 typedef enum srn_syntax_tag_e : size_t {
-  SSymbol = 0,
+  SNil = 0,
+  STrue,
+  SFalse,
+  SSymbol,
   SNumber,
   SList,
   SSeq,
@@ -84,20 +86,21 @@ typedef enum srn_syntax_tag_e : size_t {
   SError,
 } srn_syntax_tag_t;
 
-typedef struct srn_synax_t {
+typedef struct srn_syntax_t {
   srn_syntax_tag_t type;
   srn_metadata_t *metadata;
   // IMPORTANT NOTE: The size of this union should never be larger than a word
   union {
     // For syntax only, we represent numbers as a strings,
-    srn_symbol_t *symbol;
+    const char *symbol;
     const char *number;
-    srn_string_t *string;
+    const char *string;
     srn_error_t *error;
-    srn_list_t *list;
-    srn_keyword_t *keyword;
-    srn_seq_t *seq;
-    srn_map_t *map;
+    seq_t *list;
+    const char *keyword;
+    seq_t *seq;
+    seq_t *map;
+    struct srn_syntax_t *quote;
   } as;
 } srn_syntax_t;
 

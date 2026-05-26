@@ -29,3 +29,13 @@ void srn_value_print(FILE *out, srn_context_t *ctx, const srn_value_t *v);
 // Same as srn_value_print followed by '\n'.
 [[gnu::nonnull(1, 2, 3)]]
 void srn_value_println(FILE *out, srn_context_t *ctx, const srn_value_t *v);
+
+// Print a syntax node to `out` in its S-expression form. Numbers are
+// emitted from their stored raw text (no formatting normalization). Maps
+// print as `{k v k v}` because the syntax-level container is a flat seq.
+[[gnu::nonnull(1, 2, 3)]]
+void srn_syntax_print(FILE *out, srn_context_t *ctx, const srn_syntax_t *s);
+
+// Same as srn_syntax_print followed by '\n'.
+[[gnu::nonnull(1, 2, 3)]]
+void srn_syntax_println(FILE *out, srn_context_t *ctx, const srn_syntax_t *s);

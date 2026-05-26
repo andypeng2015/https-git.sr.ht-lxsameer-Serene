@@ -24,9 +24,7 @@
 #include "serene/rt/core.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/mm/interface.h"
-#include "serene/rt/namespaces.h"
 #include "serene/rt/print.h"
-#include "serene/rt/strings.h"
 
 // Slurp a file into a fresh malloc'd null-terminated buffer.
 static char *slurp_file(const char *path, size_t *out_len) {
@@ -77,18 +75,13 @@ int main(int argc, char **argv) {
   srn_engine_t *engine = srn_engine_make(mm);
   srn_context_t *ctx = srn_context_make(engine);
 
-  srn_value_t *ns_name = srn_string_make(ctx, &absurd_metadata, "chaos.user");
-  srn_value_t *ns_v = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(ns_name));
-  srn_namespace_t *ns = AS_NS(ns_v);
-  (void)srn_context_register_namespace(ctx, ns);
-
   chaos_reader_t r;
-  chaos_reader_init(&r, ctx, ns, /*buffer_id=*/0, src, src_len);
+  chaos_reader_init(&r, ctx, /*buffer_id=*/0, src, src_len);
 
   int exit_code = 0;
   for (;;) {
-    srn_value_t *v = chaos_read(&r);
-    if (v == nullptr) {
+    srn_syntax_t *s = chaos_read(&r);
+    if (s == nullptr) {
       if (r.status == CHAOS_READ_EOF) {
         break;
       }
@@ -97,7 +90,7 @@ int main(int argc, char **argv) {
       exit_code = 1;
       break;
     }
-    srn_value_println(stdout, ctx, v);
+    srn_syntax_println(stdout, ctx, s);
   }
 
   (void)srn_context_release(ctx);

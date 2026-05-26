@@ -16,7 +16,7 @@
 // Chaos reader: a Clojure-syntax reader that turns a byte buffer into runtime
 // srn_value_t* trees. Handles nil/true/false, integers, doubles, strings,
 // symbols (including namespaced foo/bar), keywords (:foo, :ns/foo), lists
-// (...), vectors [...], maps {k v k v}, and `;` line comments.
+// (...), vectors [...], maps {k v k v}, sets #{...}, and `;` line comments.
 // Commas are whitespace.
 
 #pragma once

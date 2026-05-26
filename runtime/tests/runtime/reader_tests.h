@@ -16,13 +16,8 @@
 #pragma once
 
 #include <serene/rt/core.h>
-#include <serene/rt/keywords.h>
-#include <serene/rt/lists.h>
-#include <serene/rt/maps.h>
-#include <serene/rt/namespaces.h>
-#include <serene/rt/seqs.h>
-#include <serene/rt/strings.h>
-#include <serene/rt/symbols.h>
+#include <serene/rt/errors.h>
+#include <serene/rt/impl/seq.h>
 
 #include "base.h"
 #include "chaos/reader.h"
@@ -44,6 +39,8 @@
       X("reader::vector_items", test_reader_vector_items),                   \
       X("reader::map_empty", test_reader_map_empty),                         \
       X("reader::map_items", test_reader_map_items),                         \
+      X("reader::quote_atom", test_reader_quote_atom),                       \
+      X("reader::quote_list", test_reader_quote_list),                       \
       X("reader::comments_skipped", test_reader_comments_skipped),           \
       X("reader::commas_are_ws", test_reader_commas_are_ws),                 \
       X("reader::eof", test_reader_eof),                                     \
@@ -58,23 +55,23 @@
 // Helpers
 // ---------------------------------------------------------------------------
 
-#define MAKE_READER_ENV(ctx_var, ns_var, r_var, src_str)                       \
-  srn_value_t *ns_var##_name =                                                 \
-      srn_string_make(ctx_var, &absurd_metadata, "tests.reader");              \
-  srn_value_t *ns_var##_v =                                                    \
-      srn_namespace_make(ctx_var, &absurd_metadata, AS_STRING(ns_var##_name)); \
-  TEST_ASSERT(IS_A(ns_var##_v, VNamespace));                                   \
-  srn_namespace_t *ns_var = AS_NS(ns_var##_v);                                 \
-  chaos_reader_t r_var;                                                        \
-  const char *r_var##_src = (src_str);                                         \
-  chaos_reader_init(&r_var, ctx_var, ns_var, 0, r_var##_src,                   \
-                    strlen(r_var##_src))
+#define MAKE_READER(ctx_var, r_var, src_str) \
+  chaos_reader_t r_var;                      \
+  const char *r_var##_src = (src_str);       \
+  chaos_reader_init(&r_var, ctx_var, 0, r_var##_src, strlen(r_var##_src))
 
-static srn_value_t *read_one(chaos_reader_t *r) {
-  srn_value_t *v = chaos_read(r);
+static srn_syntax_t *read_one(chaos_reader_t *r) {
+  srn_syntax_t *s = chaos_read(r);
   TEST_ASSERT(r->status == CHAOS_READ_OK);
-  TEST_ASSERT(v != nullptr);
-  return v;
+  TEST_ASSERT(s != nullptr);
+  return s;
+}
+
+// Fetch element n from a seq_t, asserting it's present.
+static srn_syntax_t *seq_at(srn_context_t *ctx, const seq_t *s, size_t n) {
+  seq_lookup_result_t r = seq_get(ctx, s, n);
+  TEST_ASSERT(r.maybe_error == nullptr);
+  return (srn_syntax_t *)r.data;
 }
 
 // ---------------------------------------------------------------------------
@@ -84,16 +81,11 @@ static srn_value_t *read_one(chaos_reader_t *r) {
 static void test_reader_nil_true_false() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "nil true false");
+  MAKE_READER(ctx, r, "nil true false");
 
-  srn_value_t *v1 = read_one(&r);
-  TEST_CHECK(IS_NIL(v1));
-
-  srn_value_t *v2 = read_one(&r);
-  TEST_CHECK(IS_TRUE(v2));
-
-  srn_value_t *v3 = read_one(&r);
-  TEST_CHECK(IS_FALSE(v3));
+  TEST_CHECK(read_one(&r)->type == SNil);
+  TEST_CHECK(read_one(&r)->type == STrue);
+  TEST_CHECK(read_one(&r)->type == SFalse);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -102,19 +94,20 @@ static void test_reader_nil_true_false() {
 static void test_reader_integers() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "0 42 -7 +13 9223372036854775807");
+  MAKE_READER(ctx, r, "0 42 -7 +13 9223372036854775807");
 
-  srn_value_t *v;
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VI64) && AS_I64(v) == 0);
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VI64) && AS_I64(v) == 42);
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VI64) && AS_I64(v) == -7);
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VI64) && AS_I64(v) == 13);
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VI64) && AS_I64(v) == INT64_MAX);
+  srn_syntax_t *s;
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "0") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "42") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "-7") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "+13") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber &&
+             strcmp(s->as.number, "9223372036854775807") == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -123,17 +116,17 @@ static void test_reader_integers() {
 static void test_reader_doubles() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "1.5 -0.25 1e3 2.5e-2");
+  MAKE_READER(ctx, r, "1.5 -0.25 1e3 2.5e-2");
 
-  srn_value_t *v;
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VF64) && AS_F64(v) == 1.5);
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VF64) && AS_F64(v) == -0.25);
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VF64) && AS_F64(v) == 1000.0);
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VF64) && AS_F64(v) == 0.025);
+  srn_syntax_t *s;
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "1.5") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "-0.25") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "1e3") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "2.5e-2") == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -142,16 +135,15 @@ static void test_reader_doubles() {
 static void test_reader_strings() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "\"hello\" \"\"");
+  MAKE_READER(ctx, r, "\"hello\" \"\"");
 
-  srn_value_t *v1 = read_one(&r);
-  TEST_CHECK(IS_A(v1, VString));
-  TEST_CHECK(AS_STRING(v1)->len == 5);
-  TEST_CHECK(memcmp(AS_STRING(v1)->buffer, "hello", 5) == 0);
+  srn_syntax_t *s1 = read_one(&r);
+  TEST_CHECK(s1->type == SString);
+  TEST_CHECK(strcmp(s1->as.string, "hello") == 0);
 
-  srn_value_t *v2 = read_one(&r);
-  TEST_CHECK(IS_A(v2, VString));
-  TEST_CHECK(AS_STRING(v2)->len == 0);
+  srn_syntax_t *s2 = read_one(&r);
+  TEST_CHECK(s2->type == SString);
+  TEST_CHECK(strcmp(s2->as.string, "") == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -160,12 +152,11 @@ static void test_reader_strings() {
 static void test_reader_string_escapes() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "\"a\\nb\\tc\\\"d\\\\e\"");
+  MAKE_READER(ctx, r, "\"a\\nb\\tc\\\"d\\\\e\"");
 
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VString));
-  TEST_CHECK(AS_STRING(v)->len == 9);
-  TEST_CHECK(memcmp(AS_STRING(v)->buffer, "a\nb\tc\"d\\e", 9) == 0);
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SString);
+  TEST_CHECK(strcmp(s->as.string, "a\nb\tc\"d\\e") == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -174,27 +165,16 @@ static void test_reader_string_escapes() {
 static void test_reader_symbols() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "foo bar foo foo/bar");
+  MAKE_READER(ctx, r, "foo bar foo/bar");
 
-  srn_value_t *foo1 = read_one(&r);
-  TEST_CHECK(IS_A(foo1, VSymbol));
-  TEST_CHECK(
-      srn_string_eq(AS_SYMBOL(foo1)->name,
-                    AS_STRING(srn_string_make(ctx, &absurd_metadata, "foo"))));
-
-  srn_value_t *bar = read_one(&r);
-  TEST_CHECK(IS_A(bar, VSymbol));
-  TEST_CHECK(AS_SYMBOL(bar) != AS_SYMBOL(foo1));
-
-  // Same name in same ns must intern to the same pointer.
-  srn_value_t *foo2 = read_one(&r);
-  TEST_CHECK(AS_SYMBOL(foo2) == AS_SYMBOL(foo1));
-
-  // Namespaced symbol stays as a single interned symbol named "foo/bar".
-  srn_value_t *qual = read_one(&r);
-  TEST_CHECK(IS_A(qual, VSymbol));
-  TEST_CHECK(AS_SYMBOL(qual)->name->len == 7);
-  TEST_CHECK(memcmp(AS_SYMBOL(qual)->name->buffer, "foo/bar", 7) == 0);
+  srn_syntax_t *s;
+  s = read_one(&r);
+  TEST_CHECK(s->type == SSymbol && strcmp(s->as.symbol, "foo") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SSymbol && strcmp(s->as.symbol, "bar") == 0);
+  // Slashes are part of the name; the reader doesn't split them.
+  s = read_one(&r);
+  TEST_CHECK(s->type == SSymbol && strcmp(s->as.symbol, "foo/bar") == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -203,39 +183,30 @@ static void test_reader_symbols() {
 static void test_reader_keywords() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, ":foo :foo/bar :foo");
+  MAKE_READER(ctx, r, ":foo :foo/bar");
 
-  srn_value_t *k1 = read_one(&r);
-  TEST_CHECK(IS_A(k1, VKeyword));
-  TEST_CHECK(AS_KEYWORD(k1)->name->len == 3);
-  TEST_CHECK(memcmp(AS_KEYWORD(k1)->name->buffer, "foo", 3) == 0);
-
-  // Slash is part of the name; no namespace component.
-  srn_value_t *k2 = read_one(&r);
-  TEST_CHECK(IS_A(k2, VKeyword));
-  TEST_CHECK(AS_KEYWORD(k2)->name->len == 7);
-  TEST_CHECK(memcmp(AS_KEYWORD(k2)->name->buffer, "foo/bar", 7) == 0);
-
-  // Interning: re-reading :foo returns the same payload pointer.
-  srn_value_t *k1b = read_one(&r);
-  TEST_CHECK(AS_KEYWORD(k1b) == AS_KEYWORD(k1));
+  srn_syntax_t *s;
+  s = read_one(&r);
+  TEST_CHECK(s->type == SKeyword && strcmp(s->as.keyword, "foo") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SKeyword && strcmp(s->as.keyword, "foo/bar") == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
 
 // ---------------------------------------------------------------------------
-// Lists
+// Lists / vectors / maps
 // ---------------------------------------------------------------------------
 
 static void test_reader_list_empty() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "()");
+  MAKE_READER(ctx, r, "()");
 
-  srn_value_t *v = read_one(&r);
-  // Empty list reads as nil (nil-terminated chain with zero elements).
-  TEST_CHECK(IS_NIL(v));
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SList);
+  TEST_CHECK(s->as.list->len == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -244,21 +215,18 @@ static void test_reader_list_empty() {
 static void test_reader_list_items() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "(1 2 3)");
+  MAKE_READER(ctx, r, "(1 2 3)");
 
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VList));
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SList);
+  TEST_CHECK(s->as.list->len == 3);
 
-  srn_list_t *l = AS_LIST(v);
-  TEST_CHECK(l->len == 3);
-
-  srn_list_node_t *n = l->head;
-  TEST_CHECK(IS_A(n->value, VI64) && AS_I64(n->value) == 1);
-  n = n->next;
-  TEST_CHECK(IS_A(n->value, VI64) && AS_I64(n->value) == 2);
-  n = n->next;
-  TEST_CHECK(IS_A(n->value, VI64) && AS_I64(n->value) == 3);
-  TEST_CHECK(n->next == nullptr);
+  srn_syntax_t *e0 = seq_at(ctx, s->as.list, 0);
+  srn_syntax_t *e1 = seq_at(ctx, s->as.list, 1);
+  srn_syntax_t *e2 = seq_at(ctx, s->as.list, 2);
+  TEST_CHECK(e0->type == SNumber && strcmp(e0->as.number, "1") == 0);
+  TEST_CHECK(e1->type == SNumber && strcmp(e1->as.number, "2") == 0);
+  TEST_CHECK(e2->type == SNumber && strcmp(e2->as.number, "3") == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -267,40 +235,36 @@ static void test_reader_list_items() {
 static void test_reader_list_nested() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "(a (b c) d)");
+  MAKE_READER(ctx, r, "(a (b c) d)");
 
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VList));
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SList);
+  TEST_CHECK(s->as.list->len == 3);
 
-  srn_list_t *outer = AS_LIST(v);
-  TEST_CHECK(outer->len == 3);
-  TEST_CHECK(IS_A(outer->head->value, VSymbol));
+  srn_syntax_t *first  = seq_at(ctx, s->as.list, 0);
+  srn_syntax_t *middle = seq_at(ctx, s->as.list, 1);
+  srn_syntax_t *third  = seq_at(ctx, s->as.list, 2);
 
-  srn_value_t *second = outer->head->next->value;
-  TEST_CHECK(IS_A(second, VList));
+  TEST_CHECK(first->type == SSymbol && strcmp(first->as.symbol, "a") == 0);
+  TEST_CHECK(third->type == SSymbol && strcmp(third->as.symbol, "d") == 0);
 
-  srn_list_t *inner = AS_LIST(second);
-  TEST_CHECK(inner->len == 2);
-  TEST_CHECK(IS_A(inner->head->value, VSymbol));
-  TEST_CHECK(AS_SYMBOL(inner->head->value)->name->len == 1);
-  TEST_CHECK(AS_SYMBOL(inner->head->value)->name->buffer[0] == 'b');
+  TEST_CHECK(middle->type == SList);
+  TEST_CHECK(middle->as.list->len == 2);
+  srn_syntax_t *m0 = seq_at(ctx, middle->as.list, 0);
+  TEST_CHECK(m0->type == SSymbol && strcmp(m0->as.symbol, "b") == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
 
-// ---------------------------------------------------------------------------
-// Vector / Map / Set
-// ---------------------------------------------------------------------------
-
 static void test_reader_vector_empty() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "[]");
+  MAKE_READER(ctx, r, "[]");
 
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VSeq));
-  TEST_CHECK(AS_SEQ(v)->inner.len == 0);
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SSeq);
+  TEST_CHECK(s->as.seq->len == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -309,11 +273,13 @@ static void test_reader_vector_empty() {
 static void test_reader_vector_items() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "[10 20 30]");
+  MAKE_READER(ctx, r, "[10 20 30]");
 
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VSeq));
-  TEST_CHECK(AS_SEQ(v)->inner.len == 3);
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SSeq);
+  TEST_CHECK(s->as.seq->len == 3);
+  srn_syntax_t *e0 = seq_at(ctx, s->as.seq, 0);
+  TEST_CHECK(e0->type == SNumber && strcmp(e0->as.number, "10") == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -322,11 +288,11 @@ static void test_reader_vector_items() {
 static void test_reader_map_empty() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "{}");
+  MAKE_READER(ctx, r, "{}");
 
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VMap));
-  TEST_CHECK(AS_MAP(v)->inner.len == 0);
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SMap);
+  TEST_CHECK(s->as.map->len == 0);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -335,11 +301,49 @@ static void test_reader_map_empty() {
 static void test_reader_map_items() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "{:a 1 :b 2}");
+  MAKE_READER(ctx, r, "{:a 1 :b 2}");
 
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VMap));
-  TEST_CHECK(AS_MAP(v)->inner.len == 2);
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SMap);
+  // Stored as a flat seq of alternating key/value entries.
+  TEST_CHECK(s->as.map->len == 4);
+
+  srn_syntax_t *k0 = seq_at(ctx, s->as.map, 0);
+  srn_syntax_t *v0 = seq_at(ctx, s->as.map, 1);
+  TEST_CHECK(k0->type == SKeyword && strcmp(k0->as.keyword, "a") == 0);
+  TEST_CHECK(v0->type == SNumber && strcmp(v0->as.number, "1") == 0);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// ---------------------------------------------------------------------------
+// Quote
+// ---------------------------------------------------------------------------
+
+static void test_reader_quote_atom() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  MAKE_READER(ctx, r, "'foo");
+
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SQuote);
+  TEST_CHECK(s->as.quote->type == SSymbol);
+  TEST_CHECK(strcmp(s->as.quote->as.symbol, "foo") == 0);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+static void test_reader_quote_list() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  MAKE_READER(ctx, r, "'(1 2)");
+
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SQuote);
+  TEST_CHECK(s->as.quote->type == SList);
+  TEST_CHECK(s->as.quote->as.list->len == 2);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -352,17 +356,17 @@ static void test_reader_map_items() {
 static void test_reader_comments_skipped() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r,
-                  "; first comment\n"
-                  "42 ; trailing comment\n"
-                  "; another\n"
-                  "true");
+  MAKE_READER(ctx, r,
+              "; first comment\n"
+              "42 ; trailing comment\n"
+              "; another\n"
+              "true");
 
-  srn_value_t *v1 = read_one(&r);
-  TEST_CHECK(IS_A(v1, VI64) && AS_I64(v1) == 42);
-
-  srn_value_t *v2 = read_one(&r);
-  TEST_CHECK(IS_TRUE(v2));
+  srn_syntax_t *s;
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "42") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == STrue);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -371,32 +375,27 @@ static void test_reader_comments_skipped() {
 static void test_reader_commas_are_ws() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "(1, 2, 3)");
+  MAKE_READER(ctx, r, "(1, 2, 3)");
 
-  srn_value_t *v = read_one(&r);
-  TEST_CHECK(IS_A(v, VList));
-  srn_list_node_t *n = AS_LIST(v)->head;
-  TEST_CHECK(AS_I64(n->value) == 1);
-  n = n->next;
-  TEST_CHECK(AS_I64(n->value) == 2);
-  n = n->next;
-  TEST_CHECK(AS_I64(n->value) == 3);
+  srn_syntax_t *s = read_one(&r);
+  TEST_CHECK(s->type == SList);
+  TEST_CHECK(s->as.list->len == 3);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
 
 // ---------------------------------------------------------------------------
-// Multi-form / EOF
+// Sequencing / errors
 // ---------------------------------------------------------------------------
 
 static void test_reader_eof() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "   ; only a comment\n   ");
+  MAKE_READER(ctx, r, "   ; only a comment\n   ");
 
-  srn_value_t *v = chaos_read(&r);
-  TEST_CHECK(v == nullptr);
+  srn_syntax_t *s = chaos_read(&r);
+  TEST_CHECK(s == nullptr);
   TEST_CHECK(r.status == CHAOS_READ_EOF);
 
   RELEASE_CONTEXT(ctx);
@@ -406,35 +405,29 @@ static void test_reader_eof() {
 static void test_reader_multi_form() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "1 :two \"three\"");
+  MAKE_READER(ctx, r, "1 :two \"three\"");
 
-  srn_value_t *v;
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VI64) && AS_I64(v) == 1);
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VKeyword));
-  v = read_one(&r);
-  TEST_CHECK(IS_A(v, VString));
+  srn_syntax_t *s;
+  s = read_one(&r);
+  TEST_CHECK(s->type == SNumber && strcmp(s->as.number, "1") == 0);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SKeyword);
+  s = read_one(&r);
+  TEST_CHECK(s->type == SString);
 
-  v = chaos_read(&r);
-  TEST_CHECK(v == nullptr);
+  TEST_CHECK(chaos_read(&r) == nullptr);
   TEST_CHECK(r.status == CHAOS_READ_EOF);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
 
-// ---------------------------------------------------------------------------
-// Errors
-// ---------------------------------------------------------------------------
-
 static void test_reader_err_unterminated_string() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "\"oops");
+  MAKE_READER(ctx, r, "\"oops");
 
-  srn_value_t *v = chaos_read(&r);
-  TEST_CHECK(v == nullptr);
+  TEST_CHECK(chaos_read(&r) == nullptr);
   TEST_CHECK(r.status == CHAOS_READ_ERROR);
   TEST_CHECK(r.error_msg != nullptr);
 
@@ -445,10 +438,9 @@ static void test_reader_err_unterminated_string() {
 static void test_reader_err_unterminated_list() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "(1 2 3");
+  MAKE_READER(ctx, r, "(1 2 3");
 
-  srn_value_t *v = chaos_read(&r);
-  TEST_CHECK(v == nullptr);
+  TEST_CHECK(chaos_read(&r) == nullptr);
   TEST_CHECK(r.status == CHAOS_READ_ERROR);
 
   RELEASE_CONTEXT(ctx);
@@ -458,10 +450,9 @@ static void test_reader_err_unterminated_list() {
 static void test_reader_err_map_odd_count() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, "{:a 1 :b}");
+  MAKE_READER(ctx, r, "{:a 1 :b}");
 
-  srn_value_t *v = chaos_read(&r);
-  TEST_CHECK(v == nullptr);
+  TEST_CHECK(chaos_read(&r) == nullptr);
   TEST_CHECK(r.status == CHAOS_READ_ERROR);
 
   RELEASE_CONTEXT(ctx);
@@ -471,10 +462,9 @@ static void test_reader_err_map_odd_count() {
 static void test_reader_err_unexpected_close() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  MAKE_READER_ENV(ctx, ns, r, ")");
+  MAKE_READER(ctx, r, ")");
 
-  srn_value_t *v = chaos_read(&r);
-  TEST_CHECK(v == nullptr);
+  TEST_CHECK(chaos_read(&r) == nullptr);
   TEST_CHECK(r.status == CHAOS_READ_ERROR);
 
   RELEASE_CONTEXT(ctx);
