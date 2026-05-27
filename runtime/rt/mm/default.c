@@ -26,17 +26,17 @@
 #include <string.h>
 
 #if defined(_WIN32)
-#  include <windows.h>
+#include <windows.h>
 #elif defined(__unix__) || defined(__APPLE__)
-#  include <unistd.h>
+#include <unistd.h>
 #elif defined(__wasm__)
-#  define WASM_PAGE_SIZE 65536U
+#define WASM_PAGE_SIZE 65536U
 #endif
 
 #if defined(MM_DEBUG)
-#  define MM_LOG(FMT, ...) DBG("MM", FMT __VA_OPT__(, ) __VA_ARGS__)
+#define MM_LOG(FMT, ...) DBG("MM", FMT __VA_OPT__(, ) __VA_ARGS__)
 #else
-#  define MM_LOG(FMT, ...)
+#define MM_LOG(FMT, ...)
 #endif
 
 // -----------------------------------------------------------------------------
@@ -67,9 +67,9 @@ static inline void allocated_block_id(srn_mm_t *mm, uint16_t bit) {
 static inline void deallocated_block_id(srn_mm_t *mm, uint16_t bit) {
   PANIC_IF(bit >= 256, "Bit position is out of block_bitmap boundaries.");
 
-  uint64_t index  = bit >> 6U;
+  uint64_t index = bit >> 6U;
   unsigned offset = bit & 63U;
-  uint64_t mask   = ~(1ULL << offset);
+  uint64_t mask = ~(1ULL << offset);
   mm->block_bitmap[index] &= mask;
 }
 
@@ -91,7 +91,7 @@ static inline int find_a_free_block_id(const srn_mm_t *mm) {
     uint64_t word = mm->block_bitmap[i];
     if (word != ~0ULL) {
       uint64_t mask = ~word;
-      int bit       = 0;
+      int bit = 0;
       while ((mask & 1ULL) == 0) {
         mask >>= 1;
         bit++;
@@ -104,8 +104,7 @@ static inline int find_a_free_block_id(const srn_mm_t *mm) {
 }
 
 // An abstraction over ID->Block operation
-static inline srn_block_t *get_block(const srn_mm_t *mm,
-                                     srn_block_id_t block_id) {
+static inline srn_block_t *get_block(const srn_mm_t *mm, srn_block_id_t block_id) {
   if (block_id < mm->block_count) {
     return mm->blocks[block_id];
   }
@@ -130,7 +129,7 @@ static void stdlib_releaser(void *ptr) { free(ptr); }
 
 static srn_memory_provider_t stdlib_provider = {
     .allocate = &stdlib_allocator,
-    .release  = &stdlib_releaser,
+    .release = &stdlib_releaser,
 };
 
 // ---------------------------------------------------------------------------
@@ -166,8 +165,8 @@ static inline size_t block_capacity(const srn_block_t *block) {
 
 static inline void init_block(srn_mm_t *mm, srn_block_t *block) {
   PANIC_IF_NULL(mm);
-  block->next   = nullptr;
-  block->size   = mm->block_size;
+  block->next = nullptr;
+  block->size = mm->block_size;
   block->offset = 0;
   srn_spinlock_init(&block->lock);
   srn_spinlock_unlock(&block->lock);
@@ -178,8 +177,8 @@ static inline void init_block(srn_mm_t *mm, srn_block_t *block) {
 // via the memory manager by default.
 static inline void *alloc_block_internal(srn_mm_t *mm) {
   PANIC_IF_NULL(mm);
-  srn_block_t *block = (srn_block_t *)mm->provider->allocate(
-      mm->block_size, DEFAULT_BLOCK_ALIGNMENT);
+  srn_block_t *block =
+      (srn_block_t *)mm->provider->allocate(mm->block_size, DEFAULT_BLOCK_ALIGNMENT);
   PANIC_IF_NULL(block);
   init_block(mm, block);
   return block;
@@ -195,7 +194,7 @@ static inline void destroy_chain(srn_mm_t *mm, srn_block_id_t root_id) {
   srn_lock_memory_manager(mm);
   while (block != nullptr) {
     srn_block_t *tmp = block;
-    block            = tmp->next;
+    block = tmp->next;
 
     mm->provider->release(tmp);
   }
@@ -205,8 +204,8 @@ static inline void destroy_chain(srn_mm_t *mm, srn_block_id_t root_id) {
 
 // This is the main allocation logic that allocates the space in the given
 // block. Other public functions have to use this fuction to operate.
-static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *root_block,
-                                   size_t size, size_t alignment) {
+static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *root_block, size_t size,
+                                   size_t alignment) {
 
   if (size > block_capacity(root_block)) {
     // Since all the blocks in a block chain have the same size,
@@ -225,13 +224,12 @@ static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *root_block,
     srn_spinlock_lock(lock);
 
     MM_LOG("Next block: %p", (void *)target_block);
-    MM_LOG("Base: %p | Offset: 0x%lx | Space: %ld | Total size: %ld",
-           (void *)&target_block->base, target_block->offset,
-           block_remaining(target_block), target_block->size);
+    MM_LOG("Base: %p | Offset: 0x%lx | Space: %ld | Total size: %ld", (void *)&target_block->base,
+           target_block->offset, block_remaining(target_block), target_block->size);
 
-    size_t base_offset    = target_block->offset;
+    size_t base_offset = target_block->offset;
     size_t aligned_offset = (base_offset + (alignment - 1)) & ~(alignment - 1);
-    size_t capacity       = block_capacity(target_block);
+    size_t capacity = block_capacity(target_block);
 
     MM_LOG("Calculated aligned offset 0x%lx", aligned_offset);
 
@@ -249,14 +247,14 @@ static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *root_block,
       srn_block_t *b = alloc_block_internal(mm);
       init_block(mm, b);
       target_block->next = b;
-      target_block       = b;
+      target_block = b;
       srn_spinlock_unlock(lock);
       MM_LOG("New block: %p", (void *)target_block);
       continue;
     }
     MM_LOG("We have found enough space");
 
-    void *ptr            = target_block->base + aligned_offset;
+    void *ptr = target_block->base + aligned_offset;
     target_block->offset = aligned_offset + size;
     MM_LOG("Allocated 0x%lx bytes from %p to 0x%lx", target_block->offset, ptr,
            (uintptr_t)ptr + (uintptr_t)target_block->offset);
@@ -301,7 +299,7 @@ srn_mm_t *srn_mm_init() {
   memset(mm->block_bitmap, 0, sizeof(mm->block_bitmap));
 
   mm->block_count = 0;
-  mm->block_size  = srn_mm_get_block_size();
+  mm->block_size = srn_mm_get_block_size();
   memset((void *)mm->blocks, 0, sizeof(mm->blocks));
 
   PANIC_IF(mm->block_size <= sizeof(srn_block_t),
@@ -309,17 +307,17 @@ srn_mm_t *srn_mm_init() {
 
   srn_spinlock_init(&mm->lock);
 
-  srn_block_t *immortal = (srn_block_t *)mm->provider->allocate(
-      mm->block_size, DEFAULT_BLOCK_ALIGNMENT);
+  srn_block_t *immortal =
+      (srn_block_t *)mm->provider->allocate(mm->block_size, DEFAULT_BLOCK_ALIGNMENT);
   PANIC_IF_NULL(immortal);
   init_block(mm, immortal);
   mm->immortal_block = immortal;
 
 #if SERENE_DEBUG
-  mm->stats.allocated_pages      = 0;
-  mm->stats.total_allocations    = 0;
+  mm->stats.allocated_pages = 0;
+  mm->stats.total_allocations = 0;
   mm->stats.total_os_allocations = 0;
-  mm->stats.total_blocks         = 0;
+  mm->stats.total_blocks = 0;
 #endif
   return mm;
 }
@@ -338,7 +336,7 @@ void srn_mm_shutdown(srn_mm_t *mm) {
 
   while (block != nullptr) {
     srn_block_t *tmp = block;
-    block            = tmp->next;
+    block = tmp->next;
 
     mm->provider->release(tmp);
   }
@@ -346,18 +344,16 @@ void srn_mm_shutdown(srn_mm_t *mm) {
   mm->provider->release(mm);
 }
 
-void *srn_mm_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id,
-                                       size_t size, size_t alignment) {
-  MM_LOG("Allocating %ld bytes with 16 bytes alignment in block: %zu", size,
-         block_id);
+void *srn_mm_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id, size_t size,
+                                       size_t alignment) {
+  MM_LOG("Allocating %ld bytes with 16 bytes alignment in block: %zu", size, block_id);
   srn_block_t *block = get_block(mm, block_id);
   PANIC_IF_NULL(block);
 
   return alloc_in_block(mm, block, size, alignment);
 }
 
-void *srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size,
-                                       size_t alignment) {
+void *srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignment) {
   return alloc_in_block(mm, mm->immortal_block, size, alignment);
 }
 
@@ -370,7 +366,7 @@ srn_block_id_t srn_mm_allocate_block(srn_mm_t *mm) {
 
   srn_lock_memory_manager(mm);
   srn_block_t *block = alloc_block_internal(mm);
-  int index          = find_a_free_block_id(mm);
+  int index = find_a_free_block_id(mm);
   PANIC_IF(index == -1, "Couldn't allocate a block id. This is a bug!");
 
   init_block(mm, block);
