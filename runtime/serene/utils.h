@@ -38,6 +38,7 @@
 #endif
 
 typedef struct srn_context_t srn_context_t;
+typedef struct srn_mm_t srn_mm_t;
 
 #define UNUSED(x) (void)(x)
 
@@ -294,3 +295,7 @@ static inline void srn_spinlock_lock(srn_spinlock_t *lock) {
 // -----------------------------------------------------------------------------
 char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len,
                      size_t alignment);
+
+// Copy a null terminated C string into a fresh allocation made through
+// `mm`. Returns nullptr on allocation failure.
+[[gnu::nonnull(1, 2)]] char *srn_dup_str(srn_mm_t *mm, const char *s);

@@ -43,15 +43,6 @@ typedef uint64_t srn_object_id_t;
 typedef SRN_HASH_TYPE srn_hash_t;
 typedef SRN_SEED_TYPE srn_seed_t;
 
-typedef struct srn_src_manager_t {
-  // Since the size of files are known, we will allocate the buffers outsize of
-  // a memory manager block. These buffers are immutable. And their index in the
-  // array is their ID.
-  unsigned char **buffers;
-  // Number of stored buffers
-  size_t buffer_coundt;
-} srn_src_manager_t;
-
 // Engine is a structure to own the long living and main pieces of the compiler.
 // There will be only oe instance of the engine at anytime.
 typedef struct srn_engine_t {
@@ -74,9 +65,6 @@ typedef struct srn_engine_t {
   // using the non-cryptographic version of SipHash with a random seed as
   // well.
   srn_seed_t seed;
-
-  // Owner of all the loaded source files
-  srn_src_manager_t source_manager;
 
   // A hashmap that maps namespace names to their value. When operating on
   // this map, e.g. inserting a namespace which will lead to a new `hmap_t`
