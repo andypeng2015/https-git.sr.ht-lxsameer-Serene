@@ -133,6 +133,27 @@ static srn_memory_provider_t stdlib_provider = {
     .release  = &stdlib_releaser,
 };
 
+// ---------------------------------------------------------------------------
+// Generic allocations (currently a thin wrapper over stdlib malloc/realloc
+// /free). Block based machinery above is untouched; these are for callers
+// that need a plain "give me N bytes, here you go" allocator.
+// ---------------------------------------------------------------------------
+
+void *srn_mm_allocate(srn_mm_t *mm, size_t size) {
+  UNUSED(mm);
+  return malloc(size);
+}
+
+void *srn_mm_reallocate(srn_mm_t *mm, void *ptr, size_t new_size) {
+  UNUSED(mm);
+  return realloc(ptr, new_size);
+}
+
+void srn_mm_free(srn_mm_t *mm, void *ptr) {
+  UNUSED(mm);
+  free(ptr);
+}
+
 static inline size_t closest_multiple(size_t x, size_t m) {
   size_t half = m / 2;
   return (x + half) / m * m;

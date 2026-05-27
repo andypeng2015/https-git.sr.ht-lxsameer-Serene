@@ -183,6 +183,26 @@ srn_mm_t *srn_mm_init(void);
 // TODO(lxsameer): Do we need to support thread local blocks?
 [[gnu::nonnull(1)]] void srn_lock_memory_manager(srn_mm_t *mm);
 
+// ---------------------------------------------------------------------------
+// Manual allocation
+// ---------------------------------------------------------------------------
+
+// Generic allocations that do not participate in the block based pools.
+// Equivalent to malloc/realloc/free. Routed through the memory
+// manager so the backend can later be swapped without touching callers.
+// `mm` is reserved for future per manager routing and is currently
+// unused inside the implementation.
+[[nodiscard]] [[gnu::nonnull(1)]] void *srn_mm_allocate(srn_mm_t *mm,
+                                                        size_t size);
+
+[[nodiscard]] [[gnu::nonnull(1)]] void *
+srn_mm_reallocate(srn_mm_t *mm, void *ptr, size_t new_size);
+
+// Release a pointer previously returned by srn_mm_allocate or
+// srn_mm_reallocate. `ptr` may be nullptr, in which case the call is a
+// no-op.
+[[gnu::nonnull(1)]] void srn_mm_free(srn_mm_t *mm, void *ptr);
+
 #if SERENE_DEBUG
 void srn_mm_print_block_summary(srn_mm_t *mm, srn_block_id_t id);
 void srn_mm_print_blocks_summary(srn_mm_t *mm);
