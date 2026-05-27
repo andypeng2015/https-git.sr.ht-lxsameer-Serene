@@ -41,8 +41,7 @@
 // SRN_SRC_ERR_SEEK, SRN_SRC_ERR_EMPTY, SRN_SRC_ERR_ALLOC, or
 // SRN_SRC_ERR_READ to distinguish the failure mode. The out parameters
 // are left untouched on failure.
-static int read_file_bytes(srn_mm_t *mm, const char *path, uint8_t **out_bytes,
-                           size_t *out_len) {
+static int read_file_bytes(srn_mm_t *mm, const char *path, uint8_t **out_bytes, size_t *out_len) {
   FILE *f = fopen(path, "rb");
   if (f == nullptr) {
     return SRN_SRC_ERR_OPEN;
@@ -83,7 +82,7 @@ static int read_file_bytes(srn_mm_t *mm, const char *path, uint8_t **out_bytes,
   UNUSED(fclose(f));
 
   *out_bytes = buf;
-  *out_len   = (size_t)size;
+  *out_len = (size_t)size;
   return SRN_SRC_OK;
 }
 
@@ -91,12 +90,12 @@ static int read_file_bytes(srn_mm_t *mm, const char *path, uint8_t **out_bytes,
 // link it into `mgr`'s list. `path` may be nullptr. When not null it
 // is duplicated and stored in `buf->path`. Returns nullptr on
 // allocation failure. On failure `mgr` is left unchanged.
-static srn_src_buffer_t *alloc_buffer(srn_src_manager_t *mgr,
-                                      srn_namespace_t *ns, const char *path) {
+static srn_src_buffer_t *alloc_buffer(srn_src_manager_t *mgr, srn_namespace_t *ns,
+                                      const char *path) {
   PANIC_IF_NULL(mgr);
   PANIC_IF_NULL(ns);
 
-  srn_mm_t *mm          = mgr->engine->mm;
+  srn_mm_t *mm = mgr->engine->mm;
   srn_src_buffer_t *buf = srn_mm_allocate(mm, sizeof(srn_src_buffer_t));
   if (buf == nullptr) {
     return nullptr;
@@ -104,7 +103,7 @@ static srn_src_buffer_t *alloc_buffer(srn_src_manager_t *mgr,
   memset(buf, 0, sizeof(*buf));
 
   buf->mgr = mgr;
-  buf->ns  = ns;
+  buf->ns = ns;
   if (path != nullptr) {
     buf->path = srn_dup_str(mm, path);
     if (buf->path == nullptr) {
@@ -114,7 +113,7 @@ static srn_src_buffer_t *alloc_buffer(srn_src_manager_t *mgr,
   }
 
   buf->line = 1;
-  buf->col  = 1;
+  buf->col = 1;
 
   buf->next = mgr->head;
   mgr->head = buf;
@@ -144,13 +143,12 @@ static int grow_to(srn_src_buffer_t *buf, size_t needed) {
     new_cap *= 2;
   }
 
-  uint8_t *new_bytes =
-      srn_mm_reallocate(buf->mgr->engine->mm, buf->bytes, new_cap);
+  uint8_t *new_bytes = srn_mm_reallocate(buf->mgr->engine->mm, buf->bytes, new_cap);
   if (new_bytes == nullptr) {
     return SRN_SRC_ERR_ALLOC;
   }
   buf->bytes = new_bytes;
-  buf->cap   = new_cap;
+  buf->cap = new_cap;
   return SRN_SRC_OK;
 }
 
@@ -160,8 +158,8 @@ static int grow_to(srn_src_buffer_t *buf, size_t needed) {
 
 void srn_src_manager_init(srn_src_manager_t *mgr, srn_engine_t *engine) {
   mgr->engine = engine;
-  mgr->head   = nullptr;
-  mgr->count  = 0;
+  mgr->head = nullptr;
+  mgr->count = 0;
 }
 
 void srn_src_manager_shutdown(srn_src_manager_t *mgr) {
@@ -171,7 +169,7 @@ void srn_src_manager_shutdown(srn_src_manager_t *mgr) {
     free_buffer(cur);
     cur = next;
   }
-  mgr->head  = nullptr;
+  mgr->head = nullptr;
   mgr->count = 0;
 }
 
@@ -179,13 +177,12 @@ void srn_src_manager_shutdown(srn_src_manager_t *mgr) {
 // Buffer creation
 // ---------------------------------------------------------------------------
 
-srn_src_buffer_t *srn_src_load_file(srn_src_manager_t *mgr, srn_namespace_t *ns,
-                                    const char *path) {
+srn_src_buffer_t *srn_src_load_file(srn_src_manager_t *mgr, srn_namespace_t *ns, const char *path) {
   PANIC_IF_NULL(mgr);
   PANIC_IF_NULL(ns);
-  srn_mm_t *mm   = mgr->engine->mm;
+  srn_mm_t *mm = mgr->engine->mm;
   uint8_t *bytes = nullptr;
-  size_t len     = 0;
+  size_t len = 0;
   if (read_file_bytes(mm, path, &bytes, &len) != SRN_SRC_OK) {
     // TODO(lxsameer): Maybe set the error somewhere in engine for debugging
     // purposes?
@@ -198,13 +195,12 @@ srn_src_buffer_t *srn_src_load_file(srn_src_manager_t *mgr, srn_namespace_t *ns,
     return nullptr;
   }
   buf->bytes = bytes;
-  buf->len   = len;
-  buf->cap   = len;
+  buf->len = len;
+  buf->cap = len;
   return buf;
 }
 
-srn_src_buffer_t *srn_src_open_repl(srn_src_manager_t *mgr,
-                                    srn_namespace_t *ns) {
+srn_src_buffer_t *srn_src_open_repl(srn_src_manager_t *mgr, srn_namespace_t *ns) {
   return alloc_buffer(mgr, ns, nullptr);
 }
 
@@ -230,21 +226,21 @@ int srn_src_reload(srn_src_buffer_t *buf) {
     return SRN_SRC_ERR_NO_PATH;
   }
 
-  srn_mm_t *mm       = buf->mgr->engine->mm;
+  srn_mm_t *mm = buf->mgr->engine->mm;
   uint8_t *new_bytes = nullptr;
-  size_t new_len     = 0;
-  int rc             = read_file_bytes(mm, buf->path, &new_bytes, &new_len);
+  size_t new_len = 0;
+  int rc = read_file_bytes(mm, buf->path, &new_bytes, &new_len);
   if (rc != SRN_SRC_OK) {
     return rc;
   }
 
   srn_mm_free(mm, buf->bytes);
-  buf->bytes  = new_bytes;
-  buf->len    = new_len;
-  buf->cap    = new_len;
+  buf->bytes = new_bytes;
+  buf->len = new_len;
+  buf->cap = new_len;
   buf->cursor = 0;
-  buf->line   = 1;
-  buf->col    = 1;
+  buf->line = 1;
+  buf->col = 1;
   return SRN_SRC_OK;
 }
 

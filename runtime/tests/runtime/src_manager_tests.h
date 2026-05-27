@@ -17,26 +17,27 @@
 
 #include <stdint.h>
 #include <stdio.h>
-#include <string.h>
 
 #include <serene/rt/src_manager.h>
 
 #include "base.h"
 
-#define SRC_MGR_TESTS(X)                                                       \
-  X("src_manager::init_empty", test_src_init_empty),                           \
-      X("src_manager::open_repl_basic", test_src_open_repl_basic),             \
-      X("src_manager::load_file_basic", test_src_load_file_basic),             \
-      X("src_manager::load_file_missing", test_src_load_file_missing),         \
-      X("src_manager::load_file_empty", test_src_load_file_empty),             \
-      X("src_manager::append_grows", test_src_append_grows),                   \
-      X("src_manager::append_zero_len", test_src_append_zero_len),             \
-      X("src_manager::reload_no_path", test_src_reload_no_path),               \
-      X("src_manager::reload_refreshes", test_src_reload_refreshes),           \
-      X("src_manager::reload_discards_appends",                                \
-        test_src_reload_discards_appends),                                     \
-      X("src_manager::for_ns_finds", test_src_for_ns_finds),                   \
-      X("src_manager::for_ns_missing", test_src_for_ns_missing),               \
+#include <string.h>
+
+#define SRC_MGR_TESTS(X)                                               \
+  X("src_manager::init_empty", test_src_init_empty),                   \
+      X("src_manager::open_repl_basic", test_src_open_repl_basic),     \
+      X("src_manager::load_file_basic", test_src_load_file_basic),     \
+      X("src_manager::load_file_missing", test_src_load_file_missing), \
+      X("src_manager::load_file_empty", test_src_load_file_empty),     \
+      X("src_manager::append_grows", test_src_append_grows),           \
+      X("src_manager::append_zero_len", test_src_append_zero_len),     \
+      X("src_manager::reload_no_path", test_src_reload_no_path),       \
+      X("src_manager::reload_refreshes", test_src_reload_refreshes),   \
+      X("src_manager::reload_discards_appends",                        \
+        test_src_reload_discards_appends),                             \
+      X("src_manager::for_ns_finds", test_src_for_ns_finds),           \
+      X("src_manager::for_ns_missing", test_src_for_ns_missing),       \
       X("src_manager::shutdown_clears_list", test_src_shutdown_clears_list)
 
 // ---------------------------------------------------------------------------
@@ -55,8 +56,7 @@
 
 #define SHUTDOWN_SRC_MGR(mgr_var) srn_src_manager_shutdown(&mgr_var)
 
-static void write_temp_file(const char *path, const char *content,
-                            size_t len) {
+static void write_temp_file(const char *path, const char *content, size_t len) {
   FILE *f = fopen(path, "wb");
   TEST_ASSERT(f != nullptr);
   if (len > 0) {
@@ -166,9 +166,8 @@ static void test_src_load_file_missing() {
   MAKE_ENGINE(mm, engine);
   MAKE_SRC_MGR(engine, mgr);
 
-  srn_src_buffer_t *buf =
-      srn_src_load_file(&mgr, FAKE_NS_A,
-                        "/tmp/serene_src_test_nonexistent_path_xyz.txt");
+  srn_src_buffer_t *buf = srn_src_load_file(
+      &mgr, FAKE_NS_A, "/tmp/serene_src_test_nonexistent_path_xyz.txt");
   TEST_CHECK(buf == nullptr);
   TEST_CHECK(mgr.count == 0);
   TEST_CHECK(mgr.head == nullptr);

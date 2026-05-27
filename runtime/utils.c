@@ -39,8 +39,7 @@ void srn_panic(const char *msg, const char *file, size_t line, const char *fn) {
 #endif
 }
 
-char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len,
-                     size_t alignment) {
+char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len, size_t alignment) {
   PANIC_IF_NULL(ctx);
 
   char *dst = srn_allocate(ctx, len, alignment);
@@ -57,7 +56,7 @@ char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len,
 char *srn_dup_str(srn_mm_t *mm, const char *s) {
   PANIC_IF_NULL(mm);
   PANIC_IF_NULL(s);
-  size_t n   = strlen(s);
+  size_t n = strlen(s);
   char *copy = srn_mm_allocate(mm, n + 1);
   if (copy == nullptr) {
     return nullptr;

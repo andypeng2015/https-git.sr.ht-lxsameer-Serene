@@ -150,6 +150,7 @@ runtime_files = files(
   'rt/seqs.c',
   'rt/maps.c',
   'rt/print.c',
+  'rt/src_manager.c',
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
   'rt/mm/default.c',
