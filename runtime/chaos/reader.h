@@ -13,17 +13,17 @@
  * GNU General Public License for more details.
  */
 
-// Chaos reader. Parses a Clojure shaped byte buffer into an srn_syntax_t
-// tree. The reader is stateless across calls. Source bytes and the
-// persistent cursor (position, line, column) live on the srn_src_buffer_t
-// supplied by the source manager. Successive chaos_read calls advance
-// that cursor and naturally pick up bytes appended to the buffer between
-// calls, which is what makes REPL accumulation work.
+// Chaos reader. Parses a byte buffer into srn_syntax_t trees.
 //
-// Recognized forms: nil, true, false, integers, doubles (emitted as raw
-// text inside SNumber), strings, symbols (including names containing
-// `/`), keywords, lists `(...)`, vectors `[...]`, maps `{k v ...}`, and
-// quote `'x`. Commas are whitespace. `;` starts a line comment.
+// Two public entry points: chaos_read drives the buffer associated
+// with a namespace (loading it from disk if necessary), while
+// chaos_read_string appends a fresh chunk to that buffer and parses
+// the chunk in isolation. Both return every form they parsed, not one
+// at a time.
+//
+// A chaos_reader_t is the internal cursor primitive. It is exposed in
+// this header so other code can drive the per form machinery directly,
+// but normal callers should reach for chaos_read or chaos_read_string.
 
 #pragma once
 
@@ -36,34 +36,47 @@ typedef struct srn_context_t srn_context_t;
 typedef struct srn_src_buffer_t srn_src_buffer_t;
 
 typedef enum chaos_read_status_t {
-  // A complete form was read into `node`.
+  // All forms in scope were parsed successfully.
   CHAOS_READ_OK = 0,
   // No more forms in the buffer. The cursor sits at the buffer's end.
   CHAOS_READ_EOF,
-  // A form began but the buffer ended before it finished. The cursor
-  // is rewound to where the form started so a subsequent chaos_read
-  // (after the buffer is appended to) restarts from the same point.
+  // A form began but the input ended before it finished. For
+  // chaos_read_string the chunk is incomplete; for chaos_read the
+  // whole file is.
   CHAOS_READ_INCOMPLETE,
-  // The bytes encode a syntactically invalid form. The cursor is left
-  // at the failure site.
+  // The bytes encode a syntactically invalid form, or a referenced
+  // namespace could not be found, or the buffer could not be loaded.
   CHAOS_READ_ERROR,
 } chaos_read_status_t;
 
-typedef struct chaos_read_result_t {
-  // The parsed form. Non null only when `status == CHAOS_READ_OK`.
-  srn_syntax_t *node;
-
-  chaos_read_status_t status;
-
-  // Diagnostic message for CHAOS_READ_ERROR and CHAOS_READ_INCOMPLETE.
-  // Points at a static string literal owned by the reader. Callers do
-  // not free it.
+typedef struct chaos_read_err_t {
+  // Diagnostic message for ERROR and INCOMPLETE. Points at a static
+  // string literal owned by the reader. Callers do not free it.
   const char *error_msg;
   uint16_t error_line;
   uint16_t error_col;
+} chaos_read_err_t;
+
+typedef struct chaos_read_result_t {
+  // Array of parsed forms, allocated through the context. May hold
+  // partial results when `status` is INCOMPLETE or ERROR: forms parsed
+  // before the failure are included.
+  srn_syntax_t **nodes;
+  size_t count;
+  chaos_read_status_t status;
+  chaos_read_err_t *err;
 } chaos_read_result_t;
 
-// Read a single form from `buf`, starting at its persistent cursor.
-// Allocates the syntax tree and per node metadata through `ctx`.
-[[gnu::nonnull(1, 2)]] chaos_read_result_t
-chaos_read(srn_context_t *ctx, srn_src_buffer_t *buf);
+// Parse every form in the source buffer associated with the namespace
+// named `ns_name`. The buffer must already be loaded for the
+// namespace; the namespace to filename mapping that would let this
+// function load on demand is not in place yet.
+[[gnu::nonnull(1, 2)]] chaos_read_result_t *chaos_read(srn_context_t *ctx,
+                                                       const char *ns_name);
+
+// Append `src` to the buffer associated with the namespace named
+// `ns_name` (creating an empty buffer if the namespace has none yet)
+// and parse the appended bytes. Earlier buffer content is not
+// reparsed; this is the REPL entry point.
+[[gnu::nonnull(1, 2, 3)]] chaos_read_result_t *
+chaos_read_string(srn_context_t *ctx, const char *ns_name, const char *src);

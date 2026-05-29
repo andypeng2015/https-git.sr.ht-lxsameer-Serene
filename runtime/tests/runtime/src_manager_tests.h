@@ -120,9 +120,6 @@ static void test_src_open_repl_basic() {
   TEST_CHECK(buf->bytes == nullptr);
   TEST_CHECK(buf->len == 0);
   TEST_CHECK(buf->cap == 0);
-  TEST_CHECK(buf->cursor == 0);
-  TEST_CHECK(buf->line == 1);
-  TEST_CHECK(buf->col == 1);
   TEST_CHECK(buf->mgr == &mgr);
   TEST_CHECK(mgr.head == buf);
   TEST_CHECK(mgr.count == 1);
@@ -152,9 +149,6 @@ static void test_src_load_file_basic() {
   TEST_CHECK(buf->len == strlen(content));
   TEST_CHECK(buf->cap == buf->len);
   TEST_CHECK(memcmp(buf->bytes, content, buf->len) == 0);
-  TEST_CHECK(buf->cursor == 0);
-  TEST_CHECK(buf->line == 1);
-  TEST_CHECK(buf->col == 1);
   TEST_CHECK(mgr.count == 1);
 
   SHUTDOWN_SRC_MGR(mgr);
@@ -275,9 +269,6 @@ static void test_src_reload_refreshes() {
   TEST_CHECK(srn_src_reload(buf) == SRN_SRC_OK);
   TEST_CHECK(buf->len == 13);
   TEST_CHECK(memcmp(buf->bytes, "second-bigger", 13) == 0);
-  TEST_CHECK(buf->cursor == 0);
-  TEST_CHECK(buf->line == 1);
-  TEST_CHECK(buf->col == 1);
 
   SHUTDOWN_SRC_MGR(mgr);
   SHUTDOWN_ENGINE(mm, engine);

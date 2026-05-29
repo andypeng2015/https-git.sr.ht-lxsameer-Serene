@@ -81,11 +81,22 @@ srn_error_t *srn_context_register_namespace(srn_context_t *ctx, srn_namespace_t 
   PANIC_IF_NULL(ns);
 
   srn_spinlock_lock(&ctx->engine->ns_lock);
-  hmap_key_t k = {.data = (void *)ns->name, .len = srn_string_length(ns->name)};
+  // The key is the raw bytes of the namespace name (no struct header,
+  // no null terminator). Allocate it through the context so the hmap
+  // can hold on to the pointer after this function returns. Find by C
+  // string must use the same byte range as the key.
+  hmap_key_t *k = hmap_make_key(ctx, (void *)ns->name->buffer, srn_string_length(ns->name));
   // The new hmap_t shares structure with the previous version through the
   // persistent CHAMT representation, so assigning the result back into the
   // engine slot is a constant-time pointer/length update.
-  ctx->engine->namespaces = hmap_insert(ctx, &ctx->engine->namespaces, &k, (void *)ns);
+  ctx->engine->namespaces = hmap_insert(ctx, &ctx->engine->namespaces, k, (void *)ns);
   srn_spinlock_unlock(&ctx->engine->ns_lock);
   return nullptr;
+}
+
+srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx, const char *name) {
+  PANIC_IF_NULL(ctx);
+  PANIC_IF_NULL(name);
+  hmap_key_t k = {.data = (void *)name, .len = strlen(name)};
+  return (srn_namespace_t *)hmap_lookup(ctx, &ctx->engine->namespaces, &k, nullptr);
 }

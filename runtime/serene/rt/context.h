@@ -86,3 +86,9 @@ void srn_release(const srn_context_t *ctx, void *ptr);
 [[gnu::nonnull(1, 2)]]
 srn_error_t *srn_context_register_namespace(srn_context_t *ctx,
                                             srn_namespace_t *ns);
+
+// Look up a previously registered namespace by its name (a C string).
+// Returns the namespace or nullptr if none is registered under `name`.
+[[gnu::nonnull(1, 2)]]
+srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx,
+                                            const char *name);
