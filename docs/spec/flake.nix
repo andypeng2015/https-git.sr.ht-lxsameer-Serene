@@ -27,12 +27,22 @@
 
       imports = [ ];
 
-      perSystem = { pkgs, ... }: {
-        devShells.default = pkgs.mkShell {
-          nativeBuildInputs = [
-            pkgs.texlive.combined.scheme-full
-          ];
+      perSystem = { pkgs, ... }:
+        let
+          typst = pkgs.typst.withPackages (p: with p; [
+            cetz
+            codly
+            codly-languages
+            curryst
+          ]);
+        in
+        {
+          devShells.default = pkgs.mkShell {
+            packages = [
+              typst
+              pkgs.source-sans-pro
+            ];
+          };
         };
-      };
     };
 }

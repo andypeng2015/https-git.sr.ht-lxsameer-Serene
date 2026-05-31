@@ -122,3 +122,5 @@
 // #include "io_effects.typ"
 // #include "ffi.typ"
 // #include "abi.typ"
+#part-page("lxsameer's Serene Compiler")
+ #include "fibers.typ"
