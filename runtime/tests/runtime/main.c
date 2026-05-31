@@ -21,6 +21,7 @@
 
 #include "base.h"
 #include "context_tests.h"
+#include "fiber_tests.h"
 #include "hashmap_tests.h"
 #include "mm_tests.h"
 #include "ns_tests.h"
@@ -42,12 +43,7 @@ hmap_hash_t hmap_hash(srn_context_t *ctx, const void *k, size_t len) {
 #endif
 
 TEST_LIST = {
-    MM_TESTS(ENTRY),
-    CTX_TESTS(ENTRY),
-    SEQ_TESTS(ENTRY),
-    HMAP_TESTS(ENTRY),
-    NS_TESTS(ENTRY),
-    SYMBOL_TESTS(ENTRY),
-    VALUE_TESTS(ENTRY){NULL, NULL},
+    MM_TESTS(ENTRY),   CTX_TESTS(ENTRY), FIBER_TESTS(ENTRY),  SEQ_TESTS(ENTRY),
+    HMAP_TESTS(ENTRY), NS_TESTS(ENTRY),  SYMBOL_TESTS(ENTRY), VALUE_TESTS(ENTRY){NULL, NULL},
 
 };

@@ -94,6 +94,7 @@ endif
 
 
 pkg = import('pkgconfig')
+fs = import('fs')
 
 # Dependencies
 thread_dep = dependency('threads')
@@ -153,10 +154,26 @@ runtime_files = files(
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
   'rt/mm/default.c',
+  'rt/fiber/fiber.c',
+  'rt/fiber/scheduler.c',
+  'rt/fiber/platform/stack_posix.c',
   'jit/jit.c',
   'utils.c',
 
 )
+
+
+# Architecture-specific fiber pieces, selected by CPU family: the swap and
+# trampoline assembly, and the matching srn_fiber_ctx_make.
+host_cpu   = host_machine.cpu_family()
+switch_src = 'rt/fiber/arch/switch_@0@.S'.format(host_cpu)
+ctx_src    = 'rt/fiber/arch/ctx_@0@.c'.format(host_cpu)
+
+if not fs.is_file(switch_src) or not fs.is_file(ctx_src)
+  error('fiber: no context switch for CPU family @0@ (need @1@ and @2@)'.format(host_cpu, switch_src, ctx_src))
+endif
+
+runtime_files += files(switch_src, ctx_src)
 
 runtime = static_library(
   'serene.runtime',
@@ -171,6 +188,31 @@ pkg.generate(
   name: 'serene.runtime',
   version: version,
 )
+
+# AddressSanitizer-instrumented variant of the runtime, compiled with ASan
+# regardless of the global b_sanitize option. Link this (instead of the plain
+# runtime) into a user's program when that program is built with ASan: the fiber
+# context switch carries __sanitizer_*_switch_fiber annotations (rt/fiber/fiber.c)
+# that exist only when the runtime itself is compiled with -fsanitize=address, so
+# an ASan program must link an ASan-built runtime or every fiber switch desyncs
+# the sanitizer.
+if get_option('asan-runtime').enabled()
+  asan_args = ['-fsanitize=address', '-fno-omit-frame-pointer']
+  runtime_asan = static_library(
+    'serene.runtime.asan',
+    runtime_files,
+    install : true,
+    dependencies: deps,
+    include_directories: runtime_include_path,
+    c_args : asan_args,
+  )
+
+  pkg.generate(
+    runtime_asan,
+    name: 'serene.runtime.asan',
+    version: version,
+  )
+endif
 
 # chaos_files = files(
 #   'chaos/reader.c',

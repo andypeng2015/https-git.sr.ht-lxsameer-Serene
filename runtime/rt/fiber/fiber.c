@@ -1,0 +1,120 @@
+/* -*- C -*-
+ * Serene programming language
+ * Copyright (C) 2019-2026 Sameer Rahmani <lxsameer@lxsameer.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "serene/rt/fiber.h"
+
+#include "serene/utils.h"
+
+#include <string.h>
+
+// -----------------------------------------------------------------------------
+// ASan compatibility layer
+// -----------------------------------------------------------------------------
+// Detect AddressSanitizer: clang exposes __has_feature; gcc and newer clang
+// also define __SANITIZE_ADDRESS__.
+#if defined(__SANITIZE_ADDRESS__)
+#define SRN_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define SRN_ASAN 1
+#endif
+#endif
+#ifndef SRN_ASAN
+#define SRN_ASAN 0
+#endif
+
+#if SRN_ASAN
+// Declared directly rather than via <sanitizer/common_interface_defs.h> to
+// avoid a hard dependency on the sanitizer headers. These tell ASan when
+// execution moves between stacks, so it does not mistake a fiber switch for
+// corruption.
+// NOLINTBEGIN(bugprone-*, cert-dcl*)
+extern void __sanitizer_start_switch_fiber(void **fake_save, const void *bottom, size_t size);
+extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom_old,
+                                            size_t *size_old);
+// NOLINTEND(bugprone-*, cert-dcl*)
+#endif
+
+// -----------------------------------------------------------------------------
+// Fiber management
+// -----------------------------------------------------------------------------
+
+// Compiled without AddressSanitizer instrumentation: in stack-use-after-return
+// mode ASan would place `from`/`to` on a fake stack that
+// __sanitizer_start_switch_fiber releases before srn_fiber_swap reads them.
+[[gnu::no_sanitize_address]] void srn_fiber_switch(srn_fiber_t *from, srn_fiber_t *to) {
+#if SRN_ASAN
+  __sanitizer_start_switch_fiber(&from->fake_stack, to->stack.base, to->stack.size);
+#endif
+  srn_fiber_swap(&from->fiber_ctx, &to->fiber_ctx);
+#if SRN_ASAN
+  __sanitizer_finish_switch_fiber(from->fake_stack, nullptr, nullptr);
+#endif
+}
+
+[[gnu::no_sanitize_address]] void srn_fiber_switch_final(srn_fiber_t *to) {
+#if SRN_ASAN
+  // A nullptr fake-stack tells ASan the current fiber is finished and will not
+  // resume, so it can discard the bookkeeping rather than leak it.
+  __sanitizer_start_switch_fiber(nullptr, to->stack.base, to->stack.size);
+#endif
+  // srn_fiber_swap always writes the outgoing sp somewhere; this fiber is done,
+  // so discard it. Control loads `to` and never comes back.
+  srn_fiber_ctx_t discard;
+  srn_fiber_swap(&discard, &to->fiber_ctx);
+  SHOULD_NOT_HAPPEN;
+}
+
+[[gnu::no_sanitize_address]] void srn_fiber_on_entry(srn_fiber_t *from) {
+#if SRN_ASAN
+  // A nullptr fake-stack: a fresh fiber has no previously saved bookkeeping.
+  // The out-params report the stack this fiber was started from -- this is the
+  // one chance to learn `from`'s bounds (there is no portable way to query a
+  // thread's own stack), and a later switch back to `from` needs them, so
+  // record them. They flow through the sanitizer rather than libc.
+  const void *base = nullptr;
+  size_t size = 0;
+  __sanitizer_finish_switch_fiber(nullptr, &base, &size);
+  if (from != nullptr) {
+    from->stack.base = (void *)base;
+    from->stack.size = size;
+  }
+#else
+  UNUSED(from);
+#endif
+}
+
+void srn_fiber_init_thread(srn_fiber_t *f) {
+  // Represent the calling thread as the running fiber. Its stack bounds are not
+  // queried here (there is no portable way); under the sanitizer the first
+  // fiber's srn_fiber_on_entry records them. The saved context (fiber_ctx)
+  // stays empty; the first switch away from the thread fills it.
+  memset(f, 0, sizeof(*f));
+  f->state = SRN_FIBER_RUNNING;
+  f->name = "thread";
+}
+
+srn_fiber_t *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched, srn_fiber_entry_t entry,
+                            void *arg, size_t stack_size) {
+  UNUSED(ctx);
+  UNUSED(sched);
+  UNUSED(entry);
+  UNUSED(arg);
+  UNUSED(stack_size);
+  return nullptr;
+}

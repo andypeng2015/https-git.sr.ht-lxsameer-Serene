@@ -390,6 +390,60 @@ on a stack of its own. The trampoline is the only code that calls the entry
 function, so switching from the generic shape to the ABI shape later costs nothing
 above it.
 
+#figure(
+  cetz.canvas(length: 0.82cm, {
+    import cetz.draw: *
+
+    let xt  = 0
+    let xw  = 8.4
+    let top = 0
+    let bot = -7.7
+
+    // Two lifelines with header boxes: the thread (fiber #0) and a worker fiber.
+    let header(x, body) = {
+      rect((x - 1.5, top + 0.5), (x + 1.5, top - 0.5), fill: luma(238))
+      content((x, top), text(size: 9pt, body))
+    }
+    header(xt, [*Thread* (fiber \#0)])
+    header(xw, [*Worker* fiber])
+    line((xt, top - 0.5), (xt, bot), stroke: (paint: luma(150), dash: "dashed"))
+    line((xw, top - 0.5), (xw, bot), stroke: (paint: luma(150), dash: "dashed"))
+
+    // Crossing points (each one srn_fiber_swap) and the bars marking who runs.
+    let c1 = -1.4
+    let c2 = -3.2
+    let c3 = -5.0
+    let c4 = -6.8
+    let act(x, y0, y1) = rect((x - 0.13, y0), (x + 0.13, y1), fill: luma(222))
+    act(xt, top - 0.5, c1)
+    act(xw, c1, c2)
+    act(xt, c2, c3)
+    act(xw, c3, c4)
+    act(xt, c4, bot)
+
+    // A labelled swap arrow from one lane to the other.
+    let cross(y, from, to, label) = {
+      line((from, y), (to, y), mark: (end: ">"), stroke: luma(70))
+      content(((from + to) / 2, y + 0.33), text(size: 8pt, raw(label)))
+    }
+    cross(c1, xt, xw, "srn_fiber_swap")
+    cross(c2, xw, xt, "srn_fiber_swap")
+    cross(c3, xt, xw, "srn_fiber_swap")
+    cross(c4, xw, xt, "srn_fiber_swap")
+
+    // Annotations on the worker side, anchored so they extend back toward centre.
+    let note(y, body) = content((xw - 0.3, y), anchor: "east",
+                                text(size: 8pt, fill: luma(110), body))
+    note(c1 - 0.42, [first entry #sym.arrow.r `trampoline` #sym.arrow.r `fn(arg)`])
+    note(c3 - 0.42, [resume #sym.dash.en no trampoline])
+    note(c4 - 0.42, [`switch_final`: finished, sp discarded])
+  }),
+  caption: [The life of a worker fiber. Every arrow is one `srn_fiber_swap`, which
+  saves the leaving context's stack pointer and loads the target's; the shaded bar
+  shows which side is running. The trampoline is reached only on the first entry ---
+  every later resume returns to the point just after the worker's own swap.],
+)
+
 === Telling the Sanitiser About the Switch
 
 There is a subtle hazard in hand-rolling a stack switch, and Serene runs straight
