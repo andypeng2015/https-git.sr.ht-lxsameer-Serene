@@ -24,7 +24,6 @@ runtime_tests = executable(
   'runtime-tests',
   test_files,
   runtime_files,
-  chaos_files,
   c_args: [
     # '-U_FORTIFY_SOURCE',
     # '-D_FORTIFY_SOURCE=0',

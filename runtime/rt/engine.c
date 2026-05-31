@@ -106,14 +106,12 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
   engine->keywords = (hmap_t){.len = 0, .root = nullptr};
   srn_spinlock_init(&engine->keywords_lock);
   atomic_init(&engine->object_id_counter, ENGINE_FIRST_OBJECT_ID);
-  srn_src_manager_init(&engine->src_mgr, engine);
 
   return engine;
 }
 
 void srn_engine_shutdown(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
-  srn_src_manager_shutdown(&engine->src_mgr);
   srn_jit_shutdown(engine->jit);
 }
 

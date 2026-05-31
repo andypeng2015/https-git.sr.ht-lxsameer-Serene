@@ -22,7 +22,6 @@
 #include <stdint.h>
 
 #include "serene/rt/impl/hashmap.h"
-#include "serene/rt/src_manager.h"
 #include "serene/utils.h"
 
 #define SRN_HASH_TYPE uint32_t
@@ -79,10 +78,6 @@ typedef struct srn_engine_t {
   hmap_t keywords;
   srn_spinlock_t keywords_lock;
 
-  // Source manager owns the byte buffers backing parsed source code,
-  // one per namespace. Lives for the lifetime of the engine.
-  srn_src_manager_t src_mgr;
-
 } srn_engine_t;
 
 // -----------------------------------------------------------------------------
@@ -96,10 +91,6 @@ typedef struct srn_engine_t {
 // -----------------------------------------------------------------------------
 [[gnu::nonnull(1)]] srn_object_id_t
 srn_allocate_object_id(srn_engine_t *engine);
-
-// -----------------------------------------------------------------------------
-// Source Manager stuff
-// -----------------------------------------------------------------------------
 
 // -----------------------------------------------------------------------------
 // Hashing
