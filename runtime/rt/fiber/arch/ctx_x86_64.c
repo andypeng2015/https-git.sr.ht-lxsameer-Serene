@@ -19,11 +19,10 @@
 // x86-64 fabrication of a fresh fiber's saved context. Paired with
 // switch_x86_64.S; both are selected by CPU family in meson.build.
 
-#include "serene/rt/fiber.h"
+#include <stdint.h>
 
 #include "rt/fiber/arch/stack_x86_64.h"
-
-#include <stdint.h>
+#include "serene/rt/fiber.h"
 
 // Defined in switch_x86_64.S. Not callable from C; only its address is taken,
 // to seed the initial return address of a fresh fiber.
@@ -32,14 +31,14 @@ extern void srn_fiber_trampoline(void);
 // NOLINTBEGIN(performance-no-int-to-ptr)
 void srn_fiber_ctx_make(srn_fiber_ctx_t *fiber_ctx, srn_fiber_stack_t stack, void (*fn)(void *),
                         void *arg) {
-  // Lay srn_fiber_swap's frame (see rt/fiber/stack.h and switch_x86_64.S) at the
-  // top of `stack`, rounded down to SRN_FIBER_STACK_ALIGN so the return-address
-  // slot -- and thus the trampoline's entry rsp -- is correctly aligned. The
-  // compound literal zero-fills the slots not named here. Register slots are
-  // uintptr_t, so storing fn/trampoline is a function-pointer-to-integer
-  // conversion (allowed), not the function-to-object-pointer conversion that
-  // -Wpedantic forbids.
-  uintptr_t top = (uintptr_t)stack.base + stack.size;
+  // Lay srn_fiber_swap's frame (see rt/fiber/stack.h and switch_x86_64.S) at
+  // the top of `stack`, rounded down to SRN_FIBER_STACK_ALIGN so the
+  // return-address slot -- and thus the trampoline's entry rsp -- is correctly
+  // aligned. The compound literal zero-fills the slots not named here. Register
+  // slots are uintptr_t, so storing fn/trampoline is a
+  // function-pointer-to-integer conversion (allowed), not the
+  // function-to-object-pointer conversion that -Wpedantic forbids.
+  uintptr_t top = (uintptr_t)stack.start;
   uintptr_t sp = (top - sizeof(srn_fiber_frame_t)) & ~(uintptr_t)(SRN_FIBER_STACK_ALIGN - 1);
 
   *(srn_fiber_frame_t *)sp = (srn_fiber_frame_t){

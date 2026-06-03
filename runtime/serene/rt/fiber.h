@@ -54,12 +54,24 @@ typedef struct srn_fiber_ctx_t {
 // -----------------------------------------------------------------------------
 // One stack per fiber, mapped with a guard page at the low end so an overflow
 // faults deterministically instead of corrupting a neighbour.
+// the layout is like:
+////
+// |... frames ...|... guard page ...|
+// ^ start        ^ limit            ^ guard
+//
+// It is a bit unintuitive to see the guard pointing at the end of the the
+// region, but conventionally, the guard is an OS page and since the stack
+// grows downward and allocations normally grow upward, guard is actually
+// the address that OS (POSIX in this example) will return to us as the starting
+// point of the memory region. Or to put it in different terms, we store the
+// stack frames, starting from the end of the allocated memory for the region
+// and move toward the start of the allocated memory.
 typedef struct srn_fiber_stack_t {
-  // Start of the usable region
-  void *base;
-  // Usable bytes, excluding the guard page
-  size_t size;
-  // Guard page (PROT_NONE)
+  // High end, stack pointer initialises to this address
+  void *start;
+  // Low end of usable region
+  void *limit;
+  // The protected page to detect stack overflows
   void *guard;
 } srn_fiber_stack_t;
 
@@ -207,3 +219,10 @@ void srn_fiber_on_entry(srn_fiber_t *from);
 // SRN_FIBER_DEFAULT_STACK_SIZE when `size` is 0. Platform specific.
 [[nodiscard]] srn_fiber_stack_t srn_fiber_stack_alloc(size_t size);
 void srn_fiber_stack_free(srn_fiber_stack_t stack);
+
+// -----------------------------------------------------------------------------
+// Helpers
+// -----------------------------------------------------------------------------
+static inline size_t srn_fiber_stack_size(srn_fiber_stack_t s) {
+  return (size_t)((char *)s.start - (char *)s.limit);
+}

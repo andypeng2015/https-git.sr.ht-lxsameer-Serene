@@ -59,7 +59,8 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
 // __sanitizer_start_switch_fiber releases before srn_fiber_swap reads them.
 [[gnu::no_sanitize_address]] void srn_fiber_switch(srn_fiber_t *from, srn_fiber_t *to) {
 #if SRN_ASAN
-  __sanitizer_start_switch_fiber(&from->fake_stack, to->stack.base, to->stack.size);
+  const size_t size = srn_fiber_stack_size(to->stack);
+  __sanitizer_start_switch_fiber(&from->fake_stack, to->stack.limit, size);
 #endif
   srn_fiber_swap(&from->fiber_ctx, &to->fiber_ctx);
 #if SRN_ASAN
@@ -71,7 +72,8 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
 #if SRN_ASAN
   // A nullptr fake-stack tells ASan the current fiber is finished and will not
   // resume, so it can discard the bookkeeping rather than leak it.
-  __sanitizer_start_switch_fiber(nullptr, to->stack.base, to->stack.size);
+  const size_t size = srn_fiber_stack_size(to->stack);
+  __sanitizer_start_switch_fiber(nullptr, to->stack.limit, size);
 #endif
   // srn_fiber_swap always writes the outgoing sp somewhere; this fiber is done,
   // so discard it. Control loads `to` and never comes back.
@@ -87,12 +89,14 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
   // one chance to learn `from`'s bounds (there is no portable way to query a
   // thread's own stack), and a later switch back to `from` needs them, so
   // record them. They flow through the sanitizer rather than libc.
-  const void *base = nullptr;
+  const void *bottom = nullptr;
   size_t size = 0;
-  __sanitizer_finish_switch_fiber(nullptr, &base, &size);
+  __sanitizer_finish_switch_fiber(nullptr, &bottom, &size);
   if (from != nullptr) {
-    from->stack.base = (void *)base;
-    from->stack.size = size;
+    // ASan reports the came-from stack as (bottom, size); the struct keeps the
+    // low and high boundaries, so limit = bottom and start = bottom + size.
+    from->stack.limit = (void *)bottom;
+    from->stack.start = (char *)bottom + size;
   }
 #else
   UNUSED(from);
