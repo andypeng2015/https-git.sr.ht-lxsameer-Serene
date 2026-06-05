@@ -21,12 +21,15 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// Defined in switch_x86_64.S. Not callable from C; only its address is taken,
+// to seed the initial return address of a fresh fiber.
+extern void srn_fiber_trampoline(void);
+
 // srn_fiber_frame is the exact frame srn_fiber_swap (switch_x86_64.S) pushes
 // and pops, and that srn_fiber_ctx_make (ctx_x86_64.c) fabricates for a fresh
 // fiber. Its field order and offsets ARE the contract with that assembly; the
 // static asserts pin them so the C side and the assembly cannot drift apart.
 // Only the matching x86-64 sources include this header.
-
 typedef struct srn_fiber_frame {
   uint32_t mxcsr;     //  0  stmxcsr/ldmxcsr (%rsp)
   uint32_t _pad0;     //  4

@@ -21,12 +21,8 @@
 
 #include <stdint.h>
 
-#include "rt/fiber/arch/stack_x86_64.h"
 #include "serene/rt/fiber.h"
-
-// Defined in switch_x86_64.S. Not callable from C; only its address is taken,
-// to seed the initial return address of a fresh fiber.
-extern void srn_fiber_trampoline(void);
+#include "serene/rt/fiber/arch/stack_x86_64.h"
 
 // NOLINTBEGIN(performance-no-int-to-ptr)
 void srn_fiber_ctx_make(srn_fiber_ctx_t *fiber_ctx, srn_fiber_stack_t stack, void (*fn)(void *),

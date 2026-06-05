@@ -18,9 +18,16 @@
 
 #include "serene/rt/fiber.h"
 
+#include "serene/rt/context.h"
 #include "serene/utils.h"
 
 #include <string.h>
+
+#if defined(__x86_64__)
+#include "serene/rt/fiber/arch/stack_x86_64.h"
+#else
+#error "No stack definition for your CPU arch"
+#endif
 
 // -----------------------------------------------------------------------------
 // ASan compatibility layer
@@ -113,12 +120,32 @@ void srn_fiber_init_thread(srn_fiber_t *f) {
   f->name = "thread";
 }
 
+static void srn_fiber_launcher(void *fiber_ptr) {
+  PANIC_IF_NULL(fiber_ptr);
+
+  srn_fiber_t *fiber = (srn_fiber_t *)fiber_ptr;
+  srn_fiber_on_entry("?");
+  fiber->state = SRN_FIBER_RUNNING;
+  srn_value_t *v = fiber->entry(fiber->ctx, fiber->arg);
+  PANIC_IF_NULL(v);
+  fiber->result = v;
+  fiber->state = SRN_FIBER_DONE;
+  srn_fiber_switch_final("?");
+}
+
 srn_fiber_t *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched, srn_fiber_entry_t entry,
                             void *arg, size_t stack_size) {
-  UNUSED(ctx);
+
+  srn_fiber_t *f = ALLOC(ctx, srn_fiber_t);
+  memset((void *)f, 0, sizeof(srn_fiber_t));
+
+  // TODO(lxsameer): Make the fiber stack configurable via cli arg or something
+  f->stack = srn_fiber_stack_alloc(stack_size);
+  f->ctx = ctx;
+  f->state = SRN_FIBER_NEW;
+  f->entry = entry;
+  f->arg = arg;
+  srn_fiber_ctx_make(&f->fiber_ctx, f->stack, &srn_fiber_launcher, (void *)f);
   UNUSED(sched);
-  UNUSED(entry);
-  UNUSED(arg);
-  UNUSED(stack_size);
-  return nullptr;
+  return f;
 }

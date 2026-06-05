@@ -24,7 +24,6 @@
 typedef struct srn_engine_t srn_engine_t;
 typedef struct srn_context_t srn_context_t;
 typedef struct srn_value_t srn_value_t;
-typedef struct srn_error_t srn_error_t;
 typedef struct srn_fiber_t srn_fiber_t;
 typedef struct srn_scheduler_t srn_scheduler_t;
 
@@ -107,8 +106,6 @@ struct srn_fiber_t {
   void *arg;
   // Set when state reaches SRN_FIBER_DONE
   srn_value_t *result;
-  // Set on SRN_FIBER_DONE if the fiber errored
-  srn_error_t *error;
   // AddressSanitizer bookkeeping across switches
   void *fake_stack;
   // Intrusive link threading this fiber onto one of the scheduler's
