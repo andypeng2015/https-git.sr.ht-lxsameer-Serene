@@ -116,12 +116,19 @@ readline_dep = dependency(
   required : true,
 )
 
-
 # Collect all dependencies
 deps = [
   thread_dep,
   llvm_dep,
 ]
+
+# io_uring, via liburing -- Linux only. It is the preferred reactor backend on
+# Linux. Other platforms use a different backend (kqueue, IOCP), so liburing is
+# only required, and only linked, on Linux.
+if host_machine.system() == 'linux'
+  uring_dep = dependency('liburing', method: 'pkg-config')
+  deps += uring_dep
+endif
 
 include_directories('.')
 

@@ -38,7 +38,7 @@
       X("fiber::sched::wait_for_many", test_fiber_sched_wait_for_many)
 
 static void test_fiber_types() {
-  // Phase 0 smoke test: the public types exist and the build/test wiring works.
+  // Smoke test: the public types exist and the build/test wiring works.
   // The saved context is a single stack-pointer word.
   TEST_CHECK(sizeof(srn_fiber_ctx_t) == sizeof(void *));
   // The lifecycle states run from creation to completion in order.

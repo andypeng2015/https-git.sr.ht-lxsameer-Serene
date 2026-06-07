@@ -181,15 +181,17 @@
           rlwrap
           tests
           linuxPackages.perf
-        ] ++ (builtins.map crossCompileSetup triples);
+        ]
+        # liburing is Linux only -- it is the preferred reactor backend there.
+        ++ lib.optionals stdenv.isLinux [ liburing liburing.dev ]
+        ++ (builtins.map crossCompileSetup triples);
 
       shell = (pkgs.mkShell.override { stdenv = pkgs.llvmPackages_latest.stdenv; }) {
         shellHook = ''
           echo $PKG_CONFIG_PATH
         '';
         #hardeningDisable = [ "fortify" ];
-        nativeBuildInputs = deps;
-        buildInputs = deps;
+        packages = deps;
       };
     in
     {
