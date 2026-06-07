@@ -16,6 +16,7 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include "serene/rt/context.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/fiber.h"
 #include "serene/rt/mm/interface.h"
@@ -99,6 +100,7 @@ srn_scheduler_t *srn_sched_init(srn_engine_t *engine) {
   sched->ready_head = nullptr;
   sched->ready_tail = nullptr;
   sched->registry = nullptr;
+  // srn_engine_make will store this scheduler in the engine
   return sched;
 }
 
@@ -211,15 +213,12 @@ static srn_fiber_t *sched_dequeue(srn_scheduler_t *sched) {
   return fiber;
 }
 
-void srn_sched_run(srn_scheduler_t *sched) {
-  PANIC_IF_NULL(sched);
-
-  srn_worker_t worker = {.sched = sched, .current = nullptr};
-  // Represent this thread as the worker loop fiber. The first switch away fills
-  // in its saved context. Under the sanitizer the first fiber's on_entry
-  // records its stack bounds.
-  srn_fiber_init_thread(&worker.loop);
-  current_worker = &worker;
+// Drive a worker on the calling thread: pull the next ready fiber, run it, and
+// dispatch on how it gave up the CPU, until the ready queue drains. Owns the
+// current_worker thread-local for its duration.
+static void worker_run(srn_worker_t *worker) {
+  srn_scheduler_t *sched = worker->sched;
+  current_worker = worker;
 
   for (;;) {
     srn_fiber_t *fiber = sched_dequeue(sched);
@@ -235,13 +234,13 @@ void srn_sched_run(srn_scheduler_t *sched) {
       break;
     }
 
-    worker.current = fiber;
+    worker->current = fiber;
     // The worker loop is the single owner of the RUNNING transition, for both a
     // fiber's first run and every resume after a yield. The launcher no longer
     // sets it.
     fiber->state = SRN_FIBER_RUNNING;
 
-    srn_fiber_switch(&worker.loop, fiber);
+    srn_fiber_switch(&worker->loop, fiber);
     // `fiber` has switched back. It is no longer on any queue -- it was removed
     // at dequeue above, and re-added only if it yielded. We dispatch on the
     // state it left itself in, which says how it gave up the CPU: finished
@@ -280,17 +279,22 @@ void srn_sched_run(srn_scheduler_t *sched) {
       // is fully parked: it registers the fiber with its waker and re-checks
       // the condition.
       //
-      // A true return means stay parked. The fiber stays off the queue, as a
-      // suspended fiber should. A false return means the condition already
-      // held, so the fiber is not really parking. srn_sched_enqueue then flips
-      // it out of SUSPENDED back to READY and queues it, so a SUSPENDED fiber
-      // never sits in the queue -- it is READY by the time it lands there.
+      // A true return means stay parked. The loop does NOT re-enqueue it --
+      // that is the whole point of suspend. The commit has registered the fiber
+      // with its waker (a waiter list, the reactor, and so on), which is what
+      // reschedules it later, by calling srn_fiber_ready. A false return means
+      // the condition already held, so the fiber is not really parking:
+      // srn_sched_enqueue flips it from SUSPENDED back to READY and queues it
+      // (a SUSPENDED fiber never sits in the queue).
       //
-      // Snapshot and clear the commit first, so it cannot see stale state.
+      // park_commit/park_arg are one-shot. They only carry the commit across
+      // the switch, and it has now run, so clearing them loses nothing -- the
+      // next suspend sets them again, and the fiber never reads them on resume.
       srn_fiber_park_fn commit = fiber->park_commit;
       void *park_arg = fiber->park_arg;
       fiber->park_commit = nullptr;
       fiber->park_arg = nullptr;
+
       if (commit != nullptr && !commit(fiber, park_arg)) {
         srn_sched_enqueue(sched, fiber);
       }
@@ -300,10 +304,23 @@ void srn_sched_run(srn_scheduler_t *sched) {
       // READY: the fiber yielded and srn_fiber_yield already re-enqueued it.
       break;
     }
-    worker.current = nullptr;
+    worker->current = nullptr;
   }
 
   current_worker = nullptr;
+}
+
+void srn_sched_run(srn_scheduler_t *sched) {
+  PANIC_IF_NULL(sched);
+
+  // One worker on the calling thread (1:N). Going M:N, each worker thread
+  // builds its own worker and calls worker_run -- the scheduler stays singular.
+  srn_worker_t worker = {.sched = sched, .current = nullptr};
+  // Represent this thread as the worker loop fiber. The first switch away fills
+  // in its saved context. Under the sanitizer the first fiber's on_entry
+  // records its stack bounds.
+  srn_fiber_init_thread(&worker.loop);
+  worker_run(&worker);
 }
 
 // -----------------------------------------------------------------------------
@@ -352,13 +369,10 @@ void srn_fiber_suspend(srn_fiber_park_fn commit, void *arg) {
 
 void srn_fiber_ready(srn_fiber_t *fiber) {
   PANIC_IF_NULL(fiber);
-  // TODO(lxsameer): cross-thread wakes up (the IO reactor, M:N) must resolve
-  // the scheduler from the fiber -- fiber->ctx->engine->scheduler -- because
-  // the waker may not be a worker thread. That needs a scheduler handle on the
-  // engine. In 1:N every ready() runs on the worker thread, so the worker's
-  // scheduler is the right one.
-  PANIC_IF_NULL(current_worker);
-  srn_sched_enqueue(current_worker->sched, fiber);
+  // Resolve the scheduler from the fiber, not the calling thread, so a waker
+  // that is not a worker (a future IO reactor, an M:N peer thread) can ready
+  // it.
+  srn_sched_enqueue(srn_fiber_get_scheduler_m(fiber), fiber);
 }
 
 srn_fiber_t *srn_fiber_current(void) {

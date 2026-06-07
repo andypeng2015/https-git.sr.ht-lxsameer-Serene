@@ -35,6 +35,7 @@ typedef struct srn_error_t srn_error_t;
 typedef struct srn_context_t srn_context_t;
 typedef struct srn_value_t srn_value_t;
 typedef struct srn_metadata_t srn_metadata_t;
+typedef struct srn_scheduler_t srn_scheduler_t;
 
 typedef uint64_t srn_object_id_t;
 // Start allocating IDs from 100, earlier IDs are reserved
@@ -57,6 +58,11 @@ typedef struct srn_engine_t {
   srn_mm_t *mm;
 
   srn_jit_t *jit;
+
+  // The fiber scheduler, set by srn_sched_init. It's here so any fiber can
+  // reach it through its context as fiber->ctx->engine->scheduler, which is how
+  // srn_fiber_ready works from a thread that is not a worker.
+  srn_scheduler_t *scheduler;
 
   // We use the seed for hashing and the value will be generated at random
   // for each new context. There's concern about hashmap collioson DoS attacks

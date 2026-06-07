@@ -22,6 +22,7 @@
 #include "serene/rt/context.h"
 #include "serene/rt/core.h"
 #include "serene/rt/errors.h"
+#include "serene/rt/fiber.h"
 #include "serene/rt/impl/hashmap.h"
 #include "serene/rt/keywords.h"
 #include "serene/rt/mm/interface.h"
@@ -98,6 +99,8 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
   engine->mm = mm;
 
   engine->jit = srn_jit_make(mm);
+  engine->scheduler = srn_sched_init(engine);
+
   // Both registries start empty. An empty hmap_t is just {.len = 0,
   // .root = nullptr} and matches what hmap_empty would return, so we can
   // initialize them inline without needing a context here.
@@ -112,6 +115,7 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
 
 void srn_engine_shutdown(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
+  srn_sched_shutdown(engine->scheduler);
   srn_jit_shutdown(engine->jit);
 }
 

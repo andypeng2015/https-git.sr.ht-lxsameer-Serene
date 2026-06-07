@@ -77,6 +77,8 @@ typedef struct srn_value_t srn_value_t;
 typedef struct srn_fiber_t srn_fiber_t;
 typedef struct srn_scheduler_t srn_scheduler_t;
 
+#define srn_fiber_get_scheduler_m(fiber) fiber->ctx->engine->scheduler
+
 // TODO(lxsameer): We need to have a ring with a certain size, which
 // would be like a storage for ready to use stacks. When we're done with a fiber
 // put its stack in the ring and prepare it for another upcoming fiber.

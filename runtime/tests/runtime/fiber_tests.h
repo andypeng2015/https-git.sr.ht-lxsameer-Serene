@@ -138,7 +138,7 @@ static srn_value_t *fiber_run_entry(srn_context_t *ctx, void *arg) {
 static void test_fiber_sched_run() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  srn_scheduler_t *sched = srn_sched_init(engine);
+  srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
   fiber_run_counter = 0;
@@ -159,7 +159,6 @@ static void test_fiber_sched_run() {
     TEST_CHECK(fibers[i]->result == &fiber_ok_value);
   }
 
-  srn_sched_shutdown(sched);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
@@ -182,7 +181,7 @@ static srn_value_t *fiber_yield_entry(srn_context_t *ctx, void *arg) {
 static void test_fiber_sched_yield() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  srn_scheduler_t *sched = srn_sched_init(engine);
+  srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
   fiber_yield_n = 0;
@@ -197,7 +196,6 @@ static void test_fiber_sched_yield() {
   TEST_CHECK(fiber_yield_log[2] == 1);
   TEST_CHECK(fiber_yield_log[3] == 2);
 
-  srn_sched_shutdown(sched);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
@@ -249,7 +247,7 @@ static srn_value_t *fiber_producer_entry(srn_context_t *ctx, void *arg) {
 static void test_fiber_sched_suspend() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  srn_scheduler_t *sched = srn_sched_init(engine);
+  srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
   fiber_mbox     = (fiber_mbox_t){0};
@@ -264,7 +262,6 @@ static void test_fiber_sched_suspend() {
 
   TEST_CHECK(fiber_mbox_got == 42);
 
-  srn_sched_shutdown(sched);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
@@ -275,7 +272,7 @@ static void test_fiber_sched_suspend() {
 static void test_fiber_sched_park_abort() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  srn_scheduler_t *sched = srn_sched_init(engine);
+  srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
   fiber_mbox           = (fiber_mbox_t){0};
@@ -290,7 +287,6 @@ static void test_fiber_sched_park_abort() {
   TEST_CHECK(fiber_mbox_got == 7);
   TEST_CHECK(fiber_mbox.waiter == nullptr); // never registered as a waiter
 
-  srn_sched_shutdown(sched);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
@@ -316,7 +312,7 @@ static srn_value_t *fiber_stuck_entry(srn_context_t *ctx, void *arg) {
 static void test_fiber_sched_registry() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  srn_scheduler_t *sched = srn_sched_init(engine);
+  srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
   srn_fiber_t *stuck =
@@ -375,7 +371,7 @@ static srn_value_t *fiber_dwake_producer_entry(srn_context_t *ctx, void *arg) {
 static void test_fiber_sched_double_wake() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  srn_scheduler_t *sched = srn_sched_init(engine);
+  srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
   fiber_dwake_waiter    = nullptr;
@@ -390,7 +386,6 @@ static void test_fiber_sched_double_wake() {
 
   TEST_CHECK(fiber_dwake_runs == 1);
 
-  srn_sched_shutdown(sched);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
@@ -418,7 +413,7 @@ static srn_value_t *fiber_wf_waiter_entry(srn_context_t *ctx, void *arg) {
 static void test_fiber_sched_wait_for() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  srn_scheduler_t *sched = srn_sched_init(engine);
+  srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
   fiber_wf_seen = nullptr;
@@ -431,7 +426,6 @@ static void test_fiber_sched_wait_for() {
 
   TEST_CHECK(fiber_wf_seen == &fiber_wf_result);
 
-  srn_sched_shutdown(sched);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
@@ -441,7 +435,7 @@ static void test_fiber_sched_wait_for() {
 static void test_fiber_sched_wait_for_done() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  srn_scheduler_t *sched = srn_sched_init(engine);
+  srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
   fiber_wf_seen = nullptr;
@@ -454,7 +448,6 @@ static void test_fiber_sched_wait_for_done() {
 
   TEST_CHECK(fiber_wf_seen == &fiber_wf_result);
 
-  srn_sched_shutdown(sched);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
@@ -475,7 +468,7 @@ static srn_value_t *fiber_wf_counting_waiter(srn_context_t *ctx, void *arg) {
 static void test_fiber_sched_wait_for_many() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
-  srn_scheduler_t *sched = srn_sched_init(engine);
+  srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
   fiber_wf_woke = 0;
@@ -490,7 +483,6 @@ static void test_fiber_sched_wait_for_many() {
 
   TEST_CHECK(fiber_wf_woke == 3);
 
-  srn_sched_shutdown(sched);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
