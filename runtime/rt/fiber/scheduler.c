@@ -249,6 +249,17 @@ void srn_sched_run(srn_scheduler_t *sched) {
     // reads `fiber`, not the queue.
     switch (fiber->state) {
     case SRN_FIBER_DONE: {
+      // Wake every fiber blocked in srn_fiber_wait_for on this one. They were
+      // threaded through their own `link`. Move each to the ready queue. They
+      // resume and read this fiber's result, which outlives the reap below
+      // since only the stack is freed, not the struct.
+      while (fiber->waiters != nullptr) {
+        srn_fiber_t *waiter = fiber->waiters;
+        // Advance before enqueue clears link
+        fiber->waiters = waiter->link;
+        srn_sched_enqueue(sched, waiter);
+      }
+
       // Reap: drop it from the registry and release the stack. The fiber struct
       // was allocated from a context block and is reclaimed with that block,
       // not here.
@@ -266,14 +277,14 @@ void srn_sched_run(srn_scheduler_t *sched) {
     }
     case SRN_FIBER_SUSPENDED: {
       // The fiber asked to park and carries a commit. Run it now that the fiber
-      // is fully parked: it registers the fiber with its waker and re-checks the
-      // condition.
+      // is fully parked: it registers the fiber with its waker and re-checks
+      // the condition.
       //
       // A true return means stay parked. The fiber stays off the queue, as a
-      // suspended fiber should. A false return means the condition already held,
-      // so the fiber is not really parking. srn_sched_enqueue then flips it out
-      // of SUSPENDED back to READY and queues it, so a SUSPENDED fiber never
-      // sits in the queue -- it is READY by the time it lands there.
+      // suspended fiber should. A false return means the condition already
+      // held, so the fiber is not really parking. srn_sched_enqueue then flips
+      // it out of SUSPENDED back to READY and queues it, so a SUSPENDED fiber
+      // never sits in the queue -- it is READY by the time it lands there.
       //
       // Snapshot and clear the commit first, so it cannot see stale state.
       srn_fiber_park_fn commit = fiber->park_commit;
@@ -359,8 +370,29 @@ srn_fiber_t *srn_fiber_worker_loop(void) {
   return &current_worker->loop;
 }
 
-srn_value_t *srn_fiber_join(srn_scheduler_t *sched, srn_fiber_t *fiber) {
-  UNUSED(sched);
-  UNUSED(fiber);
-  TODO("srn_fiber_join: not implemented yet");
+// Add the calling fiber to the target's waiter list and stay parked, unless the
+// target has already finished, in which case decline to park so the caller
+// resumes at once.
+static bool wait_for_park(srn_fiber_t *self, void *arg) {
+  srn_fiber_t *target = arg;
+
+  if (target->state == SRN_FIBER_DONE) {
+    // Refuse to be parked
+    return false;
+  }
+
+  self->link = target->waiters;
+  target->waiters = self;
+  return true;
+}
+
+srn_value_t *srn_fiber_wait_for(srn_fiber_t *target) {
+  PANIC_IF_NULL(target);
+  PANIC_IF(target == srn_fiber_current(), "srn_fiber_wait_for: a fiber cannot wait for itself");
+
+  // Park until the target finishes (wait_for_park registers us on its waiter
+  // list). The target's DONE handling in the worker loop wakes us. The result
+  // is read from the struct, which survives the target's reap.
+  srn_fiber_suspend(wait_for_park, target);
+  return target->result;
 }

@@ -187,6 +187,12 @@ struct srn_fiber_t {
   // fiber belongs to at most one such list at a time, so one link suffices.
   srn_fiber_t *link;
 
+  // Head of the list of fibers blocked in srn_fiber_wait_for on this fiber.
+  // They are threaded through their own `link` (a waiter is parked, so off the
+  // ready queue, and its `link` is free). When this fiber reaches DONE the
+  // worker loop wakes them all.
+  srn_fiber_t *waiters;
+
   // Registry links.
   //
   // The scheduler keeps every live fiber on one doubly linked list through
@@ -253,9 +259,8 @@ void srn_fiber_yield(void);
 // timer, or peer fiber uses to wake a fiber when the event it awaited occurs.
 [[gnu::nonnull(1)]] void srn_fiber_ready(srn_fiber_t *fiber);
 
-// Suspend the caller until `fiber` finishes, then return its result.
-[[gnu::nonnull(1, 2)]] srn_value_t *srn_fiber_join(srn_scheduler_t *sched,
-                                                   srn_fiber_t *fiber);
+// Block the calling fiber until `target` finishes, then return its result.
+[[gnu::nonnull(1)]] srn_value_t *srn_fiber_wait_for(srn_fiber_t *target);
 
 // The fiber currently running on this thread (the bootstrap fiber if none).
 srn_fiber_t *srn_fiber_current(void);

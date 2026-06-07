@@ -32,7 +32,10 @@
       X("fiber::sched::suspend", test_fiber_sched_suspend),                   \
       X("fiber::sched::park_abort", test_fiber_sched_park_abort),             \
       X("fiber::sched::registry", test_fiber_sched_registry),                 \
-      X("fiber::sched::double_wake", test_fiber_sched_double_wake)
+      X("fiber::sched::double_wake", test_fiber_sched_double_wake),           \
+      X("fiber::sched::wait_for", test_fiber_sched_wait_for),                 \
+      X("fiber::sched::wait_for_done", test_fiber_sched_wait_for_done),       \
+      X("fiber::sched::wait_for_many", test_fiber_sched_wait_for_many)
 
 static void test_fiber_types() {
   // Phase 0 smoke test: the public types exist and the build/test wiring works.
@@ -386,6 +389,106 @@ static void test_fiber_sched_double_wake() {
   srn_sched_run(sched);
 
   TEST_CHECK(fiber_dwake_runs == 1);
+
+  srn_sched_shutdown(sched);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::wait_for -- the caller blocks until the target finishes and
+// reads its result. The waiter runs first and parks. The target runs later,
+// finishes, and the DONE handling wakes the waiter.
+static srn_value_t fiber_wf_result;  // the target's result
+static srn_fiber_t *fiber_wf_target; // set before the run
+static srn_value_t *fiber_wf_seen;   // what the waiter read
+
+static srn_value_t *fiber_wf_target_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  return &fiber_wf_result;
+}
+
+static srn_value_t *fiber_wf_waiter_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  fiber_wf_seen = srn_fiber_wait_for(fiber_wf_target);
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_wait_for() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = srn_sched_init(engine);
+  ASSERT_NOT_NULL(sched);
+
+  fiber_wf_seen = nullptr;
+  // Waiter made first, so it runs and parks before the target finishes.
+  (void)srn_fiber_make(ctx, sched, fiber_wf_waiter_entry, nullptr, 0);
+  fiber_wf_target =
+      srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
+
+  srn_sched_run(sched);
+
+  TEST_CHECK(fiber_wf_seen == &fiber_wf_result);
+
+  srn_sched_shutdown(sched);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::wait_for_done -- waiting for an already-finished target returns
+// its result at once. The commit sees DONE and declines to park.
+static void test_fiber_sched_wait_for_done() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = srn_sched_init(engine);
+  ASSERT_NOT_NULL(sched);
+
+  fiber_wf_seen = nullptr;
+  // Target made first, so it runs and finishes before the waiter runs.
+  fiber_wf_target =
+      srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
+  (void)srn_fiber_make(ctx, sched, fiber_wf_waiter_entry, nullptr, 0);
+
+  srn_sched_run(sched);
+
+  TEST_CHECK(fiber_wf_seen == &fiber_wf_result);
+
+  srn_sched_shutdown(sched);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::wait_for_many -- several fibers wait for one target. All of
+// them wake and read its result once it finishes.
+static int fiber_wf_woke;
+
+static srn_value_t *fiber_wf_counting_waiter(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  if (srn_fiber_wait_for(fiber_wf_target) == &fiber_wf_result) {
+    fiber_wf_woke++;
+  }
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_wait_for_many() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = srn_sched_init(engine);
+  ASSERT_NOT_NULL(sched);
+
+  fiber_wf_woke = 0;
+  // Three waiters made first so they all park, then the target finishes.
+  (void)srn_fiber_make(ctx, sched, fiber_wf_counting_waiter, nullptr, 0);
+  (void)srn_fiber_make(ctx, sched, fiber_wf_counting_waiter, nullptr, 0);
+  (void)srn_fiber_make(ctx, sched, fiber_wf_counting_waiter, nullptr, 0);
+  fiber_wf_target =
+      srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
+
+  srn_sched_run(sched);
+
+  TEST_CHECK(fiber_wf_woke == 3);
 
   srn_sched_shutdown(sched);
   RELEASE_CONTEXT(ctx);
