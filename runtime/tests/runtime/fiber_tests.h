@@ -21,11 +21,18 @@
 #include <stdint.h>
 
 #include "base.h"
+#include "serene/rt/core.h"
 #include "serene/rt/fiber.h"
 
 #define FIBER_TESTS(X)                                                        \
   X("fiber::types", test_fiber_types), X("fiber::switch", test_fiber_switch), \
-      X("fiber::stack", test_fiber_stack)
+      X("fiber::stack", test_fiber_stack),                                    \
+      X("fiber::sched::run", test_fiber_sched_run),                           \
+      X("fiber::sched::yield", test_fiber_sched_yield),                       \
+      X("fiber::sched::suspend", test_fiber_sched_suspend),                   \
+      X("fiber::sched::park_abort", test_fiber_sched_park_abort),             \
+      X("fiber::sched::registry", test_fiber_sched_registry),                 \
+      X("fiber::sched::double_wake", test_fiber_sched_double_wake)
 
 static void test_fiber_types() {
   // Phase 0 smoke test: the public types exist and the build/test wiring works.
@@ -57,7 +64,7 @@ static void test_fiber_stack() {
   TEST_CHECK(((uintptr_t)s.limit & (page - 1)) == 0);
   TEST_CHECK(srn_fiber_stack_size(s) >= SRN_FIBER_DEFAULT_STACK_SIZE);
 
-  // The whole usable region is writable end to end; the guard is left alone.
+  // The whole usable region is writable end to end. The guard is left alone.
   ((char *)s.limit)[0]  = (char)0x5A;
   ((char *)s.start)[-1] = (char)0x5A;
 
@@ -107,4 +114,280 @@ static void test_fiber_switch() {
   TEST_CHECK(fiber_pp_thread.state == SRN_FIBER_RUNNING);
 
   srn_fiber_stack_free(worker_stack);
+}
+
+// A shared non-null return value: the launcher rejects a null entry result, and
+// these tests do not inspect the payload, only that a fiber ran and finished.
+static srn_value_t fiber_ok_value;
+
+// fiber::sched::run -- spawn N fibers, each bumps a counter and returns. After
+// srn_sched_run drains the queue every fiber must have run once and reached
+// DONE, with its result recorded.
+static int fiber_run_counter;
+
+static srn_value_t *fiber_run_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  fiber_run_counter++;
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_run() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = srn_sched_init(engine);
+  ASSERT_NOT_NULL(sched);
+
+  fiber_run_counter = 0;
+  enum { N = 4 };
+  srn_fiber_t *fibers[N];
+  for (int i = 0; i < N; i++) {
+    fibers[i] = srn_fiber_make(ctx, sched, fiber_run_entry, nullptr, 0);
+    ASSERT_NOT_NULL(fibers[i]);
+  }
+
+  srn_sched_run(sched);
+
+  TEST_CHECK(fiber_run_counter == N);
+  for (int i = 0; i < N; i++) {
+    // The struct lives in the context block after reaping. Only the stack is
+    // released, so state and result are still readable here.
+    TEST_CHECK(fibers[i]->state == SRN_FIBER_DONE);
+    TEST_CHECK(fibers[i]->result == &fiber_ok_value);
+  }
+
+  srn_sched_shutdown(sched);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::yield -- two fibers each log their id twice, yielding between.
+// FIFO re-enqueue makes them alternate: 1, 2, 1, 2.
+static int fiber_yield_log[4];
+static int fiber_yield_n;
+
+static srn_value_t *fiber_yield_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  int id = (int)(intptr_t)arg;
+  for (int i = 0; i < 2; i++) {
+    fiber_yield_log[fiber_yield_n++] = id;
+    srn_fiber_yield();
+  }
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_yield() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = srn_sched_init(engine);
+  ASSERT_NOT_NULL(sched);
+
+  fiber_yield_n = 0;
+  (void)srn_fiber_make(ctx, sched, fiber_yield_entry, (void *)(intptr_t)1, 0);
+  (void)srn_fiber_make(ctx, sched, fiber_yield_entry, (void *)(intptr_t)2, 0);
+
+  srn_sched_run(sched);
+
+  TEST_CHECK(fiber_yield_n == 4);
+  TEST_CHECK(fiber_yield_log[0] == 1);
+  TEST_CHECK(fiber_yield_log[1] == 2);
+  TEST_CHECK(fiber_yield_log[2] == 1);
+  TEST_CHECK(fiber_yield_log[3] == 2);
+
+  srn_sched_shutdown(sched);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::suspend -- a one-slot mailbox handoff. The consumer runs first
+// and parks. Its commit registers it as the waiter (the slot is empty). The
+// producer fills the slot and readies the consumer, which resumes and reads it.
+typedef struct {
+  int value;
+  bool has_value;
+  srn_fiber_t *waiter;
+} fiber_mbox_t;
+
+static fiber_mbox_t fiber_mbox;
+static int fiber_mbox_got;
+
+// Park commit: register as the mailbox waiter, unless a value is already there
+// (in which case decline to park so the consumer resumes at once).
+static bool fiber_mbox_park(srn_fiber_t *self, void *arg) {
+  fiber_mbox_t *mb = arg;
+  if (mb->has_value) {
+    return false;
+  }
+  mb->waiter = self;
+  return true;
+}
+
+static srn_value_t *fiber_consumer_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  srn_fiber_suspend(fiber_mbox_park, &fiber_mbox);
+  fiber_mbox_got = fiber_mbox.value;
+  return &fiber_ok_value;
+}
+
+static srn_value_t *fiber_producer_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  fiber_mbox.value     = 42;
+  fiber_mbox.has_value = true;
+  if (fiber_mbox.waiter != nullptr) {
+    srn_fiber_t *w    = fiber_mbox.waiter;
+    fiber_mbox.waiter = nullptr;
+    srn_fiber_ready(w);
+  }
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_suspend() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = srn_sched_init(engine);
+  ASSERT_NOT_NULL(sched);
+
+  fiber_mbox     = (fiber_mbox_t){0};
+  fiber_mbox_got = 0;
+
+  // Order matters: the consumer must be enqueued first so it runs and suspends
+  // before the producer fills the slot.
+  (void)srn_fiber_make(ctx, sched, fiber_consumer_entry, nullptr, 0);
+  (void)srn_fiber_make(ctx, sched, fiber_producer_entry, nullptr, 0);
+
+  srn_sched_run(sched);
+
+  TEST_CHECK(fiber_mbox_got == 42);
+
+  srn_sched_shutdown(sched);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::park_abort -- the commit declines to park. The value is already
+// in the slot when the consumer runs, so fiber_mbox_park returns false and the
+// consumer resumes immediately without ever parking or registering a waiter.
+static void test_fiber_sched_park_abort() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = srn_sched_init(engine);
+  ASSERT_NOT_NULL(sched);
+
+  fiber_mbox           = (fiber_mbox_t){0};
+  fiber_mbox.value     = 7;
+  fiber_mbox.has_value = true; // value present before the consumer runs
+  fiber_mbox_got       = 0;
+
+  (void)srn_fiber_make(ctx, sched, fiber_consumer_entry, nullptr, 0);
+
+  srn_sched_run(sched);
+
+  TEST_CHECK(fiber_mbox_got == 7);
+  TEST_CHECK(fiber_mbox.waiter == nullptr); // never registered as a waiter
+
+  srn_sched_shutdown(sched);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::registry -- a fiber that suspends with no one to wake it. The
+// run loop drains the ready queue and returns, leaving the fiber parked and its
+// stack mapped. The scheduler still tracks it through the registry, so shutdown
+// reclaims the stack instead of leaking it.
+// Park commit that registers the fiber nowhere, so nothing can ever wake it.
+static bool fiber_stuck_park(srn_fiber_t *self, void *arg) {
+  UNUSED(self);
+  UNUSED(arg);
+  return true; // stay parked, with no waker
+}
+
+static srn_value_t *fiber_stuck_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  srn_fiber_suspend(fiber_stuck_park, nullptr); // never readied
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_registry() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = srn_sched_init(engine);
+  ASSERT_NOT_NULL(sched);
+
+  srn_fiber_t *stuck =
+      srn_fiber_make(ctx, sched, fiber_stuck_entry, nullptr, 0);
+  ASSERT_NOT_NULL(stuck);
+
+  // Drains the ready queue. The stuck fiber suspends and is abandoned.
+  srn_sched_run(sched);
+  TEST_CHECK(stuck->state == SRN_FIBER_SUSPENDED);
+
+  // The registry lets shutdown find and free the abandoned fiber's stack.
+  srn_sched_shutdown(sched);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::double_wake -- two wakers ready the same suspended fiber (as an
+// IO event and a timeout might race). The wake must be idempotent: the fiber
+// runs exactly once, not enqueued twice. A double enqueue would resume an
+// already-reaped fiber on the second pass and trip the sanitizer.
+static srn_fiber_t *fiber_dwake_waiter;
+static bool fiber_dwake_signalled;
+static int fiber_dwake_runs;
+
+static bool fiber_dwake_park(srn_fiber_t *self, void *arg) {
+  UNUSED(arg);
+  if (fiber_dwake_signalled) {
+    return false;
+  }
+  fiber_dwake_waiter = self;
+  return true;
+}
+
+static srn_value_t *fiber_dwake_consumer_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  srn_fiber_suspend(fiber_dwake_park, nullptr);
+  fiber_dwake_runs++;
+  return &fiber_ok_value;
+}
+
+static srn_value_t *fiber_dwake_producer_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  fiber_dwake_signalled = true;
+  if (fiber_dwake_waiter != nullptr) {
+    srn_fiber_t *w     = fiber_dwake_waiter;
+    fiber_dwake_waiter = nullptr;
+    srn_fiber_ready(w); // first waker: SUSPENDED -> READY, enqueued
+    srn_fiber_ready(w); // second waker: already READY -> no-op
+  }
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_double_wake() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = srn_sched_init(engine);
+  ASSERT_NOT_NULL(sched);
+
+  fiber_dwake_waiter    = nullptr;
+  fiber_dwake_signalled = false;
+  fiber_dwake_runs      = 0;
+
+  // Consumer first, so it runs and suspends before the producer wakes it.
+  (void)srn_fiber_make(ctx, sched, fiber_dwake_consumer_entry, nullptr, 0);
+  (void)srn_fiber_make(ctx, sched, fiber_dwake_producer_entry, nullptr, 0);
+
+  srn_sched_run(sched);
+
+  TEST_CHECK(fiber_dwake_runs == 1);
+
+  srn_sched_shutdown(sched);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
 }

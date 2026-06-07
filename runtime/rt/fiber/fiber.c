@@ -32,8 +32,8 @@
 // -----------------------------------------------------------------------------
 // ASan compatibility layer
 // -----------------------------------------------------------------------------
-// Detect AddressSanitizer: clang exposes __has_feature; gcc and newer clang
-// also define __SANITIZE_ADDRESS__.
+// Detect AddressSanitizer: clang exposes __has_feature, while gcc and newer
+// clang also define __SANITIZE_ADDRESS__.
 #if defined(__SANITIZE_ADDRESS__)
 #define SRN_ASAN 1
 #elif defined(__has_feature)
@@ -82,7 +82,7 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
   const size_t size = srn_fiber_stack_size(to->stack);
   __sanitizer_start_switch_fiber(nullptr, to->stack.limit, size);
 #endif
-  // srn_fiber_swap always writes the outgoing sp somewhere; this fiber is done,
+  // srn_fiber_swap always writes the outgoing sp somewhere. This fiber is done,
   // so discard it. Control loads `to` and never comes back.
   srn_fiber_ctx_t discard;
   srn_fiber_swap(&discard, &to->fiber_ctx);
@@ -100,7 +100,7 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
   size_t size = 0;
   __sanitizer_finish_switch_fiber(nullptr, &bottom, &size);
   if (from != nullptr) {
-    // ASan reports the came-from stack as (bottom, size); the struct keeps the
+    // ASan reports the came-from stack as (bottom, size). The struct keeps the
     // low and high boundaries, so limit = bottom and start = bottom + size.
     from->stack.limit = (void *)bottom;
     from->stack.start = (char *)bottom + size;
@@ -112,9 +112,9 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
 
 void srn_fiber_init_thread(srn_fiber_t *f) {
   // Represent the calling thread as the running fiber. Its stack bounds are not
-  // queried here (there is no portable way); under the sanitizer the first
+  // queried here (there is no portable way). Under the sanitizer the first
   // fiber's srn_fiber_on_entry records them. The saved context (fiber_ctx)
-  // stays empty; the first switch away from the thread fills it.
+  // stays empty, and the first switch away from the thread fills it.
   memset(f, 0, sizeof(*f));
   f->state = SRN_FIBER_RUNNING;
   f->name = "thread";
@@ -124,13 +124,17 @@ static void srn_fiber_launcher(void *fiber_ptr) {
   PANIC_IF_NULL(fiber_ptr);
 
   srn_fiber_t *fiber = (srn_fiber_t *)fiber_ptr;
-  srn_fiber_on_entry("?");
-  fiber->state = SRN_FIBER_RUNNING;
+  // The resumer is the worker loop that switched us in: on_entry records its
+  // stack bounds, and switch_final hands control back to it when the entry
+  // returns.
+  srn_fiber_on_entry(srn_fiber_worker_loop());
+  // The worker loop already set the state to RUNNING before switching in, for
+  // both the first run and every resume, so it is not set again here.
   srn_value_t *v = fiber->entry(fiber->ctx, fiber->arg);
   PANIC_IF_NULL(v);
   fiber->result = v;
   fiber->state = SRN_FIBER_DONE;
-  srn_fiber_switch_final("?");
+  srn_fiber_switch_final(srn_fiber_worker_loop());
 }
 
 srn_fiber_t *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched, srn_fiber_entry_t entry,
@@ -139,13 +143,26 @@ srn_fiber_t *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched, srn_fibe
   srn_fiber_t *f = ALLOC(ctx, srn_fiber_t);
   memset((void *)f, 0, sizeof(srn_fiber_t));
 
-  // TODO(lxsameer): Make the fiber stack configurable via cli arg or something
+  // TODO(lxsameer): Make the fiber stack configurable via cli arg or something.
+  // This is the acquire side of the stack-ring TODO in fiber.h: a pooled stack
+  // would be pulled from the per-thread ring here, falling back to a fresh
+  // mapping only on a miss.
   f->stack = srn_fiber_stack_alloc(stack_size);
   f->ctx = ctx;
   f->state = SRN_FIBER_NEW;
   f->entry = entry;
   f->arg = arg;
   srn_fiber_ctx_make(&f->fiber_ctx, f->stack, &srn_fiber_launcher, (void *)f);
-  UNUSED(sched);
+
+  // Register before enqueuing: the scheduler must know about the fiber for its
+  // whole life, independent of which queue (if any) it currently sits on. The
+  // registry is how a SUSPENDED fiber, off every run queue, stays reachable for
+  // cleanup and cancellation.
+  srn_sched_register(sched, f);
+
+  // TODO(lxsameer): revisit whether make should auto-enqueue (spawn semantics)
+  // or stay NEW and require an explicit srn_fiber_ready to start. For now
+  // make == spawn: the fiber is runnable the moment it is created.
+  srn_sched_enqueue(sched, f);
   return f;
 }
