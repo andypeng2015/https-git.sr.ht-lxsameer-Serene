@@ -167,7 +167,12 @@ struct srn_fiber_t {
   // Saved stack pointer (see srn_fiber_ctx_t)
   srn_fiber_ctx_t fiber_ctx;
   srn_fiber_stack_t stack;
-  srn_fiber_state_t state;
+  // The lifecycle state. Atomic because a waker may run on a different thread
+  // from the worker that owns the fiber. `srn_fiber_ready` flips `SUSPENDED` to
+  // `READY` with a CAS while the owning worker reads and writes the
+  // same field. Making it atomic keeps every access whole, so a read can never
+  // see an inconsistent value.
+  _Atomic srn_fiber_state_t state;
   srn_context_t *ctx;
   srn_fiber_entry_t entry;
   void *arg;

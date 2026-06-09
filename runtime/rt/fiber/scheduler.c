@@ -16,6 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+#include <stdatomic.h>
+
 #include "serene/rt/context.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/fiber.h"
@@ -160,40 +162,34 @@ void srn_sched_shutdown(srn_scheduler_t *sched) {
   sched->registry = nullptr;
 }
 
-void srn_sched_enqueue(srn_scheduler_t *sched, srn_fiber_t *fiber) {
-  PANIC_IF_NULL(sched);
-  PANIC_IF_NULL(fiber);
-
-  // Wakeups are idempotent: a fiber already on the ready queue, or already
-  // finished, is left untouched. Re-linking a queued fiber would corrupt the
-  // list, and a DONE fiber is spent (its stack may already be reaped). This is
-  // what lets several wakers race to ready the same fiber -- an IO event and a
-  // timeout, say -- with the first winning and the rest becoming no-ops instead
-  // of double-enqueuing. The scheduler does not check the awaited condition
-  // itself. A fiber woken early resumes, re-checks, and suspends again.
-  //
-  // Single-threaded today, so this plain read is enough. Under M:N this test
-  // and the transition below must become one atomic step, or two wakers on
-  // different threads could both pass it and enqueue.
-  if (fiber->state == SRN_FIBER_READY || fiber->state == SRN_FIBER_DONE) {
-    return;
-  }
-
-  // Mark it READY -- the invariant for anything on the ready queue.
-  fiber->state = SRN_FIBER_READY;
-  // The fiber becomes the tail and the queue is null-terminated, so its link
-  // must be null to mark the end. This also clears any stale link left from a
-  // previous time the fiber sat on a queue.
+// Append a fiber at the tail of the ready queue. The caller must already set
+// the fiber's `state`. The `link` is cleared first so it marks the end of a
+// null-terminated queue, and any stale `link` from a previous time on a queue is
+// dropped. An empty queue (null tail) means this fiber is also the new head,
+// otherwise splice it onto the current tail.
+static void sched_push(srn_scheduler_t *sched, srn_fiber_t *fiber) {
   fiber->link = nullptr;
-
-  // Append at the tail. An empty queue (null tail) means this fiber is also the
-  // new head. Otherwise splice it onto the current tail. Then it is the tail.
   if (sched->ready_tail == nullptr) {
     sched->ready_head = fiber;
   } else {
     sched->ready_tail->link = fiber;
   }
   sched->ready_tail = fiber;
+}
+
+void srn_sched_enqueue(srn_scheduler_t *sched, srn_fiber_t *fiber) {
+  PANIC_IF_NULL(sched);
+  PANIC_IF_NULL(fiber);
+
+  // Set `READY` and append. This path enqueues a fiber that no other thread can
+  // be waking. That is a fresh fiber from `srn_fiber_make` (`NEW`), or the
+  // running fiber putting itself back on the queue from `srn_fiber_yield`
+  // (`RUNNING`). Neither is parked, so no waker can touch its `state` here and a
+  // plain store is correct. Waking a parked (`SUSPENDED`) fiber is the one
+  // contended transition, and it goes through `srn_fiber_ready`, which makes the
+  // flip with a compare-and-swap.
+  fiber->state = SRN_FIBER_READY;
+  sched_push(sched, fiber);
 }
 
 // Pop the next ready fiber, or null when the queue is empty.
@@ -242,21 +238,56 @@ static void worker_run(srn_worker_t *worker) {
 
     srn_fiber_switch(&worker->loop, fiber);
     // `fiber` has switched back. It is no longer on any queue -- it was removed
-    // at dequeue above, and re-added only if it yielded. We dispatch on the
-    // state it left itself in, which says how it gave up the CPU: finished
-    // (DONE), parked (SUSPENDED), or yielded (READY, already re-enqueued). This
-    // reads `fiber`, not the queue.
-    switch (fiber->state) {
-    case SRN_FIBER_DONE: {
-      // Wake every fiber blocked in srn_fiber_wait_for on this one. They were
-      // threaded through their own `link`. Move each to the ready queue. They
+    // at dequeue above, and re-added only if it yielded. How it gave up the CPU
+    // is read from the fiber, not the queue. A fiber that parked left a commit
+    // on itself (`park_commit` set), a finished one is `DONE`, and a yielded one
+    // is `READY` and already back on the queue.
+    if (fiber->park_commit != nullptr) {
+      // The fiber parked. It is fully off the CPU now, with its context saved,
+      // so this is the first moment it is safe to wake. Stamp `SUSPENDED` here,
+      // rather than in `srn_fiber_suspend` before the switch, so the label only
+      // ever marks a fiber that is parked and safe to resume. A waker flipping
+      // `SUSPENDED` to `READY` can therefore never catch a fiber that is still
+      // parking, even one poked out of band (a cancel, say) rather than through
+      // its own commit.
+      fiber->state = SRN_FIBER_SUSPENDED;
+
+      // `park_commit` and `park_arg` are one-shot. They only carry the commit
+      // across the switch, and it is about to run, so clearing them loses
+      // nothing. The next suspend sets them again, and the fiber never reads
+      // them on resume.
+      srn_fiber_park_fn commit = fiber->park_commit;
+      void *park_arg = fiber->park_arg;
+      fiber->park_commit = nullptr;
+      fiber->park_arg = nullptr;
+
+      // Run the commit now that the fiber is fully parked. It registers the
+      // fiber with its waker and re-checks the condition. A true return means
+      // stay parked. The loop does NOT re-enqueue it -- the commit has handed
+      // the fiber to its waker (a waiter list, the reactor, and so on), which
+      // reschedules it later by calling `srn_fiber_ready`. A false return means
+      // the condition already held, so the fiber is not really parking. Wake it
+      // back up. This goes through `srn_fiber_ready`, not `srn_sched_enqueue`, so
+      // every `SUSPENDED` to `READY` move runs through the one compare-and-swap
+      // and no second party can move the same parked fiber onto the queue. Once
+      // the
+      // commit has published the fiber, the fiber may already be running on
+      // another thread, so the commit must touch nothing after that and the
+      // loop touches it no more.
+      if (!commit(fiber, park_arg)) {
+        srn_fiber_ready(fiber);
+      }
+    } else if (fiber->state == SRN_FIBER_DONE) {
+      // Wake every fiber blocked in `srn_fiber_wait_for` on this one. They were
+      // threaded through their own `link`. Each goes through `srn_fiber_ready`,
+      // the one wake path, so the `SUSPENDED` to `READY` flip stays atomic. They
       // resume and read this fiber's result, which outlives the reap below
       // since only the stack is freed, not the struct.
       while (fiber->waiters != nullptr) {
         srn_fiber_t *waiter = fiber->waiters;
-        // Advance before enqueue clears link
+        // Advance before the wake reuses `link`
         fiber->waiters = waiter->link;
-        srn_sched_enqueue(sched, waiter);
+        srn_fiber_ready(waiter);
       }
 
       // Reap: drop it from the registry and release the stack. The fiber struct
@@ -272,38 +303,8 @@ static void worker_run(srn_worker_t *worker) {
       // TODO(lxsameer): Instead of freeing the stack, return it to the ring
       // pool
       srn_fiber_stack_free(fiber->stack);
-      break;
     }
-    case SRN_FIBER_SUSPENDED: {
-      // The fiber asked to park and carries a commit. Run it now that the fiber
-      // is fully parked: it registers the fiber with its waker and re-checks
-      // the condition.
-      //
-      // A true return means stay parked. The loop does NOT re-enqueue it --
-      // that is the whole point of suspend. The commit has registered the fiber
-      // with its waker (a waiter list, the reactor, and so on), which is what
-      // reschedules it later, by calling srn_fiber_ready. A false return means
-      // the condition already held, so the fiber is not really parking:
-      // srn_sched_enqueue flips it from SUSPENDED back to READY and queues it
-      // (a SUSPENDED fiber never sits in the queue).
-      //
-      // park_commit/park_arg are one-shot. They only carry the commit across
-      // the switch, and it has now run, so clearing them loses nothing -- the
-      // next suspend sets them again, and the fiber never reads them on resume.
-      srn_fiber_park_fn commit = fiber->park_commit;
-      void *park_arg = fiber->park_arg;
-      fiber->park_commit = nullptr;
-      fiber->park_arg = nullptr;
-
-      if (commit != nullptr && !commit(fiber, park_arg)) {
-        srn_sched_enqueue(sched, fiber);
-      }
-      break;
-    }
-    default:
-      // READY: the fiber yielded and srn_fiber_yield already re-enqueued it.
-      break;
-    }
+    // else READY: the fiber yielded and srn_fiber_yield already re-enqueued it.
     worker->current = nullptr;
   }
 
@@ -360,19 +361,34 @@ void srn_fiber_suspend(srn_fiber_park_fn commit, void *arg) {
   PANIC_IF_NULL(self);
 
   // The fiber carries its own commit. The worker loop runs it after we switch
-  // out -- the one safe point to publish a fully parked fiber to its waker.
+  // out -- the one safe point to publish a fully parked fiber to its waker. The
+  // loop also stamps the `SUSPENDED` state once the switch completes, so the
+  // `state` never marks a fiber that is still parking. This call leaves the
+  // `state` as `RUNNING` and lets the switch carry the fiber off the CPU.
   self->park_commit = commit;
   self->park_arg = arg;
-  self->state = SRN_FIBER_SUSPENDED;
   srn_fiber_switch(self, &worker->loop);
 }
 
 void srn_fiber_ready(srn_fiber_t *fiber) {
   PANIC_IF_NULL(fiber);
-  // Resolve the scheduler from the fiber, not the calling thread, so a waker
-  // that is not a worker (a future IO reactor, an M:N peer thread) can ready
-  // it.
-  srn_sched_enqueue(srn_fiber_get_scheduler_m(fiber), fiber);
+
+  // Wake a parked fiber. Flip `SUSPENDED` to `READY` in one atomic step, so that
+  // when several wakers race for the same fiber -- an IO completion and a
+  // timeout firing on it, say -- exactly one wins the flip and appends it while
+  // the rest see it is no longer `SUSPENDED` and do nothing. A fiber that is not
+  // parked (already `READY`, `RUNNING`, or `DONE`) is likewise left untouched.
+  // The scheduler does not check the awaited condition. A fiber woken early
+  // resumes, re-checks, and parks again.
+  //
+  // The scheduler is resolved from the fiber, not the calling thread, so a
+  // waker that is not itself a worker (the IO reactor, a peer worker thread)
+  // can wake it.
+  srn_scheduler_t *sched = srn_fiber_get_scheduler_m(fiber);
+  srn_fiber_state_t expected = SRN_FIBER_SUSPENDED;
+  if (atomic_compare_exchange_strong(&fiber->state, &expected, SRN_FIBER_READY)) {
+    sched_push(sched, fiber);
+  }
 }
 
 srn_fiber_t *srn_fiber_current(void) {
