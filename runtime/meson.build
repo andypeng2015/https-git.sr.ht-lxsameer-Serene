@@ -97,9 +97,6 @@ pkg = import('pkgconfig')
 fs = import('fs')
 
 # Dependencies
-thread_dep = dependency('threads')
-
-
 llvm_dep = dependency(
   'llvm',
   static :  false,
@@ -118,7 +115,6 @@ readline_dep = dependency(
 
 # Collect all dependencies
 deps = [
-  thread_dep,
   llvm_dep,
 ]
 
@@ -181,6 +177,16 @@ if not fs.is_file(switch_src) or not fs.is_file(ctx_src)
 endif
 
 runtime_files += files(switch_src, ctx_src)
+
+if host_machine.system() == 'windows'
+  error('fiber: no OS-thread backend for Windows yet (need rt/fiber/platform/thread_win32.c)')
+else
+  runtime_files += files('rt/fiber/platform/thread_posix.c')
+endif
+
+thread_dep = dependency('threads')
+deps += thread_dep
+
 
 runtime = static_library(
   'serene.runtime',
