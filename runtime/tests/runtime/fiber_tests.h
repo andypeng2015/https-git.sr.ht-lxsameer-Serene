@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <stdatomic.h>
 #include <stdint.h>
 
 #include "base.h"
@@ -35,7 +36,10 @@
       X("fiber::sched::double_wake", test_fiber_sched_double_wake),           \
       X("fiber::sched::wait_for", test_fiber_sched_wait_for),                 \
       X("fiber::sched::wait_for_done", test_fiber_sched_wait_for_done),       \
-      X("fiber::sched::wait_for_many", test_fiber_sched_wait_for_many)
+      X("fiber::sched::wait_for_many", test_fiber_sched_wait_for_many),       \
+      X("fiber::sched::mt_run", test_fiber_sched_mt_run),                     \
+      X("fiber::sched::mt_yield", test_fiber_sched_mt_yield),                 \
+      X("fiber::sched::stop", test_fiber_sched_stop)
 
 static void test_fiber_types() {
   // Smoke test: the public types exist and the build/test wiring works.
@@ -149,7 +153,7 @@ static void test_fiber_sched_run() {
     ASSERT_NOT_NULL(fibers[i]);
   }
 
-  srn_sched_run(sched);
+  srn_sched_run(sched, 1);
 
   TEST_CHECK(fiber_run_counter == N);
   for (int i = 0; i < N; i++) {
@@ -164,7 +168,9 @@ static void test_fiber_sched_run() {
 }
 
 // fiber::sched::yield -- two fibers each log their id twice, yielding between.
-// FIFO re-enqueue makes them alternate: 1, 2, 1, 2.
+// Run on one worker. Per-worker queues do not guarantee a strict interleaving,
+// so the invariant checked is that both fibers ran to completion: each id
+// appears exactly twice, four entries in all.
 static int fiber_yield_log[4];
 static int fiber_yield_n;
 
@@ -188,13 +194,20 @@ static void test_fiber_sched_yield() {
   (void)srn_fiber_make(ctx, sched, fiber_yield_entry, (void *)(intptr_t)1, 0);
   (void)srn_fiber_make(ctx, sched, fiber_yield_entry, (void *)(intptr_t)2, 0);
 
-  srn_sched_run(sched);
+  srn_sched_run(sched, 1);
 
   TEST_CHECK(fiber_yield_n == 4);
-  TEST_CHECK(fiber_yield_log[0] == 1);
-  TEST_CHECK(fiber_yield_log[1] == 2);
-  TEST_CHECK(fiber_yield_log[2] == 1);
-  TEST_CHECK(fiber_yield_log[3] == 2);
+  int ones = 0;
+  int twos = 0;
+  for (int i = 0; i < 4; i++) {
+    if (fiber_yield_log[i] == 1) {
+      ones++;
+    } else if (fiber_yield_log[i] == 2) {
+      twos++;
+    }
+  }
+  TEST_CHECK(ones == 2);
+  TEST_CHECK(twos == 2);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -258,7 +271,7 @@ static void test_fiber_sched_suspend() {
   (void)srn_fiber_make(ctx, sched, fiber_consumer_entry, nullptr, 0);
   (void)srn_fiber_make(ctx, sched, fiber_producer_entry, nullptr, 0);
 
-  srn_sched_run(sched);
+  srn_sched_run(sched, 1);
 
   TEST_CHECK(fiber_mbox_got == 42);
 
@@ -282,7 +295,7 @@ static void test_fiber_sched_park_abort() {
 
   (void)srn_fiber_make(ctx, sched, fiber_consumer_entry, nullptr, 0);
 
-  srn_sched_run(sched);
+  srn_sched_run(sched, 1);
 
   TEST_CHECK(fiber_mbox_got == 7);
   TEST_CHECK(fiber_mbox.waiter == nullptr); // never registered as a waiter
@@ -320,7 +333,7 @@ static void test_fiber_sched_registry() {
   ASSERT_NOT_NULL(stuck);
 
   // Drains the ready queue. The stuck fiber suspends and is abandoned.
-  srn_sched_run(sched);
+  srn_sched_run(sched, 1);
   TEST_CHECK(stuck->state == SRN_FIBER_SUSPENDED);
 
   // The registry lets shutdown find and free the abandoned fiber's stack.
@@ -382,7 +395,7 @@ static void test_fiber_sched_double_wake() {
   (void)srn_fiber_make(ctx, sched, fiber_dwake_consumer_entry, nullptr, 0);
   (void)srn_fiber_make(ctx, sched, fiber_dwake_producer_entry, nullptr, 0);
 
-  srn_sched_run(sched);
+  srn_sched_run(sched, 1);
 
   TEST_CHECK(fiber_dwake_runs == 1);
 
@@ -422,7 +435,7 @@ static void test_fiber_sched_wait_for() {
   fiber_wf_target =
       srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
 
-  srn_sched_run(sched);
+  srn_sched_run(sched, 1);
 
   TEST_CHECK(fiber_wf_seen == &fiber_wf_result);
 
@@ -444,7 +457,7 @@ static void test_fiber_sched_wait_for_done() {
       srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
   (void)srn_fiber_make(ctx, sched, fiber_wf_waiter_entry, nullptr, 0);
 
-  srn_sched_run(sched);
+  srn_sched_run(sched, 1);
 
   TEST_CHECK(fiber_wf_seen == &fiber_wf_result);
 
@@ -479,9 +492,138 @@ static void test_fiber_sched_wait_for_many() {
   fiber_wf_target =
       srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
 
-  srn_sched_run(sched);
+  srn_sched_run(sched, 1);
 
   TEST_CHECK(fiber_wf_woke == 3);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::mt_run -- many fibers across several worker threads, each doing
+// one atomic increment. With true parallelism the only safe shared state is the
+// atomic counter. After the run every increment must have landed (no lost
+// updates) and the pool must have reached quiescence, which is what makes
+// srn_sched_run return.
+static atomic_int fiber_mt_counter;
+
+static srn_value_t *fiber_mt_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  atomic_fetch_add(&fiber_mt_counter, 1);
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_mt_run() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  atomic_store(&fiber_mt_counter, 0);
+  enum { N = 256 };
+  for (int i = 0; i < N; i++) {
+    (void)srn_fiber_make(ctx, sched, fiber_mt_entry, nullptr, 0);
+  }
+
+  srn_sched_run(sched, 4);
+
+  TEST_CHECK(atomic_load(&fiber_mt_counter) == N);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::mt_yield -- fibers that yield repeatedly across worker threads,
+// so each is re-enqueued between rounds and may resume on a different thread
+// than it last ran on. Exercises the cross-thread re-enqueue and the park/wake
+// path under contention. The counter totals every round of every fiber.
+static atomic_int fiber_mt_yield_counter;
+
+static srn_value_t *fiber_mt_yield_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  int rounds = (int)(intptr_t)arg;
+  for (int i = 0; i < rounds; i++) {
+    atomic_fetch_add(&fiber_mt_yield_counter, 1);
+    srn_fiber_yield();
+  }
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_mt_yield() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  atomic_store(&fiber_mt_yield_counter, 0);
+  enum { N = 64, ROUNDS = 8 };
+  for (int i = 0; i < N; i++) {
+    (void)srn_fiber_make(ctx, sched, fiber_mt_yield_entry,
+                         (void *)(intptr_t)ROUNDS, 0);
+  }
+
+  srn_sched_run(sched, 4);
+
+  TEST_CHECK(atomic_load(&fiber_mt_yield_counter) == N * ROUNDS);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::stop -- a fiber stops the scheduler before all the work is
+// done. The stopper runs a few rounds then calls srn_sched_stop, so
+// srn_sched_run returns instead of draining the queue. The pending fibers
+// behind it are left unrun, and srn_sched_shutdown reaps their stacks. Checks
+// the run returns rather than hangs, only the stopper ran, and the leftover
+// teardown is clean.
+static atomic_int fiber_stop_rounds;
+
+static srn_value_t *fiber_stopper_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  srn_scheduler_t *sched = arg;
+  for (int i = 0; i < 3; i++) {
+    atomic_fetch_add(&fiber_stop_rounds, 1);
+    srn_fiber_yield();
+  }
+  srn_sched_stop(sched);
+  return &fiber_ok_value;
+}
+
+static srn_value_t *fiber_pending_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  // Never reached: the stopper ends the run first. It adds a large amount, so
+  // any accidental execution is visible in the count.
+  atomic_fetch_add(&fiber_stop_rounds, 1000);
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_stop() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  atomic_store(&fiber_stop_rounds, 0);
+  // Stopper first so it reaches the single worker before the pending fibers.
+  (void)srn_fiber_make(ctx, sched, fiber_stopper_entry, sched, 0);
+  enum { PENDING = 3 };
+  for (int i = 0; i < PENDING; i++) {
+    (void)srn_fiber_make(ctx, sched, fiber_pending_entry, nullptr, 0);
+  }
+
+  // Returns when the stopper calls srn_sched_stop, with the pending fibers
+  // still queued.
+  srn_sched_run(sched, 1);
+
+  // Only the stopper ran (three rounds); no pending fiber ran.
+  TEST_CHECK(atomic_load(&fiber_stop_rounds) == 3);
+
+  // Reap the pending fibers while their structs (in the context block) are
+  // still alive, before releasing the context. SHUTDOWN_ENGINE calls shutdown
+  // again, which is a no-op on an already torn-down scheduler.
+  srn_sched_shutdown(sched);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);

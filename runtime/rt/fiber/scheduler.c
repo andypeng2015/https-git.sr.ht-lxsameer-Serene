@@ -21,71 +21,208 @@
 #include "serene/rt/context.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/fiber.h"
+#include "serene/rt/fiber/thread.h"
 #include "serene/rt/mm/interface.h"
 #include "serene/utils.h"
 
 #define SCHED_LOG(FMT, ...) DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
+// Upper bound on workers per run. Clamps the worker count `srn_sched_run`
+// accepts.
+#define SRN_MAX_WORKERS 256
 
 // -----------------------------------------------------------------------------
 // Model
 // -----------------------------------------------------------------------------
-// Scheduler decides what runs next. It owns the ready queue and the picking
-// policy (FIFO for now). It does not run fibers. A per-thread worker executes
-// them: it runs the worker loop, switching into the chosen fiber and back. A
-// fiber yields, suspends, or finishes by switching to its worker's loop fiber,
-// which is therefore the resumer.
+// The scheduler decides what runs next and owns the global queue and the
+// registry. It does not run fibers. The os threads do. Each os thread runs the
+// worker routine over its own worker, which holds a local run queue. The
+// routine finds a fiber -- the worker's local queue first, then the global
+// queue, then stealing one from a peer -- switches into it, and handles how it
+// gives up control. A fiber yields, suspends, or finishes by switching to its
+// worker's loop, which is therefore the resumer. The single scheduler is shared
+// by every worker.
 //
-// This is the 1:N arrangement -- one scheduler, one worker, one thread. M:N
-// adds more workers and threads draining the same scheduler. The scheduler
-// stays singular.
+// Migration hygiene. A fiber may run on any worker and resume on a different
+// one than it last ran on, so it carries no thread identity. The only
+// thread-bound state is the `current_worker` thread-local, read fresh at each
+// use and never stored on a fiber across a switch. Allocating through a fiber's
+// context is safe from any worker, since the memory manager locks its own
+// blocks, and a context is the shared engine arena rather than a per-thread
+// one. The one rule the IO layer must keep is to read `errno` before any
+// suspend or yield, since the fiber may resume on another thread where `errno`
+// differs.
+
+// -----------------------------------------------------------------------------
+// Work-stealing
+// -----------------------------------------------------------------------------
+// Each worker owns a Chase-Lev work-stealing deque (a fixed ring of ready
+// fibers, see srn_worker_t), and the scheduler keeps one shared global queue
+// besides. Two signed, monotonically increasing counters index a worker's ring.
+// `bottom` is the owner's end and `top` is the thieves' end. The live slot for
+// an index is `index & (SRN_FIBER_LOCAL_RING_CAP - 1)`.
+//
+//   top (thieves take the oldest)      bottom (owner pushes/pops the newest)
+//    |                                  |
+//    [ f3 ][ f4 ][ f5 ][ f6 ][ f7 ]
+//
+// The owner pushes and pops `bottom`, and since only it touches that end the
+// common path is lock free and uncontended. Thieves take from `top` with a
+// compare-and-swap, so several can race and exactly one wins. The owner and the
+// thieves touch opposite ends, so they collide only over the last remaining
+// element, a race `local_pop` and `local_steal` settle with a seq-cst fence and
+// the CAS on `top`. The counters are signed so the transient `bottom - 1` on an
+// empty deque reads as -1 ("empty") rather than wrapping.
+//
+// Finding work. A worker drains its own deque, then the global queue, then
+// steals one fiber from each peer in turn (`find_work`). Work made while a
+// fiber runs (a yield, spawn, or wake) goes onto the running worker's own
+// deque, keeping it local. Work from off a worker, or work that overflows a
+// full deque, goes to the global queue. So the global lock stays off the hot
+// path -- it guards only the global queue and the idle-worker parking.
+//
+// The deque follows the weak memory correct formulation, so the fences are
+// right on ARM and the like, not only on x86:
+//   - Chase & Lev, "Dynamic Circular Work-Stealing Deque", SPAA 2005.
+//     https://doi.org/10.1145/1073970.1073974
+//   - Le, Pop, Cohen & Zappa Nardelli, "Correct and Efficient Work-Stealing for
+//     Weak Memory Models", PPoPP 2013. https://doi.org/10.1145/2442516.2442524
+//     (PDF: https://fzn.fr/readings/ppopp13.pdf)
 
 // Defined here, not in fiber.h, which only forward declares `srn_scheduler_t`.
 // Consumers hold a `srn_scheduler_t *` and never see the layout. Two reasons:
 //
 //  1. The layout can evolve without recompiling or disturbing consumers. Going
-//     M:N this struct grows a lock, per-thread local queues, a worker array, a
-//     reactor handle, steal state -- none of which should ripple into every
-//     translation unit that includes `fiber.h`.
+//     M:N this struct grows per-thread local queues, a worker array, a reactor
+//     handle, steal state -- none of which should ripple into every translation
+//     unit that includes `fiber.h`.
 //
 //  2. It makes the decide/execute boundary physical. The scheduler owns the
-//     ready queue and the picking policy. The worker loop and fibers must reach
-//     it only through enqueue/yield/ready. Keeping the fields private means no
+//     ready queue and the picking policy. The worker routine and fibers must
+//     reach it only through enqueue/yield/ready. Keeping the fields private
+//     means no
 //     caller *can* poke the queue directly -- the encapsulation is the
 //     contract, enforced by the compiler rather than by convention.
+typedef struct srn_worker_t srn_worker_t;
+
+// The scheduler's lifecycle as one atomic value. `RUNNING` means a run is
+// draining the queues. `STOPPING` tells the workers to wind down, set at
+// natural quiescence or by `srn_sched_stop`. `IDLE` is the resting state before
+// a run starts. Workers read it without the lock, so it is atomic.
+typedef enum srn_sched_state_t {
+  SRN_SCHED_IDLE,
+  SRN_SCHED_RUNNING,
+  SRN_SCHED_STOPPING,
+} srn_sched_state_t;
+
 struct srn_scheduler_t {
   srn_engine_t *engine;
-  // Ready queue. Fibers are threaded through their intrusive `link` field, so
-  // no per-entry allocation. A fiber is on at most one queue at a time.
-  //
-  // FIFO, not LIFO, for fairness: a yielding fiber is appended to the tail, so
-  // the other ready fibers run before it comes round again -- round-robin. LIFO
-  // would push the yielder back to the head and resume it immediately, starving
-  // its peers and defeating yield. (With a single ready fiber either order just
-  // resumes it -- the intended no-op.)
+  // Global lock. Guards the global/overflow queue, the registry, and the worker
+  // coordination fields below. It does NOT guard the per-worker local queues,
+  // which carry their own locks. Lock order is global-before-local: a worker
+  // may hold this while taking a local lock (only the park scan does), but a
+  // local lock is never held while taking this.
+  srn_mutex_t lock;
+  // Global / overflow queue. Holds fibers enqueued with no current worker -- an
+  // external waker, or the initial fibers made before the run. A worker drains
+  // its own local queue first, then this. FIFO through the intrusive `link`.
   srn_fiber_t *ready_head;
   srn_fiber_t *ready_tail;
   // Registry: head of the doubly-linked list (through `reg_prev`/`reg_next`) of
-  // every live fiber, on a different axis from the ready queue. A fiber joins
-  // at srn_fiber_make and leaves when reaped, so the list is every fiber the
+  // every live fiber, on a different axis from the run queues. A fiber joins at
+  // srn_fiber_make and leaves when reaped, so the list is every fiber the
   // scheduler is still responsible for, including SUSPENDED ones that sit on no
   // run queue. It is how the scheduler accounts for and cleans them up.
   srn_fiber_t *registry;
+
+  // Worker coordination. Parked os threads wait on `work`. `idle` counts parked
+  // os threads and `runnable` counts fibers waiting in ANY queue (local or
+  // global). Both are atomic because a push reads `idle`, and the park path
+  // reads `runnable`, without holding the lock the other side updates them
+  // under. The "idle++ then read runnable" park ordering against the
+  // "runnable++ then read idle" push ordering is what makes a lost wakeup
+  // impossible.
+  //
+  // WARNING: that pairing is correct ONLY because all four of those operations
+  // are seq_cst (the default for `atomic_fetch_add` and `atomic_load`).
+  // `announce_work` does its `runnable++` and its `idle` read with NO lock
+  // held, so the single seq_cst total order is the only thing tying it to the
+  // park path. Do NOT weaken these to acq_rel or relaxed for "speed". Weaken
+  // them and a push and a park can each fail to see the other, so an os thread
+  // sleeps on `work` forever while a runnable fiber sits in a queue. That is a
+  // lost wakeup, a hang. If these ever must be relaxed, the whole
+  // `runnable`/`idle` handshake has to move under the lock first, the way
+  // `global_enqueue` already does it, so the lock supplies the ordering the
+  // weaker atomics would not.
+  //
+  // `nworkers` is fixed for a run. `state` drives termination. An os thread
+  // stops once it observes `SRN_SCHED_STOPPING`, set at quiescence (idle ==
+  // nworkers and runnable == 0) or by `srn_sched_stop`.
+  srn_cond_t work;
+  atomic_int idle;
+  atomic_int runnable;
+  int nworkers;
+  _Atomic srn_sched_state_t state;
+  // `srn_sched_run` allocates these two arrays and `srn_sched_shutdown` frees
+  // them. They live until shutdown, so shutdown can join the threads and reap.
+  // The scheduler struct itself is immortal, but these arrays are not.
+  //
+  // `workers` holds all `nworkers` workers in one array, so each worker can
+  // find the others to steal from. `os_threads` holds the OS threads the
+  // scheduler started. There is not one thread per worker. The caller's own
+  // thread runs worker 0, so the scheduler never starts a thread for it. Only
+  // workers 1 through nworkers-1 get a thread, so slot 0 of `os_threads` is
+  // unused and shutdown joins slots 1 through nworkers-1. A thread belongs
+  // here, not in `srn_worker_t`, because it marks a thread the scheduler
+  // started and must join, which is not the same as being a worker.
+  srn_worker_t *workers;
+  srn_thread_t *os_threads;
+  // True for the duration of an `srn_sched_run` call. `srn_sched_shutdown`
+  // reads it to reject being called while a run is still in flight (it must run
+  // after `run` has returned). Atomic because shutdown may read it from a
+  // different thread than the one inside `run`.
+  _Atomic bool run_active;
+  // Set once `srn_sched_shutdown` has torn the scheduler down. The scheduler is
+  // not usable afterwards, a further `run` panics, and a further `shutdown` is
+  // a no-op.
+  bool destroyed;
 };
 
-// Per thread execution context. The worker loop fiber represents the thread
-// itself and is the resumer for every fiber this worker runs.
-typedef struct srn_worker_t {
+// Capacity of each worker's local work-stealing deque. Must be a power of two:
+// the live slot for a deque index is `index & (cap - 1)`. 256 matches the
+// common choice (Go, Tokio). A fiber that does not fit overflows to the global
+// queue. This is the single source of truth for the size, so a configuration
+// layer can later drive it.
+#define SRN_FIBER_LOCAL_RING_CAP 256
+static_assert((SRN_FIBER_LOCAL_RING_CAP & (SRN_FIBER_LOCAL_RING_CAP - 1)) == 0,
+              "SRN_FIBER_LOCAL_RING_CAP must be a power of two");
+
+// The state one os thread uses to run fibers. The worker's loop (`loop`)
+// represents the os thread itself and is the resumer for every fiber this
+// worker runs. Each worker owns a lock free Chase-Lev work stealing deque. The
+// owner pushes and pops the `bottom` end, while thieves take from the `top`
+// end. So the common push and pop touch no lock, and only a steal contends.
+struct srn_worker_t {
   srn_scheduler_t *sched;
   srn_fiber_t loop;
   srn_fiber_t *current;
-  // TODO(lxsameer): Maybe add the ring to hold the free stacks to recycle here?
-} srn_worker_t;
+  int id;
 
-// The worker driving this thread, or null when this thread is not running the
-// worker loop (srn_sched_run is not active here). It lives on srn_sched_run's
-// stack frame for the duration of the loop. This is the seam that resolves the
-// resumer, the current fiber, and "are we in a fiber?" -- all per-thread state
-// that cannot live in the single shared scheduler.
+  // Chase-Lev deque. `top` and `bottom` are signed and monotonically increasing
+  // (signed so the transient `bottom - 1` on an empty deque does not wrap), and
+  // the live slot for an index is `index & (SRN_FIBER_LOCAL_RING_CAP - 1)`.
+  // TODO(lxsameer): Make the ring capacity configurable via CLI args.
+  atomic_intptr_t top;
+  atomic_intptr_t bottom;
+  _Atomic(srn_fiber_t *) ring[SRN_FIBER_LOCAL_RING_CAP];
+  // TODO(lxsameer): a per-thread ring of free stacks to recycle could live
+  // here.
+};
+
+// The worker the calling os thread is running, or null when this os thread is
+// not running the worker routine (srn_sched_run is not active on it). This
+// thread-local is the seam that resolves the resumer, the current fiber, and
+// "are we in a fiber?" -- all per os thread state that cannot live in the
+// single shared scheduler.
 static _Thread_local srn_worker_t *current_worker = nullptr;
 
 // -----------------------------------------------------------------------------
@@ -98,34 +235,55 @@ srn_scheduler_t *srn_sched_init(srn_engine_t *engine) {
   // immortal region rather than a releasable block.
   srn_scheduler_t *sched = srn_mm_immortal_allocate(engine->mm, srn_scheduler_t);
   PANIC_IF_NULL(sched);
+
   sched->engine = engine;
   sched->ready_head = nullptr;
   sched->ready_tail = nullptr;
   sched->registry = nullptr;
+  sched->idle = 0;
+  sched->runnable = 0;
+  sched->nworkers = 0;
+  sched->state = SRN_SCHED_IDLE;
+  sched->workers = nullptr;
+  sched->os_threads = nullptr;
+  sched->destroyed = false;
+  atomic_init(&sched->run_active, false);
+
+  PANIC_IF(srn_mutex_init(&sched->lock) != SRN_THREAD_OK,
+           "failed to initialise the scheduler lock");
+
+  PANIC_IF(srn_cond_init(&sched->work) != SRN_THREAD_OK,
+           "failed to initialise the scheduler condition");
+
   // srn_engine_make will store this scheduler in the engine
   return sched;
 }
 
-// Insert at the head of the registry.
+// Insert at the head of the registry. Caller must hold `sched->lock`.
 static void registry_add(srn_scheduler_t *sched, srn_fiber_t *fiber) {
   fiber->reg_prev = nullptr;
   fiber->reg_next = sched->registry;
+
   if (sched->registry != nullptr) {
     sched->registry->reg_prev = fiber;
   }
+
   sched->registry = fiber;
 }
 
-// Unlink from the registry. O(1), thanks to the back pointer.
+// Unlink from the registry. O(1), thanks to the back pointer. Caller must hold
+// `sched->lock`.
 static void registry_remove(srn_scheduler_t *sched, srn_fiber_t *fiber) {
   if (fiber->reg_prev != nullptr) {
     fiber->reg_prev->reg_next = fiber->reg_next;
   } else {
     sched->registry = fiber->reg_next;
   }
+
   if (fiber->reg_next != nullptr) {
     fiber->reg_next->reg_prev = fiber->reg_prev;
   }
+
   fiber->reg_prev = nullptr;
   fiber->reg_next = nullptr;
 }
@@ -133,19 +291,51 @@ static void registry_remove(srn_scheduler_t *sched, srn_fiber_t *fiber) {
 void srn_sched_register(srn_scheduler_t *sched, srn_fiber_t *fiber) {
   PANIC_IF_NULL(sched);
   PANIC_IF_NULL(fiber);
+
+  srn_mutex_lock(&sched->lock);
   registry_add(sched, fiber);
+  srn_mutex_unlock(&sched->lock);
 }
 
 void srn_sched_shutdown(srn_scheduler_t *sched) {
   PANIC_IF_NULL(sched);
-  // Any fiber still in the registry never finished: it was left parked in
-  // SRN_FIBER_SUSPENDED with no party able to wake it (a deadlock), or never
-  // got to run. Release its stack so it does not leak. The fiber structs
-  // themselves live in context blocks and are reclaimed with those blocks, not
-  // here. The scheduler is immortal-allocated, so it is not freed either.
+
+  if (sched->destroyed) {
+    return;
+  }
+
+  // It must run on a thread outside the pool: a worker, or a fiber (which runs
+  // on a worker), would be tearing down the scheduler it is itself running on.
+  // `current_worker` is null only off a worker, so it is the test for that.
+  PANIC_IF(current_worker != nullptr,
+           "srn_sched_shutdown must be called from outside the worker pool");
+
+  // And it must run after `srn_sched_run` has returned, not while a run is in
+  // flight. Stop a running pool with `srn_sched_stop` and let `srn_sched_run`
+  // return first.
+  PANIC_IF(atomic_load(&sched->run_active),
+           "srn_sched_shutdown called while srn_sched_run is active; call "
+           "srn_sched_stop and let the run return first");
+
+  // The run has returned, so worker 0 has stopped. The spawned os threads may
+  // still be winding down (`srn_sched_run` does not join them), so join them
+  // now. `os_threads` slot 0 is the inline worker 0, never spawned, so the
+  // spawned os threads to join are 1..nworkers-1.
+  for (int i = 1; i < sched->nworkers; i++) {
+    (void)srn_thread_join(&sched->os_threads[i]);
+  }
+
+  // Every worker is gone, so this runs single threaded now.
   //
-  // Unlike the reap path, this unmaps for good: shutdown runs after the worker
-  // is gone, so the per-thread stack ring from the fiber.h TODO no longer
+  // Any fiber still in the registry never finished: it was left parked in
+  // SRN_FIBER_SUSPENDED with no party able to wake it (a deadlock), or was left
+  // queued when the run stopped early. Release its stack so it does not leak.
+  // The fiber structs themselves live in context blocks and are reclaimed with
+  // those blocks, not here. The scheduler is immortal-allocated, so it is not
+  // freed either.
+  //
+  // Unlike the reap path, this unmaps for good: shutdown runs after the workers
+  // are gone, so the per-thread stack ring from the fiber.h TODO no longer
   // exists and there is nothing to recycle into. (Draining that ring, when it
   // exists, also belongs here.)
   srn_fiber_t *fiber = sched->registry;
@@ -155,179 +345,516 @@ void srn_sched_shutdown(srn_scheduler_t *sched) {
               fiber->name != nullptr ? fiber->name : "<unnamed>");
     // TODO(lxsameer): Free up the ring here as well
     srn_fiber_stack_free(fiber->stack);
+    srn_fiber_on_reap(fiber);
     fiber->reg_prev = nullptr;
     fiber->reg_next = nullptr;
     fiber = next;
   }
   sched->registry = nullptr;
+
+  // Release the run-scoped storage (srn_mm_free tolerates null, so a scheduler
+  // that never ran is fine).
+  srn_mm_free(sched->engine->mm, sched->os_threads);
+  srn_mm_free(sched->engine->mm, sched->workers);
+  sched->os_threads = nullptr;
+  sched->workers = nullptr;
+  sched->nworkers = 0;
+
+  // Destroy the synchronisation primitives. The scheduler is not usable after
+  // this, so they are not re-initialised. No worker holds or waits on them now,
+  // the join above made sure of that.
+  (void)srn_cond_destroy(&sched->work);
+  (void)srn_mutex_destroy(&sched->lock);
+
+  sched->destroyed = true;
 }
 
-// Append a fiber at the tail of the ready queue. The caller must already set
-// the fiber's `state`. The `link` is cleared first so it marks the end of a
-// null-terminated queue, and any stale `link` from a previous time on a queue is
-// dropped. An empty queue (null tail) means this fiber is also the new head,
-// otherwise splice it onto the current tail.
-static void sched_push(srn_scheduler_t *sched, srn_fiber_t *fiber) {
+// Wake the os thread of one parked worker after a fiber has joined a queue.
+// "Parked" means that os thread is asleep in `srn_cond_wait` because it found
+// no runnable fiber anywhere. This is not a fiber suspending. It is the whole
+// os thread blocked, and the notify wakes it so it looks again.
+//
+// `runnable` is bumped first, then `idle` is read. Paired against the park
+// path, which bumps `idle` then reads `runnable`, this ordering means the two
+// sides can never both miss, so a wakeup is never lost. The notify takes the
+// global lock (the condition's lock) but only when an os thread is actually
+// parked, so the common busy case never touches it.
+//
+// WARNING: this runs with NO lock around the `runnable++` and the `idle` read,
+// so its only tie to the park path is the seq_cst total order. Both must stay
+// seq_cst. RELAX EITHER AND THE WAKEUP CAN BE LOST (an os thread parked with a
+// runnable fiber queued). See the `srn_scheduler_t` coordination comment for
+// the full reasoning.
+static void announce_work(srn_scheduler_t *sched) {
+  PANIC_IF_NULL(sched);
+
+  atomic_fetch_add(&sched->runnable, 1);
+
+  if (atomic_load(&sched->idle) > 0) {
+    // We have idle os threads. Wake them up
+    srn_mutex_lock(&sched->lock);
+    SCHED_LOG("waking a parked os thread (runnable=%ld)", (long)atomic_load(&sched->runnable));
+    srn_cond_notify_one(&sched->work);
+    srn_mutex_unlock(&sched->lock);
+  }
+}
+
+// The local deque is a Chase-Lev work-stealing deque. The fence placement
+// follows Le, Pop, Cohen and Zappa Nardelli, "Correct and Efficient
+// Work-Stealing for Weak Memory Models" (PPoPP 2013), so it is correct on
+// weakly-ordered CPUs, not just on x86's strong model. The buffer is fixed, so
+// there is no resize and no buffer reclamation. The `runnable` count is
+// adjusted by the enqueue path (push) and by find_work (the only taker).
+
+// This operation is only for the owner of the ring. Push a fiber on the bottom.
+// Returns false when the deque is full, so the caller can overflow it to the
+// global queue. The caller has set `state`.
+static bool local_push(srn_worker_t *w, srn_fiber_t *fiber) {
+  PANIC_IF_NULL(w);
+  PANIC_IF_NULL(fiber);
+
+  intptr_t b = atomic_load_explicit(&w->bottom, memory_order_relaxed);
+  intptr_t t = atomic_load_explicit(&w->top, memory_order_acquire);
+  if (b - t >= (intptr_t)SRN_FIBER_LOCAL_RING_CAP) {
+    return false; // full
+  }
+
+  atomic_store_explicit(&w->ring[b & (SRN_FIBER_LOCAL_RING_CAP - 1)], fiber, memory_order_relaxed);
+  // After ^^^, the slot isn't published to thieves yet, because they decide
+  // what's live by reading bottom, which we haven't bumped
+
+  // Publish the slot. write before the bottom store that exposes it to a thief.
+  // This is the key barrier. It orders the slot write before the bottom bump
+  // that follows. Paired with a thief's `acquire-load` of bottom in
+  // `local_steal`, it guarantees: if a thief sees the new bottom, it also sees
+  // the fiber we just wrote, never a stale/garbage slot.
+  atomic_thread_fence(memory_order_release);
+  atomic_store_explicit(&w->bottom, b + 1, memory_order_relaxed);
+
+  SCHED_LOG("worker %d local-push fiber %p", w->id, (void *)fiber);
+  return true;
+}
+
+// Owner only. Pop a fiber from the bottom, or null when empty. The seq_cst
+// fence and the compare-and-swap settle the race with a thief over the last
+// element.
+static srn_fiber_t *local_pop(srn_worker_t *w) {
+  PANIC_IF_NULL(w);
+
+  // Since bottom is local to the owner, there is no other writer competing to
+  // write to it. So a load/store is enough here no need for `atomic_fetch_sub`.
+  intptr_t b = atomic_load_explicit(&w->bottom, memory_order_relaxed) - 1;
+  atomic_store_explicit(&w->bottom, b, memory_order_relaxed);
+
+  atomic_thread_fence(memory_order_seq_cst);
+  intptr_t t = atomic_load_explicit(&w->top, memory_order_relaxed);
+
+  srn_fiber_t *fiber = nullptr;
+  if (t <= b) {
+    // Non-empty.
+    fiber =
+        atomic_load_explicit(&w->ring[b & (SRN_FIBER_LOCAL_RING_CAP - 1)], memory_order_relaxed);
+    if (t == b) {
+      // Last element. The owner and a thief can race for it, so settle it with
+      // the CAS on `top`. Exactly one of them wins.
+      if (atomic_compare_exchange_strong_explicit(&w->top, &t, t + 1, memory_order_seq_cst,
+                                                  memory_order_relaxed)) {
+        SCHED_LOG("worker %d popped the last fiber %p", w->id, (void *)fiber);
+
+      } else {
+        SCHED_LOG("worker %d lost the last fiber %p to a thief", w->id, (void *)fiber);
+        fiber = nullptr; // the thief won
+      }
+      atomic_store_explicit(&w->bottom, b + 1, memory_order_relaxed);
+    }
+  } else {
+    // Empty. Restore bottom.
+    atomic_store_explicit(&w->bottom, b + 1, memory_order_relaxed);
+  }
+  return fiber;
+}
+
+// Thief side. Take a fiber from `victim`'s top, or null when the deque is empty
+// or a concurrent take won the race -- the caller then just moves to the next
+// victim.
+static srn_fiber_t *local_steal(srn_worker_t *victim) {
+  PANIC_IF_NULL(victim);
+
+  intptr_t t = atomic_load_explicit(&victim->top, memory_order_acquire);
+  // Pairs with the `seq_cst` fence in `local_pop`. The two fences force a
+  // single total order in which the owner (lowering bottom, fence, reading top)
+  // and this thief (reading top, fence, reading bottom) cannot both decide they
+  // got the last element.
+  // Basically this fence handles the steal race against local_pop.
+  // Note: Don't mixup `memory_order_seq_cst` with `memory_order_acquire` that
+  // we use for loading victim's bottom the next line.
+  atomic_thread_fence(memory_order_seq_cst);
+  // This acquire on bottom handles slot visibility against `local_push`
+  intptr_t b = atomic_load_explicit(&victim->bottom, memory_order_acquire);
+
+  srn_fiber_t *fiber = nullptr;
+  if (t < b) {
+    fiber = atomic_load_explicit(&victim->ring[t & (SRN_FIBER_LOCAL_RING_CAP - 1)],
+                                 memory_order_relaxed);
+    if (!atomic_compare_exchange_strong_explicit(&victim->top, &t, t + 1, memory_order_seq_cst,
+                                                 memory_order_relaxed)) {
+      fiber = nullptr; // lost the race
+    }
+  }
+  return fiber;
+}
+
+// Append a fiber to the global/overflow queue. The caller has set its
+// `state`. The push, the `runnable` bump, and the wake all run under the global
+// lock, so this path is trivially serialized against the park path and needs no
+// separate ordering argument.
+//
+// Put a fiber on the global queue and wake a parked os thread if any. Unlike
+// `announce_work`, the `runnable++`, the `idle` read, and the notify all happen
+// under the lock, so this path is safe by mutual exclusion and does not lean on
+// the seq_cst ordering the lockless path does.
+static void global_enqueue(srn_scheduler_t *sched, srn_fiber_t *fiber) {
+  srn_mutex_lock(&sched->lock);
+
   fiber->link = nullptr;
+
   if (sched->ready_tail == nullptr) {
     sched->ready_head = fiber;
   } else {
     sched->ready_tail->link = fiber;
   }
   sched->ready_tail = fiber;
+
+  atomic_fetch_add(&sched->runnable, 1);
+
+  SCHED_LOG("global-push fiber %p (runnable=%ld)", (void *)fiber,
+            (long)atomic_load(&sched->runnable));
+
+  if (atomic_load(&sched->idle) > 0) {
+    srn_cond_notify_one(&sched->work);
+  }
+  srn_mutex_unlock(&sched->lock);
+}
+
+// Pop the head of the global queue, or null when empty. The `runnable`
+// adjustment is left to `find_work`, the only taker.
+static srn_fiber_t *global_take(srn_scheduler_t *sched) {
+  srn_mutex_lock(&sched->lock);
+  srn_fiber_t *fiber = sched->ready_head;
+
+  if (fiber != nullptr) {
+    sched->ready_head = fiber->link;
+    if (sched->ready_head == nullptr) {
+      sched->ready_tail = nullptr;
+    }
+    fiber->link = nullptr;
+  }
+
+  srn_mutex_unlock(&sched->lock);
+  return fiber;
+}
+
+// Put a runnable fiber on a queue, with its `state` already set to `READY`. A
+// fiber enqueued while running on a worker goes onto that worker's local deque,
+// keeping its work local. One enqueued from off a worker (the initial fibers
+// made before the run, or an external waker), or one that does not fit a full
+// local deque, goes to the global queue.
+static void push_ready(srn_scheduler_t *sched, srn_fiber_t *fiber) {
+  srn_worker_t *w = current_worker;
+
+  // On a worker: try its own deque first, falling through on a full deque.
+  if (w != nullptr) {
+    if (local_push(w, fiber)) {
+      announce_work(sched);
+      return;
+    }
+
+    SCHED_LOG("worker %d local deque full, overflow fiber %p to global", w->id, (void *)fiber);
+  }
+
+  // Off a worker, or the deque was full: the global queue takes it.
+  global_enqueue(sched, fiber);
 }
 
 void srn_sched_enqueue(srn_scheduler_t *sched, srn_fiber_t *fiber) {
   PANIC_IF_NULL(sched);
   PANIC_IF_NULL(fiber);
 
-  // Set `READY` and append. This path enqueues a fiber that no other thread can
-  // be waking. That is a fresh fiber from `srn_fiber_make` (`NEW`), or the
-  // running fiber putting itself back on the queue from `srn_fiber_yield`
-  // (`RUNNING`). Neither is parked, so no waker can touch its `state` here and a
-  // plain store is correct. Waking a parked (`SUSPENDED`) fiber is the one
-  // contended transition, and it goes through `srn_fiber_ready`, which makes the
-  // flip with a compare-and-swap.
   fiber->state = SRN_FIBER_READY;
-  sched_push(sched, fiber);
+  push_ready(sched, fiber);
 }
 
-// Pop the next ready fiber, or null when the queue is empty.
-static srn_fiber_t *sched_dequeue(srn_scheduler_t *sched) {
-  PANIC_IF_NULL(sched);
+// Wake a parked fiber by flipping `SUSPENDED` to `READY` and enqueuing it. Only
+// the flip's winner enqueues, so racing wakers cannot double-enqueue it, and a
+// fiber that is not parked is left untouched. The scheduler does not check the
+// awaited condition. A fiber woken early resumes, re-checks, and parks again.
+static void ready_fiber(srn_scheduler_t *sched, srn_fiber_t *fiber) {
+  srn_fiber_state_t expected = SRN_FIBER_SUSPENDED;
+  if (atomic_compare_exchange_strong(&fiber->state, &expected, SRN_FIBER_READY)) {
+    push_ready(sched, fiber);
+  }
+}
 
-  srn_fiber_t *fiber = sched->ready_head;
+// Find a fiber to run: the worker's own deque first, then the global queue,
+// then a steal of one fiber from each peer in turn. Null when nothing is
+// runnable anywhere this worker can reach. Decrements `runnable` for whatever
+// it takes.
+static srn_fiber_t *find_work(srn_worker_t *w) {
+  srn_scheduler_t *sched = w->sched;
+
+  srn_fiber_t *fiber = local_pop(w);
   if (fiber == nullptr) {
-    return nullptr;
+    fiber = global_take(sched);
   }
 
-  sched->ready_head = fiber->link;
-  if (sched->ready_head == nullptr) {
-    sched->ready_tail = nullptr;
+  if (fiber == nullptr) {
+    for (int i = 1; i < sched->nworkers; i++) {
+      // We start form the right side neighbour and with `i` growing we will
+      // eventually loop back to the left side neighbour in the workers array.
+      int index = (w->id + i) % sched->nworkers;
+      srn_worker_t *victim = &sched->workers[index];
+      fiber = local_steal(victim);
+
+      if (fiber != nullptr) {
+        SCHED_LOG("worker %d stole fiber %p from worker %d", w->id, (void *)fiber, victim->id);
+        break;
+      }
+    }
   }
-  fiber->link = nullptr;
+
+  if (fiber != nullptr) {
+    atomic_fetch_sub(&sched->runnable, 1);
+  }
+
   return fiber;
 }
 
-// Drive a worker on the calling thread: pull the next ready fiber, run it, and
-// dispatch on how it gave up the CPU, until the ready queue drains. Owns the
-// current_worker thread-local for its duration.
+// Run the worker routine over `worker` on the calling os thread. Find a fiber,
+// run it, handle how it gave up control, and park when nothing is runnable,
+// until the pool is quiescent. Owns the `current_worker` thread-local for its
+// duration. The hot path (`find_work` hitting the local deque, run, re-enqueue
+// on yield) touches only this worker's own lock free deque. The global lock is
+// reached only to park or for the global queue.
 static void worker_run(srn_worker_t *worker) {
   srn_scheduler_t *sched = worker->sched;
   current_worker = worker;
 
   for (;;) {
-    srn_fiber_t *fiber = sched_dequeue(sched);
-    // An empty ready queue ends the run. For 1:N with no IO this is correct:
-    // nothing is left to run. A fiber still parked in SRN_FIBER_SUSPENDED here
-    // has no party to wake it -- a deadlock -- so exiting and letting shutdown
-    // reclaim it is the right outcome.
-    //
-    // TODO(lxsameer): once the IO reactor exists (a later phase), an empty
-    // queue no longer means "done": if fibers are blocked on IO, poll the
-    // reactor here and continue when it wakes them, instead of exiting.
-    if (fiber == nullptr) {
+    // We check for termination here, between fibers, so an os thread stops at a
+    // clean boundary even while its worker's deque still holds work. Whatever
+    // is left unrun is reclaimed by `srn_sched_shutdown` through the registry.
+    if (atomic_load(&sched->state) == SRN_SCHED_STOPPING) {
       break;
     }
 
-    worker->current = fiber;
-    // The worker loop is the single owner of the RUNNING transition, for both a
-    // fiber's first run and every resume after a yield. The launcher no longer
-    // sets it.
-    fiber->state = SRN_FIBER_RUNNING;
+    srn_fiber_t *fiber = find_work(worker);
+    if (fiber == nullptr) {
+      // Nothing runnable here or in any peer to steal from, so park this os
+      // thread. Parking while every other os thread is already parked and
+      // nothing is queued means the pool is quiescent. Nothing running can
+      // produce more work, so the run ends. Move to STOPPING and wake every os
+      // thread to exit. The `runnable` re-check in the loop closes the race
+      // with a fiber enqueued between find_work and taking the lock, and
+      // absorbs spurious wakeups.
+      srn_mutex_lock(&sched->lock);
+      atomic_fetch_add(&sched->idle, 1);
 
+      if (atomic_load(&sched->idle) == sched->nworkers && atomic_load(&sched->runnable) == 0) {
+        // All the os threads are idle. Time to stop
+        atomic_store(&sched->state, SRN_SCHED_STOPPING);
+        srn_cond_notify_all(&sched->work);
+      }
+
+      while (atomic_load(&sched->runnable) == 0 &&
+             atomic_load(&sched->state) == SRN_SCHED_RUNNING) {
+        // No runnable fiber around, and the scheduler still running. Going to
+        // sleep.
+        srn_cond_wait(&sched->work, &sched->lock);
+      }
+
+      // it has woken. This os thread is no longer parked. Snapshot whether
+      // we're stopping, then drop the lock.
+      atomic_fetch_sub(&sched->idle, 1);
+      bool stop = atomic_load(&sched->state) == SRN_SCHED_STOPPING;
+      srn_mutex_unlock(&sched->lock);
+
+      if (stop) {
+        break;
+      }
+
+      continue;
+    }
+
+    worker->current = fiber;
+    // The worker routine is the single owner of the RUNNING transition, for a
+    // fiber's first run and every resume after a yield.
+    fiber->state = SRN_FIBER_RUNNING;
     srn_fiber_switch(&worker->loop, fiber);
-    // `fiber` has switched back. It is no longer on any queue -- it was removed
-    // at dequeue above, and re-added only if it yielded. How it gave up the CPU
-    // is read from the fiber, not the queue. A fiber that parked left a commit
-    // on itself (`park_commit` set), a finished one is `DONE`, and a yielded one
-    // is `READY` and already back on the queue.
+
+    // `fiber` has switched back, and is not on any queue. How it gave up the
+    // CPU is read from the fiber. A parked fiber left a commit on itself
+    // (`park_commit` set), a finished one is `DONE`, and a yielded one is still
+    // `RUNNING`.
     if (fiber->park_commit != nullptr) {
-      // The fiber parked. It is fully off the CPU now, with its context saved,
-      // so this is the first moment it is safe to wake. Stamp `SUSPENDED` here,
-      // rather than in `srn_fiber_suspend` before the switch, so the label only
+      // Parked. It is fully off the CPU now, with its context saved, so this is
+      // the first moment it is safe to wake (by others). Stamp `SUSPENDED`
+      // here, not in `srn_fiber_suspend` before the switch, so the label only
       // ever marks a fiber that is parked and safe to resume. A waker flipping
-      // `SUSPENDED` to `READY` can therefore never catch a fiber that is still
-      // parking, even one poked out of band (a cancel, say) rather than through
-      // its own commit.
+      // `SUSPENDED` to `READY` can therefore never catch a fiber still parking.
       fiber->state = SRN_FIBER_SUSPENDED;
 
-      // `park_commit` and `park_arg` are one-shot. They only carry the commit
-      // across the switch, and it is about to run, so clearing them loses
-      // nothing. The next suspend sets them again, and the fiber never reads
-      // them on resume.
+      // `park_commit`/`park_arg` are one-shot, carrying the commit across the
+      // switch. Clearing them now loses nothing, since the next suspend sets
+      // them again and the fiber never reads them on resume.
       srn_fiber_park_fn commit = fiber->park_commit;
       void *park_arg = fiber->park_arg;
       fiber->park_commit = nullptr;
       fiber->park_arg = nullptr;
 
-      // Run the commit now that the fiber is fully parked. It registers the
-      // fiber with its waker and re-checks the condition. A true return means
-      // stay parked. The loop does NOT re-enqueue it -- the commit has handed
-      // the fiber to its waker (a waiter list, the reactor, and so on), which
-      // reschedules it later by calling `srn_fiber_ready`. A false return means
-      // the condition already held, so the fiber is not really parking. Wake it
-      // back up. This goes through `srn_fiber_ready`, not `srn_sched_enqueue`, so
-      // every `SUSPENDED` to `READY` move runs through the one compare-and-swap
-      // and no second party can move the same parked fiber onto the queue. Once
-      // the
-      // commit has published the fiber, the fiber may already be running on
-      // another thread, so the commit must touch nothing after that and the
-      // loop touches it no more.
+      // Run the commit now that the fiber is parked. It hands the fiber to its
+      // waker (a waiter list, the reactor, and so on), which reschedules it
+      // later. A true return means stay parked. A false return means the
+      // condition already held, so wake it back up.
       if (!commit(fiber, park_arg)) {
-        srn_fiber_ready(fiber);
+        ready_fiber(sched, fiber);
       }
     } else if (fiber->state == SRN_FIBER_DONE) {
-      // Wake every fiber blocked in `srn_fiber_wait_for` on this one. They were
-      // threaded through their own `link`. Each goes through `srn_fiber_ready`,
-      // the one wake path, so the `SUSPENDED` to `READY` flip stays atomic. They
-      // resume and read this fiber's result, which outlives the reap below
-      // since only the stack is freed, not the struct.
-      while (fiber->waiters != nullptr) {
-        srn_fiber_t *waiter = fiber->waiters;
-        // Advance before the wake reuses `link`
-        fiber->waiters = waiter->link;
-        srn_fiber_ready(waiter);
-      }
-
-      // Reap: drop it from the registry and release the stack. The fiber struct
-      // was allocated from a context block and is reclaimed with that block,
-      // not here.
-      //
-      // This is the recycle point for the stack-ring TODO in fiber.h: a
-      // finished fiber's stack still has its guard page armed, so rather than
-      // unmapping it here, this is where it would be returned to the per-thread
-      // ring for the next fiber.
+      // Detach the waiter list (fibers blocked in `srn_fiber_wait_for`) and
+      // drop the fiber from the registry under the global lock, which also
+      // guards the waiter list against `wait_for_park`. Then wake the waiters
+      // and free the stack outside the lock. Each waiter reads this fiber's
+      // result, which outlives the reap since only the stack is freed, not the
+      // struct.
+      srn_mutex_lock(&sched->lock);
+      srn_fiber_t *waiters = fiber->waiters;
+      fiber->waiters = nullptr;
       registry_remove(sched, fiber);
+      srn_mutex_unlock(&sched->lock);
+
+      while (waiters != nullptr) {
+        srn_fiber_t *waiter = waiters;
+        // Advance before the wake reuses `link`
+        waiters = waiter->link;
+        ready_fiber(sched, waiter);
+      }
 
       // TODO(lxsameer): Instead of freeing the stack, return it to the ring
       // pool
       srn_fiber_stack_free(fiber->stack);
+      srn_fiber_on_reap(fiber);
+    } else {
+      // Yielded. It is fully off the CPU now, with its context saved, so this
+      // is the first moment it is safe to put back on a queue, where another
+      // worker may take it at once. `srn_fiber_yield` does not enqueue before
+      // switching, which would expose a context still being saved to a resuming
+      // worker.
+      fiber->state = SRN_FIBER_READY;
+      push_ready(sched, fiber);
     }
-    // else READY: the fiber yielded and srn_fiber_yield already re-enqueued it.
+
     worker->current = nullptr;
   }
 
   current_worker = nullptr;
 }
 
-void srn_sched_run(srn_scheduler_t *sched) {
-  PANIC_IF_NULL(sched);
+// The entry an os thread starts in. It sets up its worker's loop -- on its own
+// os thread, so the sanitizer captures the right stack bounds -- then runs the
+// worker routine until the pool is quiescent. `arg` is the worker.
+static void worker_main(void *arg) {
+  srn_worker_t *worker = arg;
+  srn_fiber_init_thread(&worker->loop);
+  worker_run(worker);
+}
 
-  // One worker on the calling thread (1:N). Going M:N, each worker thread
-  // builds its own worker and calls worker_run -- the scheduler stays singular.
-  srn_worker_t worker = {.sched = sched, .current = nullptr};
-  // Represent this thread as the worker loop fiber. The first switch away fills
-  // in its saved context. Under the sanitizer the first fiber's on_entry
-  // records its stack bounds.
-  srn_fiber_init_thread(&worker.loop);
-  worker_run(&worker);
+void srn_sched_run(srn_scheduler_t *sched, int nworkers) {
+  PANIC_IF_NULL(sched);
+  PANIC_IF(sched->destroyed, "srn_sched_run called on a scheduler that was already shut down");
+
+  if (nworkers < 1) {
+    nworkers = 1;
+  }
+
+  if (nworkers > SRN_MAX_WORKERS) {
+    nworkers = SRN_MAX_WORKERS;
+  }
+
+  // Allocate `workers` and `os_threads` on the scheduler so
+  // `srn_sched_shutdown` can join the threads and free them later. `workers`
+  // has one entry per worker. `os_threads` has one per spawned thread, with
+  // slot 0 left empty because the caller runs worker 0 inline (see the struct
+  // comment). `runnable` is left alone, it already counts the fibers queued
+  // before the run.
+  sched->workers = srn_mm_allocate(sched->engine->mm, (size_t)nworkers * sizeof(srn_worker_t));
+  PANIC_IF_NULL(sched->workers);
+
+  sched->os_threads = srn_mm_allocate(sched->engine->mm, (size_t)nworkers * sizeof(srn_thread_t));
+  PANIC_IF_NULL(sched->os_threads);
+
+  for (int i = 0; i < nworkers; i++) {
+    srn_worker_t *w = &sched->workers[i];
+    w->sched = sched;
+    w->id = i;
+    w->current = nullptr;
+    // The deque indices start empty. Its ring slots are written before they are
+    // read, and the worker's loop is set up by worker_main on its own os
+    // thread.
+    atomic_init(&w->top, 0);
+    atomic_init(&w->bottom, 0);
+  }
+
+  // Publish the coordination state before any os thread starts. `nworkers` must
+  // be set first so the quiescence check counts the right total, and the state
+  // must be RUNNING before an os thread can observe it. `run_active` lets
+  // shutdown see that a run is in flight.
+  sched->idle = 0;
+  sched->nworkers = nworkers;
+  atomic_store(&sched->state, SRN_SCHED_RUNNING);
+  atomic_store(&sched->run_active, true);
+
+  // Spawn nworkers - 1 os threads. The calling os thread runs worker 0 inline.
+  // A spawn failure at startup is fatal, a partial pool would never reach `idle
+  // == nworkers` and so never quiesce.
+  for (int i = 1; i < nworkers; i++) {
+    if (srn_thread_spawn(&sched->os_threads[i], worker_main, &sched->workers[i]) != SRN_THREAD_OK) {
+      PANIC("failed to spawn an os thread");
+    }
+  }
+
+  worker_main(&sched->workers[0]);
+
+  // Worker 0 has stopped, so the run is over from the caller's point of view.
+  // The spawned os threads may still be winding down, so they are NOT joined
+  // here. `srn_sched_shutdown` joins them (the `os_threads` live on the
+  // scheduler) as part of tearing the subsystem down. Clearing `run_active`
+  // lets shutdown proceed. The state stays STOPPING, which keeps any os thread
+  // still looping on its way out.
+  atomic_store(&sched->run_active, false);
+}
+
+void srn_sched_stop(srn_scheduler_t *sched) {
+  PANIC_IF_NULL(sched);
+  // Flip RUNNING to STOPPING once. If the scheduler is not running, or is
+  // already stopping, there is nothing to do.
+  srn_sched_state_t expected = SRN_SCHED_RUNNING;
+
+  if (!atomic_compare_exchange_strong(&sched->state, &expected, SRN_SCHED_STOPPING)) {
+    return;
+  }
+
+  // Running os threads see STOPPING at the top of their next turn. Parked os
+  // threads are roused to observe it. The notify is under the lock, paired with
+  // the park path, so no wakeup is lost.
+  srn_mutex_lock(&sched->lock);
+  srn_cond_notify_all(&sched->work);
+  srn_mutex_unlock(&sched->lock);
+  SCHED_LOG("stop requested");
 }
 
 // -----------------------------------------------------------------------------
 // Fiber-facing operations
 // -----------------------------------------------------------------------------
-// yield  = enqueue(self) + switch to the loop
+// yield  = switch to the loop, which re-enqueues self once the context is saved
 // suspend = switch to the loop, which then runs the commit to publish the
 //           parked fiber to its waker
 // ready  = enqueue(a named fiber), without switching
@@ -336,35 +863,39 @@ void srn_fiber_yield(void) {
   srn_worker_t *worker = current_worker;
   PANIC_IF_NULL(worker);
 
-  // The fiber is not left RUNNING across the switch: srn_sched_enqueue flips
-  // its state to READY and puts it on the tail of the ready queue, then we hand
-  // control to the worker loop, which runs the next ready fiber.
+  // Switch to the worker's loop without enqueuing first. The worker routine
+  // puts this fiber back on the ready queue once the switch has saved its
+  // context. Enqueuing here, before the switch, would let another os thread
+  // dequeue and resume the fiber while this os thread is still saving its
+  // context -- two os threads on one fiber stack, which corrupts the switch.
   srn_fiber_t *self = worker->current;
-  srn_sched_enqueue(worker->sched, self);
   srn_fiber_switch(self, &worker->loop);
 }
 
 // A suspended fiber is on no scheduler queue, and the scheduler does not track
 // what it waits on -- whoever wakes it does. The `commit` callback runs on the
-// loop side once the fiber is parked: it hands the fiber's pointer to the event
-// source it blocks on (a peer fiber, a lock's waiter list, the IO reactor's fd
-// table), so that party can call srn_fiber_ready when the awaited event occurs.
-// Running commit only after the park completes is what makes the hand-off race
-// free: a waker can never observe a half-parked fiber. If commit registers the
-// fiber nowhere, it is genuinely lost -- a deadlock, like a thread blocking on
-// a condition nobody signals.
+// worker's loop side once the fiber has switched out. It hands the fiber's
+// pointer to the event source it blocks on (a peer fiber, a lock's waiter list,
+// the IO reactor's fd table), so that party can call srn_fiber_ready when the
+// awaited event occurs. Running commit only after the suspend completes is what
+// makes the hand-off race free, a waker can never observe a half-suspended
+// fiber. If commit registers the fiber nowhere, it is genuinely lost -- a
+// deadlock, like an os thread blocking on a condition nobody signals.
 void srn_fiber_suspend(srn_fiber_park_fn commit, void *arg) {
+  PANIC_IF_NULL(commit);
+
   srn_worker_t *worker = current_worker;
   PANIC_IF_NULL(worker);
-  PANIC_IF_NULL(commit);
+
   srn_fiber_t *self = worker->current;
   PANIC_IF_NULL(self);
 
-  // The fiber carries its own commit. The worker loop runs it after we switch
-  // out -- the one safe point to publish a fully parked fiber to its waker. The
-  // loop also stamps the `SUSPENDED` state once the switch completes, so the
-  // `state` never marks a fiber that is still parking. This call leaves the
-  // `state` as `RUNNING` and lets the switch carry the fiber off the CPU.
+  // The fiber carries its own commit. The worker routine runs it after we
+  // switch out -- the one safe point to publish a fully suspended fiber to its
+  // waker. The routine also stamps the `SUSPENDED` state once the switch
+  // completes, so the `state` never marks a fiber that is still suspending.
+  // This call leaves the `state` as `RUNNING` and lets the switch carry the
+  // fiber off the os thread.
   self->park_commit = commit;
   self->park_arg = arg;
   srn_fiber_switch(self, &worker->loop);
@@ -373,22 +904,13 @@ void srn_fiber_suspend(srn_fiber_park_fn commit, void *arg) {
 void srn_fiber_ready(srn_fiber_t *fiber) {
   PANIC_IF_NULL(fiber);
 
-  // Wake a parked fiber. Flip `SUSPENDED` to `READY` in one atomic step, so that
-  // when several wakers race for the same fiber -- an IO completion and a
-  // timeout firing on it, say -- exactly one wins the flip and appends it while
-  // the rest see it is no longer `SUSPENDED` and do nothing. A fiber that is not
-  // parked (already `READY`, `RUNNING`, or `DONE`) is likewise left untouched.
-  // The scheduler does not check the awaited condition. A fiber woken early
-  // resumes, re-checks, and parks again.
-  //
-  // The scheduler is resolved from the fiber, not the calling thread, so a
-  // waker that is not itself a worker (the IO reactor, a peer worker thread)
-  // can wake it.
-  srn_scheduler_t *sched = srn_fiber_get_scheduler_m(fiber);
-  srn_fiber_state_t expected = SRN_FIBER_SUSPENDED;
-  if (atomic_compare_exchange_strong(&fiber->state, &expected, SRN_FIBER_READY)) {
-    sched_push(sched, fiber);
-  }
+  // Wake a suspended fiber. The flip in `ready_fiber` lets exactly one of
+  // several racing wakers enqueue it (an IO completion and a timeout firing on
+  // it, say), while the rest find it no longer `SUSPENDED` and do nothing. The
+  // scheduler is resolved from the fiber, not the calling os thread, so a waker
+  // that is not itself running a worker (the IO reactor, a peer os thread) can
+  // wake it.
+  ready_fiber(srn_fiber_get_scheduler_m(fiber), fiber);
 }
 
 srn_fiber_t *srn_fiber_current(void) {
@@ -402,17 +924,25 @@ srn_fiber_t *srn_fiber_worker_loop(void) {
 
 // Add the calling fiber to the target's waiter list and stay parked, unless the
 // target has already finished, in which case decline to park so the caller
-// resumes at once.
+// resumes at once. The DONE check and the list insert run together under the
+// global lock, which also guards the list against the DONE handler that drains
+// it. So this either sees the target finished and declines, or joins the list
+// before the drain and is woken by it, never lost in between.
 static bool wait_for_park(srn_fiber_t *self, void *arg) {
   srn_fiber_t *target = arg;
+  srn_scheduler_t *sched = srn_fiber_get_scheduler_m(self);
+
+  srn_mutex_lock(&sched->lock);
 
   if (target->state == SRN_FIBER_DONE) {
-    // Refuse to be parked
+    srn_mutex_unlock(&sched->lock);
     return false;
   }
 
   self->link = target->waiters;
   target->waiters = self;
+
+  srn_mutex_unlock(&sched->lock);
   return true;
 }
 
@@ -420,9 +950,9 @@ srn_value_t *srn_fiber_wait_for(srn_fiber_t *target) {
   PANIC_IF_NULL(target);
   PANIC_IF(target == srn_fiber_current(), "srn_fiber_wait_for: a fiber cannot wait for itself");
 
-  // Park until the target finishes (wait_for_park registers us on its waiter
-  // list). The target's DONE handling in the worker loop wakes us. The result
-  // is read from the struct, which survives the target's reap.
+  // Suspend until the target finishes (wait_for_park registers us on its waiter
+  // list). The target's DONE handling in the worker routine wakes us. The
+  // result is read from the struct, which survives the target's reap.
   srn_fiber_suspend(wait_for_park, target);
   return target->result;
 }

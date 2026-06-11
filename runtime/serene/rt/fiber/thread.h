@@ -83,6 +83,10 @@ srn_thread_status_t srn_mutex_init(srn_mutex_t *m);
 srn_thread_status_t srn_mutex_lock(srn_mutex_t *m);
 srn_thread_status_t srn_mutex_unlock(srn_mutex_t *m);
 
+// Release a mutex's resources. The mutex must be unlocked and have no waiters,
+// and must not be used again without a fresh `srn_mutex_init`.
+srn_thread_status_t srn_mutex_destroy(srn_mutex_t *m);
+
 srn_thread_status_t srn_cond_init(srn_cond_t *c);
 
 // Release `m`, sleep until notified, then re-acquire `m` before returning. A
@@ -95,3 +99,7 @@ srn_thread_status_t srn_cond_notify_one(srn_cond_t *c);
 
 // Wake every waiter.
 srn_thread_status_t srn_cond_notify_all(srn_cond_t *c);
+
+// Release a condition's resources. It must have no waiters, and must not be
+// used again without a fresh `srn_cond_init`.
+srn_thread_status_t srn_cond_destroy(srn_cond_t *c);

@@ -1,6 +1,9 @@
 option('with-tests', type : 'feature', value : 'enabled')
 option('with-benchmarks', type : 'feature', value : 'disabled')
 option('with-labs', type : 'feature', value : 'disabled')
+# Build the standalone example programs under examples/ (fiber demos and the
+# like). Off by default, they are learning material, not part of the runtime.
+option('with-examples', type : 'feature', value : 'disabled')
 # Build an AddressSanitizer-instrumented copy of the runtime, for linking into
 # user programs that are themselves compiled with ASan for debugging.
 option('asan-runtime', type : 'feature', value : 'disabled')

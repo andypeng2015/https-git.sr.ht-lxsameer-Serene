@@ -110,6 +110,15 @@ srn_thread_status_t srn_mutex_unlock(srn_mutex_t *m) {
   return status_from_errno(rc);
 }
 
+srn_thread_status_t srn_mutex_destroy(srn_mutex_t *m) {
+  PANIC_IF_NULL(m);
+  int rc = pthread_mutex_destroy(&m->handle);
+  if (rc != 0) {
+    THREAD_LOG("pthread_mutex_destroy failed (errno %d)", rc);
+  }
+  return status_from_errno(rc);
+}
+
 srn_thread_status_t srn_cond_init(srn_cond_t *c) {
   PANIC_IF_NULL(c);
   int rc = pthread_cond_init(&c->handle, nullptr);
@@ -143,6 +152,15 @@ srn_thread_status_t srn_cond_notify_all(srn_cond_t *c) {
   int rc = pthread_cond_broadcast(&c->handle);
   if (rc != 0) {
     THREAD_LOG("pthread_cond_broadcast failed (errno %d)", rc);
+  }
+  return status_from_errno(rc);
+}
+
+srn_thread_status_t srn_cond_destroy(srn_cond_t *c) {
+  PANIC_IF_NULL(c);
+  int rc = pthread_cond_destroy(&c->handle);
+  if (rc != 0) {
+    THREAD_LOG("pthread_cond_destroy failed (errno %d)", rc);
   }
   return status_from_errno(rc);
 }

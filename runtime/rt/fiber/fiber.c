@@ -23,28 +23,6 @@
 
 #include <string.h>
 
-#if defined(__x86_64__)
-#include "serene/rt/fiber/arch/stack_x86_64.h"
-#else
-#error "No stack definition for your CPU arch"
-#endif
-
-// -----------------------------------------------------------------------------
-// ASan compatibility layer
-// -----------------------------------------------------------------------------
-// Detect AddressSanitizer: clang exposes __has_feature, while gcc and newer
-// clang also define __SANITIZE_ADDRESS__.
-#if defined(__SANITIZE_ADDRESS__)
-#define SRN_ASAN 1
-#elif defined(__has_feature)
-#if __has_feature(address_sanitizer)
-#define SRN_ASAN 1
-#endif
-#endif
-#ifndef SRN_ASAN
-#define SRN_ASAN 0
-#endif
-
 #if SRN_ASAN
 // Declared directly rather than via <sanitizer/common_interface_defs.h> to
 // avoid a hard dependency on the sanitizer headers. These tell ASan when
@@ -57,6 +35,20 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
 // NOLINTEND(bugprone-*, cert-dcl*)
 #endif
 
+#if SRN_TSAN
+// Declared directly rather than via <sanitizer/tsan_interface.h> to avoid a
+// hard dependency on the sanitizer headers. TSan models each fiber as its own
+// execution context. Switching tells it which one is now running, so once
+// fibers migrate between threads it does not read one fiber's stack accesses as
+// another's.
+// NOLINTBEGIN(bugprone-*, cert-dcl*)
+extern void *__tsan_get_current_fiber(void);
+extern void *__tsan_create_fiber(unsigned flags);
+extern void __tsan_destroy_fiber(void *fiber);
+extern void __tsan_switch_to_fiber(void *fiber, unsigned flags);
+// NOLINTEND(bugprone-*, cert-dcl*)
+#endif
+
 // -----------------------------------------------------------------------------
 // Fiber management
 // -----------------------------------------------------------------------------
@@ -64,10 +56,24 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
 // Compiled without AddressSanitizer instrumentation: in stack-use-after-return
 // mode ASan would place `from`/`to` on a fake stack that
 // __sanitizer_start_switch_fiber releases before srn_fiber_swap reads them.
-[[gnu::no_sanitize_address]] void srn_fiber_switch(srn_fiber_t *from, srn_fiber_t *to) {
+// Not instrumented by either sanitizer: the stack swaps mid-function, which
+// confuses ASan's fake stack and TSan's shadow stack. The explicit annotations
+// keep each sanitizer's fiber tracking correct across the swap instead.
+[[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]] void srn_fiber_switch(srn_fiber_t *from,
+                                                                               srn_fiber_t *to) {
+
 #if SRN_ASAN
   const size_t size = srn_fiber_stack_size(to->stack);
   __sanitizer_start_switch_fiber(&from->fake_stack, to->stack.limit, size);
+#endif
+#if SRN_TSAN
+  // Move TSan's notion of the running fiber to `to` before the stack swaps. A
+  // fiber built outside srn_fiber_make / srn_fiber_init_thread has no handle
+  // and is simply not tracked. Only the low-level switch tests build such a
+  // fiber. Every fiber the scheduler runs has one.
+  if (to->tsan_fiber != nullptr) {
+    __tsan_switch_to_fiber(to->tsan_fiber, 0);
+  }
 #endif
   srn_fiber_swap(&from->fiber_ctx, &to->fiber_ctx);
 #if SRN_ASAN
@@ -75,12 +81,21 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
 #endif
 }
 
-[[gnu::no_sanitize_address]] void srn_fiber_switch_final(srn_fiber_t *to) {
+[[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]] void
+srn_fiber_switch_final(srn_fiber_t *to) {
 #if SRN_ASAN
   // A nullptr fake-stack tells ASan the current fiber is finished and will not
   // resume, so it can discard the bookkeeping rather than leak it.
   const size_t size = srn_fiber_stack_size(to->stack);
   __sanitizer_start_switch_fiber(nullptr, to->stack.limit, size);
+#endif
+#if SRN_TSAN
+  // The finished fiber's handle is released later, at reap. Here just move
+  // TSan to `to` before the swap, when `to` has a handle (see
+  // srn_fiber_switch).
+  if (to->tsan_fiber != nullptr) {
+    __tsan_switch_to_fiber(to->tsan_fiber, 0);
+  }
 #endif
   // srn_fiber_swap always writes the outgoing sp somewhere. This fiber is done,
   // so discard it. Control loads `to` and never comes back.
@@ -99,6 +114,7 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
   const void *bottom = nullptr;
   size_t size = 0;
   __sanitizer_finish_switch_fiber(nullptr, &bottom, &size);
+
   if (from != nullptr) {
     // ASan reports the came-from stack as (bottom, size). The struct keeps the
     // low and high boundaries, so limit = bottom and start = bottom + size.
@@ -110,6 +126,14 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
 #endif
 }
 
+void srn_fiber_on_reap(srn_fiber_t *fiber) {
+#if SRN_TSAN
+  __tsan_destroy_fiber(fiber->tsan_fiber);
+#else
+  UNUSED(fiber);
+#endif
+}
+
 void srn_fiber_init_thread(srn_fiber_t *f) {
   // Represent the calling thread as the running fiber. Its stack bounds are not
   // queried here (there is no portable way). Under the sanitizer the first
@@ -118,12 +142,17 @@ void srn_fiber_init_thread(srn_fiber_t *f) {
   memset(f, 0, sizeof(*f));
   f->state = SRN_FIBER_RUNNING;
   f->name = "thread";
+#if SRN_TSAN
+  // The loop fiber stands in for this OS thread, so it takes the thread's own
+  // current TSan fiber rather than a freshly created one.
+  f->tsan_fiber = __tsan_get_current_fiber();
+#endif
 }
 
 static void srn_fiber_launcher(void *fiber_ptr) {
   PANIC_IF_NULL(fiber_ptr);
 
-  srn_fiber_t *fiber = (srn_fiber_t *)fiber_ptr;
+  srn_fiber_t *fiber = fiber_ptr;
   // The resumer is the worker loop that switched us in: on_entry records its
   // stack bounds, and switch_final hands control back to it when the entry
   // returns.
@@ -152,6 +181,9 @@ srn_fiber_t *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched, srn_fibe
   f->state = SRN_FIBER_NEW;
   f->entry = entry;
   f->arg = arg;
+#if SRN_TSAN
+  f->tsan_fiber = __tsan_create_fiber(0);
+#endif
   srn_fiber_ctx_make(&f->fiber_ctx, f->stack, &srn_fiber_launcher, (void *)f);
 
   // Register before enqueuing: the scheduler must know about the fiber for its

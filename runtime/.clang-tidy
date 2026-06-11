@@ -16,6 +16,7 @@ Checks: >
   llvm-*,
   -bugprone-easily-*,
   -misc-no-rec*,
+  -hicpp-signed-bit*,
   -readability-identifier-length,
   -readability-function-cognitive-comp*,
 

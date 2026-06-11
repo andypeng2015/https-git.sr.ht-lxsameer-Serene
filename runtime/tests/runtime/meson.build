@@ -20,25 +20,44 @@ test_files = files(
   'main.c'
 )
 
+# Shared by the normal and the ThreadSanitizer test binaries, so the two cannot
+# drift.
+test_c_args = [
+  '-DSERENE_TESTS',
+  '-g3',
+  '-O2',
+  '-fno-omit-frame-pointer',
+]
+test_link_args = [
+  '-Wl,--no-gc-sections',
+  '-Wl,--no-as-needed',
+]
+test_incs = [runtime_include_path, '../include/', '.']
+
 runtime_tests = executable(
   'runtime-tests',
   test_files,
   runtime_files,
-  c_args: [
-    # '-U_FORTIFY_SOURCE',
-    # '-D_FORTIFY_SOURCE=0',
-    '-DSERENE_TESTS',
-    '-g3',
-    '-O2',
-    '-fno-omit-frame-pointer',
-  ],
-  #link_with: [runtime],
+  c_args: test_c_args,
   dependencies: deps,
-  link_args: [
-    '-Wl,--no-gc-sections',
-    '-Wl,--no-as-needed',
-  ],
-  include_directories: [runtime_include_path, '../include/', '.'],
+  link_args: test_link_args,
+  include_directories: test_incs,
   install: false,
   override_options: ['b_lto=false'],
+)
+
+# A ThreadSanitizer-instrumented copy of the test binary, built alongside the
+# AddressSanitizer one so every build produces both. TSan cannot be combined with
+# the project's default AddressSanitizer build, so this target overrides
+# b_sanitize for itself alone. Run it as runtime-tests-tsan.
+runtime_tests_tsan = executable(
+  'runtime-tests-tsan',
+  test_files,
+  runtime_files,
+  c_args: test_c_args,
+  dependencies: deps,
+  link_args: test_link_args,
+  include_directories: test_incs,
+  install: false,
+  override_options: ['b_lto=false', 'b_sanitize=thread'],
 )

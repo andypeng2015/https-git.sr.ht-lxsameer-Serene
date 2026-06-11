@@ -683,6 +683,58 @@ touches a choice we make now --- the block's spinlock makes it correct today, an
 is when its cost must be measured; everything else genuinely is a later substitution
 behind a stable seam.
 
+== The Work-Stealing Deque
+
+The M:N arrangement is realised with the classic remedy for spreading fibers across
+threads without a central bottleneck: each worker owns its own run queue, and an idle
+worker _steals_ from a busy one. The queue is a #emph[Chase--Lev work-stealing deque] ---
+a fixed ring of ready fibers with two ends, where the owning worker works one end and
+thieves take from the other. Besides the per-worker deques the scheduler keeps a single
+shared global queue, which is both the overflow and the place fibers enter from outside
+any worker.
+
+Two signed, monotonically increasing counters index a worker's ring: `bottom`, the
+owner's end, and `top`, the thieves' end. The live slot for an index is
+`index & (cap - 1)`, so the capacity is a power of two.
+
+#table(
+  columns: (auto, auto),
+  inset: 8pt,
+  align: left,
+  table.header([*Operation*], [*What it does*]),
+  [`push` (owner, `bottom`)], [Add a fiber at the bottom. Reports "full" so the caller can overflow it to the global queue.],
+  [`pop` (owner, `bottom`)], [Take the newest fiber from the bottom. Lock-free and uncontended, save for the last element.],
+  [`steal` (thief, `top`)], [Take the oldest fiber from the top with a compare-and-swap. Several thieves may race; one wins.],
+)
+
+Because the owner alone touches `bottom`, the common path --- a busy worker pushing and
+popping its own work --- is lock-free and contends with no one. A thief reaches across to
+`top`, the opposite end, so owner and thief collide only over the one remaining element
+when the deque is nearly empty. That single race is settled by a sequentially-consistent
+fence and a compare-and-swap on `top`: `pop` and `steal` both attempt the CAS, and exactly
+one succeeds. The counters are signed on purpose --- the owner's `pop` momentarily computes
+`bottom - 1`, which on an empty deque must read as _empty_ rather than wrap to a huge
+value.
+
+Getting that race right on a weakly-ordered processor (ARM, and not only x86, whose strong
+model would mask the bug) is the whole subtlety, and it is not ours to reinvent. The
+implementation follows the published, machine-checked formulation:
+
+- David Chase and Yossi Lev, #emph[Dynamic Circular Work-Stealing Deque], SPAA 2005 --- the
+  original algorithm. #link("https://doi.org/10.1145/1073970.1073974")[doi.org/10.1145/1073970.1073974]
+- Nhat Minh Lê, Antoniu Pop, Albert Cohen and Francesco Zappa Nardelli, #emph[Correct and
+  Efficient Work-Stealing for Weak Memory Models], PPoPP 2013 --- the C11-atomics version
+  with the exact fences, which is what the code implements.
+  #link("https://doi.org/10.1145/2442516.2442524")[doi.org/10.1145/2442516.2442524]
+
+A worker looks for work in a fixed order: its own deque first, then the global queue, then
+a steal from each peer in turn. Work produced while a fiber runs --- a yield, a spawn, a
+wake --- is pushed onto the running worker's own deque, keeping it close to the data it
+just touched; work entering from outside a worker, or spilling from a deque that is full,
+goes to the global queue. The single shared lock the scheduler still holds guards only
+that global queue and the parking of idle workers, never the hot path, where each worker
+runs from its own deque untouched by the others.
+
 == What the Language Gets, Later
 
 It is worth saying plainly where all this is headed, if only to keep the C-level

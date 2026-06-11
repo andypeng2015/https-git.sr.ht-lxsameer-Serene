@@ -257,6 +257,11 @@ if get_option('with-tests').enabled()
   subdir('tests')
 endif
 
+if get_option('with-examples').enabled()
+  subdir('examples/fibers')
+endif
+
+# TODO: Add a custom target to use clang-doc or doxygen to generate the docs
 
 summary({
   'C standard'        : get_option('c_std'),
