@@ -26,6 +26,19 @@
 #include "serene/utils.h"
 
 #define SCHED_LOG(FMT, ...) DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
+
+// Per-operation deque and queue tracing (push, pop, steal, wake). This fires on
+// the hot path, so it floods a debug build and is off unless SRN_SCHED_TRACE is
+// defined. SCHED_LOG (scheduler lifecycle: stop, shutdown reap) stays on in a
+// debug build. Both are silent in release, since DBG is.
+#ifdef SRN_SCHED_TRACE
+#define SCHED_TRACE(FMT, ...) DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
+#else
+#define SCHED_TRACE(...)                                                                           \
+  do {                                                                                             \
+  } while (0)
+#endif
+
 // Upper bound on workers per run. Clamps the worker count `srn_sched_run`
 // accepts.
 #define SRN_MAX_WORKERS 256
@@ -78,7 +91,8 @@
 // fiber runs (a yield, spawn, or wake) goes onto the running worker's own
 // deque, keeping it local. Work from off a worker, or work that overflows a
 // full deque, goes to the global queue. So the global lock stays off the hot
-// path -- it guards only the global queue and the idle-worker parking.
+// path while every os thread is busy -- it is taken only for the global queue
+// and to wake a parked os thread (when one exists).
 //
 // The deque follows the weak memory correct formulation, so the fences are
 // right on ARM and the like, not only on x86:
@@ -393,7 +407,7 @@ static void announce_work(srn_scheduler_t *sched) {
   if (atomic_load(&sched->idle) > 0) {
     // We have idle os threads. Wake them up
     srn_mutex_lock(&sched->lock);
-    SCHED_LOG("waking a parked os thread (runnable=%ld)", (long)atomic_load(&sched->runnable));
+    SCHED_TRACE("waking a parked os thread (runnable=%ld)", (long)atomic_load(&sched->runnable));
     srn_cond_notify_one(&sched->work);
     srn_mutex_unlock(&sched->lock);
   }
@@ -431,7 +445,7 @@ static bool local_push(srn_worker_t *w, srn_fiber_t *fiber) {
   atomic_thread_fence(memory_order_release);
   atomic_store_explicit(&w->bottom, b + 1, memory_order_relaxed);
 
-  SCHED_LOG("worker %d local-push fiber %p", w->id, (void *)fiber);
+  SCHED_TRACE("worker %d local-push fiber %p", w->id, (void *)fiber);
   return true;
 }
 
@@ -459,10 +473,10 @@ static srn_fiber_t *local_pop(srn_worker_t *w) {
       // the CAS on `top`. Exactly one of them wins.
       if (atomic_compare_exchange_strong_explicit(&w->top, &t, t + 1, memory_order_seq_cst,
                                                   memory_order_relaxed)) {
-        SCHED_LOG("worker %d popped the last fiber %p", w->id, (void *)fiber);
+        SCHED_TRACE("worker %d popped the last fiber %p", w->id, (void *)fiber);
 
       } else {
-        SCHED_LOG("worker %d lost the last fiber %p to a thief", w->id, (void *)fiber);
+        SCHED_TRACE("worker %d lost the last fiber %p to a thief", w->id, (void *)fiber);
         fiber = nullptr; // the thief won
       }
       atomic_store_explicit(&w->bottom, b + 1, memory_order_relaxed);
@@ -527,8 +541,8 @@ static void global_enqueue(srn_scheduler_t *sched, srn_fiber_t *fiber) {
 
   atomic_fetch_add(&sched->runnable, 1);
 
-  SCHED_LOG("global-push fiber %p (runnable=%ld)", (void *)fiber,
-            (long)atomic_load(&sched->runnable));
+  SCHED_TRACE("global-push fiber %p (runnable=%ld)", (void *)fiber,
+              (long)atomic_load(&sched->runnable));
 
   if (atomic_load(&sched->idle) > 0) {
     srn_cond_notify_one(&sched->work);
@@ -569,7 +583,7 @@ static void push_ready(srn_scheduler_t *sched, srn_fiber_t *fiber) {
       return;
     }
 
-    SCHED_LOG("worker %d local deque full, overflow fiber %p to global", w->id, (void *)fiber);
+    SCHED_TRACE("worker %d local deque full, overflow fiber %p to global", w->id, (void *)fiber);
   }
 
   // Off a worker, or the deque was full: the global queue takes it.
@@ -616,7 +630,7 @@ static srn_fiber_t *find_work(srn_worker_t *w) {
       fiber = local_steal(victim);
 
       if (fiber != nullptr) {
-        SCHED_LOG("worker %d stole fiber %p from worker %d", w->id, (void *)fiber, victim->id);
+        SCHED_TRACE("worker %d stole fiber %p from worker %d", w->id, (void *)fiber, victim->id);
         break;
       }
     }
