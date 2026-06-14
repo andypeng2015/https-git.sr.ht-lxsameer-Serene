@@ -15,8 +15,8 @@ render_emoji = true
 [extra]
 # Stable URLs for the generated artefacts mounted alongside the landing page.
 report_url = "/serene-report.pdf"
-runtime_api_url = "/runtime/"
-compiler_api_url = "/lscz2/"
+runtime_api_url = "/docs/runtime/api/"
+frontend_api_url = "/docs/lscz/"
 repo_url = "https://sr.ht/~lxsameer/Serene/"
 irc_url = "https://web.libera.chat/#serene-lang"
 matrix_url = "https://app.element.io/#/room/#serene:matrix.org"

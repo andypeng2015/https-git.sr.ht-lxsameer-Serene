@@ -27,6 +27,7 @@
 , wrangler
 , writeShellApplication
 , api-docs
+, idris-docs
 , ...
 }:
 let
@@ -61,9 +62,10 @@ lib.fix (self: {
   };
 
   website = runCommand "serene-website-${version}" { } ''
-    mkdir -p $out/runtime
+    mkdir -p $out/docs/runtime/api $out/docs/lscz
     cp -r ${self.landing}/. $out/
-    cp -r ${api-docs}/. $out/runtime/
+    cp -r ${api-docs}/. $out/docs/runtime/api
+    cp -r ${idris-docs}/. $out/docs/lscz/
     cp ${report}/serene-report.pdf $out/serene-report.pdf
   '';
 

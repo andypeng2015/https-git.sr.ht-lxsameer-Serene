@@ -38,6 +38,7 @@
           docs = pkgs.callPackage ./docs {
             inherit version;
             api-docs = inputs.runtime.outputs.packages.${system}.api-docs;
+            idris-docs = inputs.lscz2.outputs.packages.${system}.api-docs;
           };
 
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {

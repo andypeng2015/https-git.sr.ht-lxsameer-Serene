@@ -3,6 +3,7 @@ package lscz2
 version    = 0.1.0
 authors    = ""
 brief      = "lscz2 — lxsameer's serene compiler - zero"
+readme     = "README.md"
 
 sourcedir  = "src"
 
