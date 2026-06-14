@@ -22,8 +22,8 @@
 
 typedef struct srn_context_t srn_context_t;
 
-// A persistent, immutable, indexed sequence. Backed
-// by the bit-partitioned trie implementation in serene/rt/impl/seq.h.
+/// A persistent, immutable, indexed sequence. Backed
+/// by the bit-partitioned trie implementation in serene/rt/impl/seq.h.
 typedef struct srn_seq_t {
   seq_t inner;
 } srn_seq_t;

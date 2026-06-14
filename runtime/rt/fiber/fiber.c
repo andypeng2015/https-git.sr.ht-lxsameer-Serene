@@ -24,10 +24,10 @@
 #include <string.h>
 
 #if SRN_ASAN
-// Declared directly rather than via <sanitizer/common_interface_defs.h> to
-// avoid a hard dependency on the sanitizer headers. These tell ASan when
-// execution moves between stacks, so it does not mistake a fiber switch for
-// corruption.
+/// Declared directly rather than via <sanitizer/common_interface_defs.h> to
+/// avoid a hard dependency on the sanitizer headers. These tell ASan when
+/// execution moves between stacks, so it does not mistake a fiber switch for
+/// corruption.
 // NOLINTBEGIN(bugprone-*, cert-dcl*)
 extern void __sanitizer_start_switch_fiber(void **fake_save, const void *bottom, size_t size);
 extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom_old,
@@ -36,11 +36,11 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
 #endif
 
 #if SRN_TSAN
-// Declared directly rather than via <sanitizer/tsan_interface.h> to avoid a
-// hard dependency on the sanitizer headers. TSan models each fiber as its own
-// execution context. Switching tells it which one is now running, so once
-// fibers migrate between threads it does not read one fiber's stack accesses as
-// another's.
+/// Declared directly rather than via <sanitizer/tsan_interface.h> to avoid a
+/// hard dependency on the sanitizer headers. TSan models each fiber as its own
+/// execution context. Switching tells it which one is now running, so once
+/// fibers migrate between threads it does not read one fiber's stack accesses as
+/// another's.
 // NOLINTBEGIN(bugprone-*, cert-dcl*)
 extern void *__tsan_get_current_fiber(void);
 extern void *__tsan_create_fiber(unsigned flags);
@@ -53,12 +53,12 @@ extern void __tsan_switch_to_fiber(void *fiber, unsigned flags);
 // Fiber management
 // -----------------------------------------------------------------------------
 
-// Compiled without AddressSanitizer instrumentation: in stack-use-after-return
-// mode ASan would place `from`/`to` on a fake stack that
-// __sanitizer_start_switch_fiber releases before srn_fiber_swap reads them.
-// Not instrumented by either sanitizer: the stack swaps mid-function, which
-// confuses ASan's fake stack and TSan's shadow stack. The explicit annotations
-// keep each sanitizer's fiber tracking correct across the swap instead.
+/// Compiled without AddressSanitizer instrumentation: in stack-use-after-return
+/// mode ASan would place `from`/`to` on a fake stack that
+/// __sanitizer_start_switch_fiber releases before srn_fiber_swap reads them.
+/// Not instrumented by either sanitizer: the stack swaps mid-function, which
+/// confuses ASan's fake stack and TSan's shadow stack. The explicit annotations
+/// keep each sanitizer's fiber tracking correct across the swap instead.
 [[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]] void srn_fiber_switch(srn_fiber_t *from,
                                                                                srn_fiber_t *to) {
 

@@ -24,11 +24,11 @@ typedef struct srn_context_t srn_context_t;
 // -----------------------------------------------------------------------------
 // FFI shims (C ABI)
 // -----------------------------------------------------------------------------
-// Call Serene (lisp level) functions via C.
+/// Call Serene (lisp level) functions via C.
 srn_value_t *srn_apply_c(srn_context_t *ctx, srn_value_t *fn, srn_value_t *argv,
                          uint32_t argc);
 
-// Call a C-ABI primitive from Serene (argv shape is uniform):
+/// Call a C-ABI primitive from Serene (argv shape is uniform):
 typedef srn_value_t *(*srn_cprim_fn_t)(srn_context_t *, srn_value_t *,
                                        uint32_t);
 srn_value_t *srn_call_cprimitive(srn_context_t *ctx, srn_cprim_fn_t fn,

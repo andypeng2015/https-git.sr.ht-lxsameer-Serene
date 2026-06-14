@@ -33,6 +33,12 @@
 
       perSystem = { config, pkgs, self', system, ... }:
         let
+          version = builtins.readFile "${./.version}";
+
+          docs = pkgs.callPackage ./docs {
+            inherit version;
+            api-docs = inputs.runtime.outputs.packages.${system}.api-docs;
+          };
 
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
@@ -76,6 +82,11 @@
               inputs.runtime.outputs.devShells.${system}.default
               inputs.lscz2.outputs.devShells.${system}.default
             ];
+          };
+
+          packages = {
+            website = docs.website;
+            report = docs.report;
           };
 
           checks = { };

@@ -16,20 +16,21 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// Notes:
-// - Persistent: old nodes are never mutated.
-// - hmap_node_t->entries is a single mixed array. Positions are determined by
-//   the ascending order of set bits in (datamap | nodemap). For a given bit:
-//     + if bit ∈ datamap  -> entries[idx] is (hmap_kv_entry_t*) OR a tagged
-//     collision*
-//     + if bit ∈ nodemap  -> entries[idx] is (hmap_node_t*)
-// - Collision lists are stored in data positions (datamap bit set) by
-// tagging the pointer's LSB = 1. Normal child nodes have LSB = 0.
-//
-//   + Collisions are linked lists that form an associated list.
-//
-// Safety: pointers returned by srn_allocate are naturally aligned. We only use
-// LSB tagging for child pointers (never for kv pointers). Untag before deref.
+/// @file
+/// Notes:
+/// - Persistent: old nodes are never mutated.
+/// - hmap_node_t->entries is a single mixed array. Positions are determined by
+///   the ascending order of set bits in (datamap | nodemap). For a given bit:
+///     + if bit ∈ datamap  -> entries[idx] is (hmap_kv_entry_t*) OR a tagged
+///     collision*
+///     + if bit ∈ nodemap  -> entries[idx] is (hmap_node_t*)
+/// - Collision lists are stored in data positions (datamap bit set) by
+/// tagging the pointer's LSB = 1. Normal child nodes have LSB = 0.
+///
+///   + Collisions are linked lists that form an associated list.
+///
+/// Safety: pointers returned by srn_allocate are naturally aligned. We only use
+/// LSB tagging for child pointers (never for kv pointers). Untag before deref.
 
 #include "serene/rt/impl/hashmap.h"
 
@@ -51,16 +52,16 @@
 // -----------------------------------------------------------------------------
 // Collisions
 // -----------------------------------------------------------------------------
-// A simple alist to manage collision nodes
+/// A simple alist to manage collision nodes
 typedef struct hmap_collision_t {
   struct hmap_collision_t *next;
   hmap_kv_entry_t *kv;
 } hmap_collision_t;
 
-// Return true if the pointer's LSB is 1 indicating a collision.
+/// Return true if the pointer's LSB is 1 indicating a collision.
 static inline bool is_collision_node(void *p) { return ((uintptr_t)p & (uintptr_t)1) != 0; }
 
-// Since for non collision nodes the LSB is 0 then we don't need to untag it.
+/// Since for non collision nodes the LSB is 0 then we don't need to untag it.
 static inline hmap_collision_t *untag_ptr(void *ptr) {
   // NOLINTBEGIN(performance-no-int-to-ptr)
   return (hmap_collision_t *)(((uintptr_t)(ptr)) & ~(uintptr_t)1);
@@ -83,7 +84,7 @@ hmap_hash_t hmap_hash(srn_context_t *ctx, const void *data, size_t len) {
 // helpers
 // -----------------------------------------------------------------------------
 
-// Compare key `a` with key `b`
+/// Compare key `a` with key `b`
 static inline bool hmap_key_equal(const hmap_key_t *a, const hmap_key_t *b) {
   if (a == b) {
     // Same pointers are definitely the same object in memory regardless
@@ -123,7 +124,7 @@ static inline bool is_key_in_collision_node(const hmap_control_t *ctl, srn_conte
   return false;
 }
 
-// Extract a `HMAP_MAK`-bit chunk from the hash at the given shift.
+/// Extract a `HMAP_MAK`-bit chunk from the hash at the given shift.
 static inline uint32_t hmap_hash_fragment(hmap_hash_t hash, uint8_t shift) {
   /* if (shift > 32) { */
   /*   PANIC("'shift' should be less than 32\n"); */
@@ -131,21 +132,21 @@ static inline uint32_t hmap_hash_fragment(hmap_hash_t hash, uint8_t shift) {
   return (hash >> shift) & HMAP_MASK;
 }
 
-// Bit position corresponding to this fragment.
+/// Bit position corresponding to this fragment.
 static inline hmap_bitmap_t hmap_bitpos(hmap_hash_t hash, uint8_t shift) {
   return (hmap_bitmap_t)1U << hmap_hash_fragment(hash, shift);
 }
 
 static inline size_t hmap_popcount(hmap_bitmap_t bm) { return srn_popcnt32(bm); }
 
-// Number of entries (data + node) in a node regardless of a data pointer
-// or a node pointer
+/// Number of entries (data + node) in a node regardless of a data pointer
+/// or a node pointer
 static inline size_t hmap_number_of_entries(const hmap_node_t *node) {
   return hmap_popcount(node->datamap | node->nodemap);
 }
 
-// Index in the packed `entries` array for a given bitpos (either datamap or
-// nodemap).
+/// Index in the packed `entries` array for a given bitpos (either datamap or
+/// nodemap).
 static inline size_t hmap_entry_index(const hmap_node_t *node, hmap_bitmap_t bitpos) {
   // Basically we're trying to count the set bits befor `before`
   // and use it as the index in the packed entries
@@ -153,24 +154,24 @@ static inline size_t hmap_entry_index(const hmap_node_t *node, hmap_bitmap_t bit
   return hmap_popcount(before);
 }
 
-// Is this bitpos occupied by a data (kv) entry?
+/// Is this bitpos occupied by a data (kv) entry?
 static inline bool hmap_has_data_at(const hmap_node_t *node, hmap_bitmap_t bitpos) {
   return (node->datamap & bitpos) != 0;
 }
 
-// Is this bitpos occupied by a child node?
+/// Is this bitpos occupied by a child node?
 static inline bool hmap_has_node_at(const hmap_node_t *node, hmap_bitmap_t bitpos) {
   return (node->nodemap & bitpos) != 0;
 }
 
-// Make sure the result with `is_collision_node` and case the
-// result to either an entry or a collision node
+/// Make sure the result with `is_collision_node` and case the
+/// result to either an entry or a collision node
 static inline void *hmap_get_entry_at(const hmap_node_t *node, hmap_bitmap_t bitpos) {
   return node->entries[hmap_entry_index(node, bitpos)];
 }
 
-// Fetch the child node pointer at a given bitpos;
-// we must ensure nodemap has this bit.
+/// Fetch the child node pointer at a given bitpos;
+/// we must ensure nodemap has this bit.
 static inline hmap_node_t *hmap_get_child_at(const hmap_node_t *node, hmap_bitmap_t bitpos) {
   size_t idx = hmap_entry_index(node, bitpos);
   return (hmap_node_t *)node->entries[idx];
@@ -180,7 +181,7 @@ static inline bool hmap_at_max_depth(uint32_t shift) {
   return shift + HMAP_SHIFT >= HMAP_HASH_SIZE;
 }
 
-// Abstract away the kv entry allocation.
+/// Abstract away the kv entry allocation.
 static inline hmap_kv_entry_t *hmap_new_kv_entry(srn_context_t *ctx, hmap_hash_t hash,
                                                  hmap_key_t *k, void *v) {
   PANIC_IF_NULL(k);
@@ -213,7 +214,7 @@ static hmap_node_t *hmap_singleton_node(srn_context_t *ctx, hmap_hash_t hash, ui
   return node;
 }
 
-// Copy entries array into a new one, returning pointer.
+/// Copy entries array into a new one, returning pointer.
 static hmap_data_t *hmap_copy_entries(srn_context_t *ctx, hmap_data_t *entries, size_t count) {
   if (count == 0) {
     return nullptr;
@@ -224,8 +225,8 @@ static hmap_data_t *hmap_copy_entries(srn_context_t *ctx, hmap_data_t *entries, 
   }
   return new_entries;
 }
-// Merge two distinct kv entries into a sub-trie. `kv1` and `kv2` assumed to
-// share either the full hash or a prefix
+/// Merge two distinct kv entries into a sub-trie. `kv1` and `kv2` assumed to
+/// share either the full hash or a prefix
 static hmap_node_t *hmap_merge_two_kv(srn_context_t *ctx, hmap_kv_entry_t *kv1,
                                       hmap_kv_entry_t *kv2, uint32_t shift) {
   PANIC_IF_NULL(kv1);
@@ -290,10 +291,10 @@ static hmap_node_t *hmap_merge_two_kv(srn_context_t *ctx, hmap_kv_entry_t *kv1,
   return node;
 }
 
-// Recursively insert a new node containing the `k` and `v`.
-// `out_addad` is a output parameter. If set to true by the function. I
-// indicates that there is a new node made by the function. Otherwise
-// the returning node is the old node.
+/// Recursively insert a new node containing the `k` and `v`.
+/// `out_addad` is a output parameter. If set to true by the function. I
+/// indicates that there is a new node made by the function. Otherwise
+/// the returning node is the old node.
 static hmap_node_t *hmap_insert_node(const hmap_control_t *ctl, srn_context_t *ctx,
                                      const hmap_node_t *node, hmap_hash_t hash, hmap_key_t *k,
                                      void *v, uint32_t shift, bool *out_added) {

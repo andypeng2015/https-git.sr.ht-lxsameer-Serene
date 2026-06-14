@@ -16,7 +16,8 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-/* AI Generated (🤦)
+/** @file
+ AI Generated (🤦)
  Fiber subsystem overview
 
  Stackful, cooperative fibers for the runtime. A fiber is a function plus its
@@ -118,25 +119,26 @@ typedef struct srn_scheduler_t srn_scheduler_t;
 // it might be even a good idea to allocate a few stacks in advance on start
 // up. This ring should be per thread I think.
 
-// Default size of every fiber stack. All fiber stacks share one size (see the
-// subsystem overview), so this is a process-wide value, not a per-fiber one:
-// the default here, eventually overridable through a CLI argument.
-//
-// A fiber stack is fixed and cannot grow (see the fibers chapter), so the size
-// must hold realistic call chains yet stay cheap to reserve in bulk. 128 KiB
-// strikes that balance: deep enough for the runtime's C and JIT frames, while
-// lazy page commit means a shallow fiber faults in only the one or two pages it
-// touches and leaves the rest a virtual reservation. For scale, an OS thread
-// stack is far too large to spawn fibers by the thousand, and a few KiB would
-// overflow on modest nesting.
+/// Default size of every fiber stack. All fiber stacks share one size (see the
+/// subsystem overview), so this is a process-wide value, not a per-fiber one:
+/// the default here, eventually overridable through a CLI argument.
+///
+/// A fiber stack is fixed and cannot grow (see the fibers chapter), so the size
+/// must hold realistic call chains yet stay cheap to reserve in bulk. 128 KiB
+/// strikes that balance: deep enough for the runtime's C and JIT frames, while
+/// lazy page commit means a shallow fiber faults in only the one or two pages
+/// it touches and leaves the rest a virtual reservation. For scale, an OS
+/// thread stack is far too large to spawn fibers by the thousand, and a few KiB
+/// would overflow on modest nesting.
 #define SRN_FIBER_DEFAULT_STACK_SIZE (128U * 1024U)
 
 // -----------------------------------------------------------------------------
 // Saved machine context
 // -----------------------------------------------------------------------------
-// The saved context of a suspended fiber is a single word: its stack pointer at
-// the moment it was switched away from. The callee-saved registers live on the
-// fiber's own stack, pushed by srn_fiber_swap and popped when it is resumed.
+/// The saved context of a suspended fiber is a single word: its stack pointer
+/// at the moment it was switched away from. The callee-saved registers live on
+/// the fiber's own stack, pushed by srn_fiber_swap and popped when it is
+/// resumed.
 typedef struct srn_fiber_ctx_t {
   void *sp;
 } srn_fiber_ctx_t;
@@ -144,26 +146,26 @@ typedef struct srn_fiber_ctx_t {
 // -----------------------------------------------------------------------------
 // Stack
 // -----------------------------------------------------------------------------
-// One stack per fiber, mapped with a guard page at the low end so an overflow
-// faults deterministically instead of corrupting a neighbour.
-// the layout is like:
-////
-// |... frames ...|... guard page ...|
-// ^ start        ^ limit            ^ guard
-//
-// It is a bit unintuitive to see the guard pointing at the end of the the
-// region, but conventionally, the guard is an OS page and since the stack
-// grows downward and allocations normally grow upward, guard is actually
-// the address that OS (POSIX in this example) will return to us as the starting
-// point of the memory region. Or to put it in different terms, we store the
-// stack frames, starting from the end of the allocated memory for the region
-// and move toward the start of the allocated memory.
+/// One stack per fiber, mapped with a guard page at the low end so an overflow
+/// faults deterministically instead of corrupting a neighbour.
+/// the layout is like:
+/////
+/// |... frames ...|... guard page ...|
+/// ^ start        ^ limit            ^ guard
+///
+/// It is a bit unintuitive to see the guard pointing at the end of the the
+/// region, but conventionally, the guard is an OS page and since the stack
+/// grows downward and allocations normally grow upward, guard is actually
+/// the address that OS (POSIX in this example) will return to us as the
+/// starting point of the memory region. Or to put it in different terms, we
+/// store the stack frames, starting from the end of the allocated memory for
+/// the region and move toward the start of the allocated memory.
 typedef struct srn_fiber_stack_t {
-  // High end, stack pointer initialises to this address
+  /// High end, stack pointer initialises to this address
   void *start;
-  // Low end of usable region
+  /// Low end of usable region
   void *limit;
-  // The protected page to detect stack overflows
+  /// The protected page to detect stack overflows
   void *guard;
 } srn_fiber_stack_t;
 
@@ -171,95 +173,96 @@ typedef struct srn_fiber_stack_t {
 // Lifecycle
 // -----------------------------------------------------------------------------
 typedef enum srn_fiber_state_e : uint8_t {
-  // Created, stack mapped, never resumed
+  /// Created, stack mapped, never resumed
   SRN_FIBER_NEW = 0,
-  // On the run queue, eligible to run
+  /// On the run queue, eligible to run
   SRN_FIBER_READY,
-  // Currently executing
+  /// Currently executing
   SRN_FIBER_RUNNING,
-  // Parked off the run queue, awaits srn_fiber_ready
+  /// Parked off the run queue, awaits srn_fiber_ready
   SRN_FIBER_SUSPENDED,
-  // Entry returned. The result is final
+  /// Entry returned. The result is final
   SRN_FIBER_DONE,
 } srn_fiber_state_t;
 
-// The function a fiber runs. Allocations made through `ctx` land in the
-// context's block.
-// TODO(lxsameer): The shape is generic until code generation produces
-// fibers, at which point it adopts the Serene ABI.
-// TODO(lxsameer): Should we support two types of entry functions? one
-// for C calling convention and one for FastC?
+/// The function a fiber runs. Allocations made through `ctx` land in the
+/// context's block.
+/// TODO(lxsameer): The shape is generic until code generation produces
+/// fibers, at which point it adopts the Serene ABI.
+/// TODO(lxsameer): Should we support two types of entry functions? one
+/// for C calling convention and one for FastC?
 typedef srn_value_t *(*srn_fiber_entry_t)(srn_context_t *ctx, void *arg);
 
-// Suspend commit callback. The worker routine runs it on its own side once the
-// fiber has switched out. It registers `self` with whatever will wake it and
-// re-checks the awaited condition. It returns true to stay suspended, or false
-// to resume `self` at once because the condition already holds. It must not
-// switch fibers.
+/// Suspend commit callback. The worker routine runs it on its own side once the
+/// fiber has switched out. It registers `self` with whatever will wake it and
+/// re-checks the awaited condition. It returns true to stay suspended, or false
+/// to resume `self` at once because the condition already holds. It must not
+/// switch fibers.
 typedef bool (*srn_fiber_park_fn)(srn_fiber_t *self, void *arg);
 
 struct srn_fiber_t {
-  // Saved stack pointer (see srn_fiber_ctx_t)
+  /// Saved stack pointer (see srn_fiber_ctx_t)
   srn_fiber_ctx_t fiber_ctx;
   srn_fiber_stack_t stack;
-  // The lifecycle state. Atomic because a waker may run on a different os
-  // thread than the worker running the fiber. `srn_fiber_ready` flips
-  // `SUSPENDED` to `READY` with a CAS while the worker running the fiber reads
-  // and writes the same field. Making it atomic keeps every access whole, so a
-  // read can never see an inconsistent value.
+  /// The lifecycle state. Atomic because a waker may run on a different os
+  /// thread than the worker running the fiber. `srn_fiber_ready` flips
+  /// `SUSPENDED` to `READY` with a CAS while the worker running the fiber reads
+  /// and writes the same field. Making it atomic keeps every access whole, so a
+  /// read can never see an inconsistent value.
   _Atomic srn_fiber_state_t state;
   srn_context_t *ctx;
   srn_fiber_entry_t entry;
   void *arg;
-  // Set when state reaches SRN_FIBER_DONE
-  // TODO(lxsameer): srn_value_t* here is just a placeholder. We need to decide
-  // on the shape of the result.
+  /// Set when state reaches SRN_FIBER_DONE
+  /// TODO(lxsameer): srn_value_t* here is just a placeholder. We need to decide
+  /// on the shape of the result.
   srn_value_t *result;
 
-  // While this fiber is suspending, the commit the worker routine runs once the
-  // fiber is off the stack, to publish it to its waker (see srn_fiber_suspend).
-  // Valid only across that one suspend hand-off.
+  /// While this fiber is suspending, the commit the worker routine runs once
+  /// the fiber is off the stack, to publish it to its waker (see
+  /// srn_fiber_suspend). Valid only across that one suspend hand-off.
   srn_fiber_park_fn park_commit;
   void *park_arg;
 
 #if SRN_ASAN
-  // AddressSanitizer bookkeeping across switches.
+  /// AddressSanitizer bookkeeping across switches.
   void *fake_stack;
 #endif
 
 #if SRN_TSAN
-  // ThreadSanitizer fiber handle. TSan tracks each fiber as its own execution
-  // context, so the switch path tells it which one is current. Created with the
-  // fiber and destroyed when it is reaped.
+  /// ThreadSanitizer fiber handle. TSan tracks each fiber as its own execution
+  /// context, so the switch path tells it which one is current. Created with
+  /// the fiber and destroyed when it is reaped.
   void *tsan_fiber;
 #endif
 
-  // Intrusive link threading this fiber onto one of the scheduler's
-  // singly-linked lists (the ready run queue, or a wait queue) without a
-  // separate node allocation: the next pointer lives in the fiber itself. A
-  // fiber belongs to at most one such list at a time, so one link suffices.
+  /// Intrusive link threading this fiber onto one of the scheduler's
+  /// singly-linked lists (the ready run queue, or a wait queue) without a
+  /// separate node allocation: the next pointer lives in the fiber itself. A
+  /// fiber belongs to at most one such list at a time, so one link suffices.
   srn_fiber_t *link;
 
-  // Head of the list of fibers blocked in srn_fiber_wait_for on this fiber.
-  // They are threaded through their own `link` (a waiter is suspended, so off
-  // the ready queue, and its `link` is free). When this fiber reaches DONE the
-  // worker routine wakes them all.
+  /// Head of the list of fibers blocked in srn_fiber_wait_for on this fiber.
+  /// They are threaded through their own `link` (a waiter is suspended, so off
+  /// the ready queue, and its `link` is free). When this fiber reaches DONE the
+  /// worker routine wakes them all.
   srn_fiber_t *waiters;
 
-  // Registry links.
-  //
-  // The scheduler keeps every live fiber on one doubly linked list through
-  // these pointers. It is different from `link`. `link` says where a fiber sits
-  // in the run order, the registry says the fiber exists at all. A fiber joins
-  // the list when it is created and leaves when it is reaped, in whatever state
-  // it is in between -- including SUSPENDED, which sits on no queue.
-  //
-  // This is how the scheduler accounts for, cleans up, and (later) cancels its
-  // fibers. Doubly linked so reaping can unlink from the middle in O(1).
+  /// Registry links.
+  ///
+  /// The scheduler keeps every live fiber on one doubly linked list through
+  /// these pointers. It is different from `link`. `link` says where a fiber
+  /// sits in the run order, the registry says the fiber exists at all. A fiber
+  /// joins the list when it is created and leaves when it is reaped, in
+  /// whatever state it is in between -- including SUSPENDED, which sits on no
+  /// queue.
+  ///
+  /// This is how the scheduler accounts for, cleans up, and (later) cancels its
+  /// fibers. Doubly linked so reaping can unlink from the middle in O(1).
   srn_fiber_t *reg_prev;
   srn_fiber_t *reg_next;
 
-  // For debugging purposes
+  /// For debugging purposes
   const char *name;
 };
 
@@ -269,156 +272,157 @@ struct srn_fiber_t {
 [[nodiscard]] [[gnu::nonnull(1)]] srn_scheduler_t *
 srn_sched_init(srn_engine_t *engine);
 
-// The one stop tear down of the fiber subsystem, should be called once
-// `srn_sched_run` has returned. It joins the os threads, then releases the
-// stack of every fiber still registered (any left unreaped, such as one
-// suspended with no party to wake it, or one left queued when the run stopped
-// early), and frees the scheduler's own resources. The fiber structs themselves
-// live in context blocks and are reclaimed with those blocks, not here.
-//
-// The scheduler is NOT usable after this. A later `srn_sched_run` panics, and a
-// repeated `srn_sched_shutdown` is a no-op (so the engine can call it
-// unconditionally even after a caller already did).
-//
-// Must be called from outside the pool, never from an os thread that is running
-// a worker nor from a fiber, and only after `srn_sched_run` has returned.
-// Calling it on a live pool panics -- stop the pool with `srn_sched_stop`, let
-// `srn_sched_run` return, then shut down.
+/// The one stop tear down of the fiber subsystem, should be called once
+/// `srn_sched_run` has returned. It joins the os threads, then releases the
+/// stack of every fiber still registered (any left unreaped, such as one
+/// suspended with no party to wake it, or one left queued when the run stopped
+/// early), and frees the scheduler's own resources. The fiber structs
+/// themselves live in context blocks and are reclaimed with those blocks, not
+/// here.
+///
+/// The scheduler is NOT usable after this. A later `srn_sched_run` panics, and
+/// a repeated `srn_sched_shutdown` is a no-op (so the engine can call it
+/// unconditionally even after a caller already did).
+///
+/// Must be called from outside the pool, never from an os thread that is
+/// running a worker nor from a fiber, and only after `srn_sched_run` has
+/// returned. Calling it on a live pool panics -- stop the pool with
+/// `srn_sched_stop`, let `srn_sched_run` return, then shut down.
 [[gnu::nonnull(1)]] void srn_sched_shutdown(srn_scheduler_t *sched);
 
-// Run the scheduler with `nworkers` os threads draining it, returning once the
-// pool goes quiescent (every os thread parked on an empty queue) or a stop is
-// requested with `srn_sched_stop`. The calling os thread becomes worker 0, so
-// it does not return until then. `nworkers` is clamped to at least 1; with 1 it
-// is the calling os thread alone, which keeps execution single-threaded and
-// cooperatively ordered. The spawned os threads are not joined here --
-// `srn_sched_shutdown` joins them as part of tearing the subsystem down.
+/// Run the scheduler with `nworkers` os threads draining it, returning once the
+/// pool goes quiescent (every os thread parked on an empty queue) or a stop is
+/// requested with `srn_sched_stop`. The calling os thread becomes worker 0, so
+/// it does not return until then. `nworkers` is clamped to at least 1; with 1
+/// it is the calling os thread alone, which keeps execution single-threaded and
+/// cooperatively ordered. The spawned os threads are not joined here --
+/// `srn_sched_shutdown` joins them as part of tearing the subsystem down.
 [[gnu::nonnull(1)]] void srn_sched_run(srn_scheduler_t *sched, int nworkers);
 
-// Ask a running scheduler to stop. Each worker routine checks the request at
-// the top of each turn and stops once the fiber it is running yields or
-// finishes, so a slice in flight is never cut mid-execution. `srn_sched_run`
-// then returns. Fibers left queued stay unrun and are reclaimed by
-// `srn_sched_shutdown`. Does not wait. Safe to call from any os thread,
-// including a signal-driven context or a fiber. A no-op if the scheduler is not
-// running.
+/// Ask a running scheduler to stop. Each worker routine checks the request at
+/// the top of each turn and stops once the fiber it is running yields or
+/// finishes, so a slice in flight is never cut mid-execution. `srn_sched_run`
+/// then returns. Fibers left queued stay unrun and are reclaimed by
+/// `srn_sched_shutdown`. Does not wait. Safe to call from any os thread,
+/// including a signal-driven context or a fiber. A no-op if the scheduler is
+/// not running.
 [[gnu::nonnull(1)]] void srn_sched_stop(srn_scheduler_t *sched);
 
-// Record a fiber in the scheduler's registry of live fibers, where it stays
-// until it is reaped.
+/// Record a fiber in the scheduler's registry of live fibers, where it stays
+/// until it is reaped.
 [[gnu::nonnull(1, 2)]] void srn_sched_register(srn_scheduler_t *sched,
                                                srn_fiber_t *fiber);
 
-// Place a fiber on a scheduler's ready queue, making it eligible to run.
+/// Place a fiber on a scheduler's ready queue, making it eligible to run.
 [[gnu::nonnull(1, 2)]] void srn_sched_enqueue(srn_scheduler_t *sched,
                                               srn_fiber_t *fiber);
 
 // -----------------------------------------------------------------------------
 // Fibers
 // -----------------------------------------------------------------------------
-// Create a fiber that will run entry(ctx, arg). The fiber
-// allocates into its block and never releases it. A `stack_size` of 0 selects
-// SRN_FIBER_DEFAULT_STACK_SIZE.
+/// Create a fiber that will run entry(ctx, arg). The fiber
+/// allocates into its block and never releases it. A `stack_size` of 0 selects
+/// SRN_FIBER_DEFAULT_STACK_SIZE.
 [[nodiscard]] [[gnu::nonnull(1, 2, 3)]] srn_fiber_t *
 srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched,
                srn_fiber_entry_t entry, void *arg, size_t stack_size);
 
-// Yield cooperatively: re-enqueue the running fiber and run the next ready one.
-// Acts on the fiber currently running on this thread.
+/// Yield cooperatively: re-enqueue the running fiber and run the next ready
+/// one. Acts on the fiber currently running on this thread.
 void srn_fiber_yield(void);
 
-// Park the running fiber until a party calls srn_fiber_ready. The fiber
-// switches out first. Only then does the scheduler run `commit` (see
-// srn_fiber_park_fn) to register it and confirm it should stay parked.
-// Registering only after the park completes is what makes it race free -- a
-// waker can never observe a half parked fiber. Acts on the fiber currently
-// running on this thread.
+/// Park the running fiber until a party calls srn_fiber_ready. The fiber
+/// switches out first. Only then does the scheduler run `commit` (see
+/// srn_fiber_park_fn) to register it and confirm it should stay parked.
+/// Registering only after the park completes is what makes it race free -- a
+/// waker can never observe a half parked fiber. Acts on the fiber currently
+/// running on this thread.
 [[gnu::nonnull(1)]] void srn_fiber_suspend(srn_fiber_park_fn commit, void *arg);
 
-// Mark a suspended fiber runnable again. This is the seam an IO reactor,
-// timer, or peer fiber uses to wake a fiber when the event it awaited occurs.
+/// Mark a suspended fiber runnable again. This is the seam an IO reactor,
+/// timer, or peer fiber uses to wake a fiber when the event it awaited occurs.
 [[gnu::nonnull(1)]] void srn_fiber_ready(srn_fiber_t *fiber);
 
-// Block the calling fiber until `target` finishes, then return its result.
+/// Block the calling fiber until `target` finishes, then return its result.
 [[gnu::nonnull(1)]] srn_value_t *srn_fiber_wait_for(srn_fiber_t *target);
 
-// The fiber currently running on this os thread (the bootstrap fiber if none).
+/// The fiber currently running on this os thread (the bootstrap fiber if none).
 srn_fiber_t *srn_fiber_current(void);
 
-// The worker's loop of the worker running on the calling os thread. The fiber
-// that resumes when the current fiber yields, suspends, or finishes, the
-// resumer a fiber's launcher hands control back to. Each worker has its own, so
-// this is valid only on an os thread that is currently running the worker
-// routine.
+/// The worker's loop of the worker running on the calling os thread. The fiber
+/// that resumes when the current fiber yields, suspends, or finishes, the
+/// resumer a fiber's launcher hands control back to. Each worker has its own,
+/// so this is valid only on an os thread that is currently running the worker
+/// routine.
 [[gnu::returns_nonnull]] srn_fiber_t *srn_fiber_worker_loop(void);
 
 // -----------------------------------------------------------------------------
 // Context switch
 // -----------------------------------------------------------------------------
-// Save the current execution context into `from`, restore `to`, and resume on
-// `to`'s stack. Returns, on `from`'s stack, when a fiber later switches back
-// into `from`.
+/// Save the current execution context into `from`, restore `to`, and resume on
+/// `to`'s stack. Returns, on `from`'s stack, when a fiber later switches back
+/// into `from`.
 [[gnu::nonnull(1, 2)]] void srn_fiber_swap(srn_fiber_ctx_t *from,
                                            srn_fiber_ctx_t *to);
 
-// Initialise a fresh fiber context so the first srn_fiber_swap into it begins
-// executing fn(arg) on `stack`.
-//
-// `fn` is the fiber's entry: a `void (*)(void *)` that runs on the new stack
-// and receives `arg`. It must NEVER return -- there is no frame beneath it, so
-// a return traps in the trampoline. Instead it transfers control away with
-// srn_fiber_switch (to yield) or srn_fiber_switch_final (when finished), and as
-// its first action it calls srn_fiber_on_entry(). Typical shape:
-//
-//   static void worker(void *arg) {
-//     srn_fiber_on_entry(&scheduler);        // hand the switch to the
-//     sanitizer
-//     ... do the fiber's work using arg ...
-//     srn_fiber_switch_final(&scheduler);    // finished, never returns
-//   }
+/// Initialise a fresh fiber context so the first srn_fiber_swap into it begins
+/// executing fn(arg) on `stack`.
+///
+/// `fn` is the fiber's entry: a `void (*)(void *)` that runs on the new stack
+/// and receives `arg`. It must NEVER return -- there is no frame beneath it, so
+/// a return traps in the trampoline. Instead it transfers control away with
+/// srn_fiber_switch (to yield) or srn_fiber_switch_final (when finished), and
+/// as its first action it calls srn_fiber_on_entry(). Typical shape:
+///
+///   static void worker(void *arg) {
+///     srn_fiber_on_entry(&scheduler);        // hand the switch to the
+///     sanitizer
+///     ... do the fiber's work using arg ...
+///     srn_fiber_switch_final(&scheduler);    // finished, never returns
+///   }
 [[gnu::nonnull(1, 3)]] void srn_fiber_ctx_make(srn_fiber_ctx_t *fiber_ctx,
                                                srn_fiber_stack_t stack,
                                                void (*fn)(void *), void *arg);
 
-// Switch from `from` to `to`, both live fibers, telling AddressSanitizer about
-// the stack change. `from` resumes where it left off when something later
-// switches back into it.
+/// Switch from `from` to `to`, both live fibers, telling AddressSanitizer about
+/// the stack change. `from` resumes where it left off when something later
+/// switches back into it.
 [[gnu::nonnull(1, 2)]] void srn_fiber_switch(srn_fiber_t *from,
                                              srn_fiber_t *to);
 
-// Like srn_fiber_switch, but for a fiber that has finished and must not be
-// resumed: control transfers to `to` and never comes back. The fiber's entry
-// function therefore ends at this call -- any code after it is unreachable,
-// which is why this is [[noreturn]]. Nothing is freed here. The spent fiber's
-// stack is left frozen and reclaimed later by its owner (the scheduler reaps a
-// finished fiber and frees its stack via srn_fiber_stack_free).
+/// Like srn_fiber_switch, but for a fiber that has finished and must not be
+/// resumed: control transfers to `to` and never comes back. The fiber's entry
+/// function therefore ends at this call -- any code after it is unreachable,
+/// which is why this is [[noreturn]]. Nothing is freed here. The spent fiber's
+/// stack is left frozen and reclaimed later by its owner (the scheduler reaps a
+/// finished fiber and frees its stack via srn_fiber_stack_free).
 [[noreturn]] [[gnu::nonnull(1)]] void srn_fiber_switch_final(srn_fiber_t *to);
 
-// Call as the first action inside a fresh fiber's entry. `from` is the fiber
-// that started this one (the scheduler, or the bootstrap thread fiber). It
-// completes the switch for AddressSanitizer and, since `from`'s stack bounds
-// only become discoverable here, records them into `from` so a later switch
-// back is tracked. `from` may be null. A no-op when the sanitizer is not in
-// use.
+/// Call as the first action inside a fresh fiber's entry. `from` is the fiber
+/// that started this one (the scheduler, or the bootstrap thread fiber). It
+/// completes the switch for AddressSanitizer and, since `from`'s stack bounds
+/// only become discoverable here, records them into `from` so a later switch
+/// back is tracked. `from` may be null. A no-op when the sanitizer is not in
+/// use.
 void srn_fiber_on_entry(srn_fiber_t *from);
 
-// Call when a finished fiber is reaped, after it has switched away for the last
-// time. Releases the fiber's ThreadSanitizer handle. A no-op when the sanitizer
-// is not in use.
+/// Call when a finished fiber is reaped, after it has switched away for the
+/// last time. Releases the fiber's ThreadSanitizer handle. A no-op when the
+/// sanitizer is not in use.
 [[gnu::nonnull(1)]] void srn_fiber_on_reap(srn_fiber_t *fiber);
 
-// Represent the calling OS thread as the running fiber ("#0"), so the scheduler
-// or a test can switch away from it and back. The thread's stack bounds are not
-// queried here (there is no portable way). Under the sanitizer they are
-// recorded by the first fiber's srn_fiber_on_entry. The saved context is
-// written by the first switch away.
+/// Represent the calling OS thread as the running fiber ("#0"), so the
+/// scheduler or a test can switch away from it and back. The thread's stack
+/// bounds are not queried here (there is no portable way). Under the sanitizer
+/// they are recorded by the first fiber's srn_fiber_on_entry. The saved context
+/// is written by the first switch away.
 [[gnu::nonnull(1)]] void srn_fiber_init_thread(srn_fiber_t *f);
 
 // -----------------------------------------------------------------------------
 // Stack provider (rt/fiber/stack_*.c)
 // -----------------------------------------------------------------------------
-// Allocate a stack of at least `size` usable bytes plus a guard page, or
-// SRN_FIBER_DEFAULT_STACK_SIZE when `size` is 0. Platform specific.
+/// Allocate a stack of at least `size` usable bytes plus a guard page, or
+/// SRN_FIBER_DEFAULT_STACK_SIZE when `size` is 0. Platform specific.
 [[nodiscard]] srn_fiber_stack_t srn_fiber_stack_alloc(size_t size);
 
 void srn_fiber_stack_free(srn_fiber_stack_t stack);

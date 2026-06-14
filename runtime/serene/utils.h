@@ -107,7 +107,7 @@ typedef struct srn_mm_t srn_mm_t;
 // These helpers are available only in debug mode
 #if SERENE_DEBUG
 
-// default output
+/// default output
 #  define SRN_DBG_OUT stdout
 
 SRN_ATTR_COLD static inline void srn_dbg_prefix(FILE *out, const char *prefix,
@@ -215,9 +215,9 @@ static inline uint64_t srn_popcnt64(uint64_t x) {
 // -----------------------------------------------------------------------------
 // Generic Helpers
 // -----------------------------------------------------------------------------
-// A portable way to use pasue instructions.
-// The long list of preprocessors is there thanks to:
-// https://github.com/goodcleanfun/cpu_relax
+/// A portable way to use pasue instructions.
+/// The long list of preprocessors is there thanks to:
+/// https://github.com/goodcleanfun/cpu_relax
 static inline void cpu_relax(void) {
 #if defined(_M_IX86) || defined(__I86__) || defined(i686) ||  \
     defined(__i686) || defined(__i686__) || defined(i586) ||  \
@@ -296,6 +296,6 @@ static inline void srn_spinlock_lock(srn_spinlock_t *lock) {
 char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len,
                      size_t alignment);
 
-// Copy a null terminated C string into a fresh allocation made through
-// `mm`. Returns nullptr on allocation failure.
+/// Copy a null terminated C string into a fresh allocation made through
+/// `mm`. Returns nullptr on allocation failure.
 [[gnu::nonnull(1, 2)]] char *srn_dup_str(srn_mm_t *mm, const char *s);

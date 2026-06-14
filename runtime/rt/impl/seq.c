@@ -25,19 +25,18 @@
 #include "serene/utils.h"
 
 #if defined(SEQ_DEBUG)
-#  define SEQ_LOG(FMT, ...) DBG("SEQ", FMT __VA_OPT__(, ) __VA_ARGS__)
+#define SEQ_LOG(FMT, ...) DBG("SEQ", FMT __VA_OPT__(, ) __VA_ARGS__)
 #else
-#  define SEQ_LOG(FMT, ...)
+#define SEQ_LOG(FMT, ...)
 #endif
-// Find the array index of the given `index`, considering the given `depth`.
-// depth can be thought of, as which 5 bits of the index are we looking at.
-// (SEQ_SHIFT is 5).
-static inline uint16_t seq_depth_index(const uint8_t depth,
-                                       const uint64_t index) {
+/// Find the array index of the given `index`, considering the given `depth`.
+/// depth can be thought of, as which 5 bits of the index are we looking at.
+/// (SEQ_SHIFT is 5).
+static inline uint16_t seq_depth_index(const uint8_t depth, const uint64_t index) {
   return (uint16_t)((index >> (uint8_t)(depth * SEQ_SHIFT)) & SEQ_MASK);
 }
 
-// Create a PAGE (just slots for the data)
+/// Create a PAGE (just slots for the data)
 static inline seq_elem_t *seq_create_page(const srn_context_t *ctx) {
   seq_elem_t *p = ALLOCN(ctx, seq_elem_t, SEQ_BR);
   PANIC_IF_NULL((void *)p);
@@ -54,22 +53,20 @@ static inline seq_node_t *seq_new_node(const srn_context_t *ctx) {
   return n;
 }
 
-// Walk from the root to a possible leaf node and create all the inner
-// and leaf nodes if necessary. We use this only when we insert new data
-static seq_node_t *seq_new_path(const srn_context_t *ctx, uint8_t depth,
-                                seq_node_t *leaf) {
+/// Walk from the root to a possible leaf node and create all the inner
+/// and leaf nodes if necessary. We use this only when we insert new data
+static seq_node_t *seq_new_path(const srn_context_t *ctx, uint8_t depth, seq_node_t *leaf) {
   if (depth == 0) {
     return leaf;
   }
 
-  seq_node_t *n  = seq_new_node(ctx);
+  seq_node_t *n = seq_new_node(ctx);
   n->children[0] = seq_new_path(ctx, depth - 1, leaf);
   return n;
 }
 
-// Get or create the next node of the tree
-static inline seq_node_t *seq_next_child(const srn_context_t *ctx,
-                                         seq_node_t *n, uint16_t index) {
+/// Get or create the next node of the tree
+static inline seq_node_t *seq_next_child(const srn_context_t *ctx, seq_node_t *n, uint16_t index) {
   if (n->children[index] == nullptr) {
     n->children[index] = seq_new_node(ctx);
   }
@@ -78,12 +75,12 @@ static inline seq_node_t *seq_next_child(const srn_context_t *ctx,
 
 seq_t seq_empty(const srn_context_t *ctx) {
   seq_t seq;
-  seq.len         = 0;
-  seq.tail_len    = 0;
-  seq.tail        = seq_create_page(ctx);
+  seq.len = 0;
+  seq.tail_len = 0;
+  seq.tail = seq_create_page(ctx);
   seq.maybe_error = nullptr;
-  seq.root        = nullptr;
-  seq.depth       = 0;
+  seq.root = nullptr;
+  seq.depth = 0;
   return seq;
 }
 
@@ -93,19 +90,18 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
     failed_seq.maybe_error =
         ERR(ctx, SEQ_LIMIT_REACHED, "Can't fit more elements in this sequence");
     failed_seq.tail_len = 0;
-    failed_seq.len      = 0;
+    failed_seq.len = 0;
     return failed_seq;
   }
 
   if (seq->tail_len < SEQ_BR) {
     // Tail buffer has enough space
-    seq_t new_seq       = *seq;
+    seq_t new_seq = *seq;
     new_seq.maybe_error = nullptr;
     // new_seq.tail_len++;
     new_seq.len++;
     new_seq.tail[new_seq.tail_len++] = x;
-    SEQ_LOG("Tail has space, TL: %d, L: %zu, D: %d", new_seq.tail_len,
-            new_seq.len, new_seq.depth);
+    SEQ_LOG("Tail has space, TL: %d, L: %zu, D: %d", new_seq.tail_len, new_seq.len, new_seq.depth);
     return new_seq;
   }
 
@@ -113,23 +109,22 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
   size_t sz_without_tail = seq->len - (size_t)seq->tail_len;
   // Build a leaf will own the current tail buffer.
   seq_node_t *leaf = ALLOC(ctx, seq_node_t);
-  leaf->children   = seq->tail;
+  leaf->children = seq->tail;
 
   // Tail buffer is full and we need to to move it (no copy) inside the trie
   // and allocate a new tail
   if (seq->root == nullptr) {
     // This happens only once, at index
     // (SEQ_BR + 1) and technically we can just
-    seq_t new_seq       = *seq;
+    seq_t new_seq = *seq;
     new_seq.maybe_error = nullptr;
-    new_seq.tail_len    = 1;
+    new_seq.tail_len = 1;
     new_seq.len++;
-    new_seq.tail                       = seq_create_page(ctx);
+    new_seq.tail = seq_create_page(ctx);
     new_seq.tail[new_seq.tail_len - 1] = x;
-    new_seq.root                       = leaf;
-    new_seq.depth                      = 0;
-    SEQ_LOG("Root is null, TL: %d, L: %zu, D: %d", new_seq.tail_len,
-            new_seq.len, new_seq.depth);
+    new_seq.root = leaf;
+    new_seq.depth = 0;
+    SEQ_LOG("Root is null, TL: %d, L: %zu, D: %d", new_seq.tail_len, new_seq.len, new_seq.depth);
 
     return new_seq;
   }
@@ -140,16 +135,16 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
   if (sz_without_tail >> ((seq->depth + 1) * SEQ_SHIFT)) {
     // ^^ == floor(sz_without_tail / 2^(5*(d+1)))
 
-    seq_node_t *new_root  = seq_new_node(ctx); // internal node
+    seq_node_t *new_root = seq_new_node(ctx); // internal node
     new_root->children[0] = seq->root;
     new_root->children[1] = seq_new_path(ctx, seq->depth, leaf);
-    seq_t new_seq         = *seq;
-    new_seq.root          = new_root;
-    new_seq.depth         = seq->depth + 1;
-    new_seq.tail          = seq_create_page(ctx);
-    new_seq.tail_len      = 1;
-    new_seq.len           = seq->len + 1;
-    new_seq.tail[0]       = x;
+    seq_t new_seq = *seq;
+    new_seq.root = new_root;
+    new_seq.depth = seq->depth + 1;
+    new_seq.tail = seq_create_page(ctx);
+    new_seq.tail_len = 1;
+    new_seq.len = seq->len + 1;
+    new_seq.tail[0] = x;
     return new_seq;
   }
   // Otherwise insert the leaf at the right fringe under the parent (d==1)
@@ -166,17 +161,16 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
   parent->children[leaf_parent_idx] = (seq_elem_t)leaf;
 
   // Start a fresh tail with the pushed element
-  seq_t new_seq    = *seq;
-  new_seq.tail     = seq_create_page(ctx);
+  seq_t new_seq = *seq;
+  new_seq.tail = seq_create_page(ctx);
   new_seq.tail_len = 1;
-  new_seq.len      = seq->len + 1;
-  new_seq.tail[0]  = x;
+  new_seq.len = seq->len + 1;
+  new_seq.tail[0] = x;
   return new_seq;
 }
 
-// Negative index is not supported
-seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq,
-                            size_t n) {
+/// Negative index is not supported
+seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq, size_t n) {
   seq_lookup_result_t result = {.data = nullptr, .maybe_error = nullptr};
 
   if (n >= seq->len) {
@@ -185,20 +179,19 @@ seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq,
     SNPRINTF(err_msg, sizeof(size_t) + 1, "%zu", n);
 
     result.maybe_error = ERR(ctx, INDEX_OUT_OF_BOUND, err_msg);
-    result.data        = nullptr;
+    result.data = nullptr;
     return result;
   }
 
   size_t tail_start = seq->len - (size_t)seq->tail_len;
   if (n >= tail_start) {
     // Tail lookup
-    size_t off  = n - tail_start; // 0 .. tail_len-1
+    size_t off = n - tail_start; // 0 .. tail_len-1
     result.data = seq->tail[off];
     return result;
   }
 
-  SEQ_LOG("Looking up in trie: TL: %d, L: %zu N: %zu", seq->tail_len, seq->len,
-          n);
+  SEQ_LOG("Looking up in trie: TL: %d, L: %zu N: %zu", seq->tail_len, seq->len, n);
   seq_node_t *node = seq->root;
   for (int16_t d = seq->depth; d >= 0; d--) {
     uint16_t index = seq_depth_index(d, n);
@@ -213,14 +206,14 @@ seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq,
     node = seq_next_child(ctx, node, index);
     if (!node) {
       result.maybe_error = ERR(ctx, CORRUPTED_SEQ, "missing child");
-      result.data        = nullptr;
+      result.data = nullptr;
       return result;
     }
   }
 
   PANIC("It should never happen");
   // just a dummy return
-  result.data        = nullptr;
+  result.data = nullptr;
   result.maybe_error = ERR(ctx, ABSURD, "");
   return result;
 }

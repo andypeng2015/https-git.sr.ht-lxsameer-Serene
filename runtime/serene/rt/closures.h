@@ -25,13 +25,13 @@
 // Closure
 // -----------------------------------------------------------------------------
 typedef struct srn_closure_t {
-  // Entry point on the closure, duh!
+  /// Entry point on the closure, duh!
   srn_fnptr_t fn;
-  // The context in which this closure is defined. Context contains the
-  // environment for fn's free bindings too.
+  /// The context in which this closure is defined. Context contains the
+  /// environment for fn's free bindings too.
   srn_context_t *ctx;
-  // How many args are needed for full application. ((uint32_t) -1) means
-  // variadic
+  /// How many args are needed for full application. ((uint32_t) -1) means
+  /// variadic
   uint32_t arity;
   // TODO(lxsameer): Can we use closures to model namespaces or packages? or
   // other constructs? For example a namespace can be represented as a closure

@@ -33,7 +33,8 @@
 
       perSystem = { config, pkgs, self', system, ... }:
         let
-          version = "1.0.0";
+          version = builtins.readFile "${../.version}";
+
           derivations = pkgs.callPackage ./src/nix/derivations { inherit version; };
           sereneFor = platform: (pkgs.pkgsCross.${platform}.callPackage ./src/nix/derivations { inherit version; }).serene;
         in
@@ -42,7 +43,7 @@
           packages.default = derivations.serene;
           packages.risc64 = sereneFor "riscv64";
           packages.x86_64-windows = sereneFor "x86_64-windows";
-
+          packages.api-docs = pkgs.callPackage ./nix/doxygen.nix { inherit version; };
         };
     };
 }

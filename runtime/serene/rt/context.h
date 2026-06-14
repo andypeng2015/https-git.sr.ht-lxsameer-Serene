@@ -43,11 +43,11 @@ typedef SRN_HASH_TYPE srn_hash_t;
 typedef SRN_SEED_TYPE srn_seed_t;
 
 typedef struct srn_context_t {
-  // Long term state of the compiler
+  /// Long term state of the compiler
   srn_engine_t *engine;
 
   struct srn_context_t *parent;
-  // Where to allocate memory from.
+  /// Where to allocate memory from.
   srn_block_id_t block_id;
 } srn_context_t;
 
@@ -55,8 +55,8 @@ typedef struct srn_context_t {
 // LifeCycle
 // -----------------------------------------------------------------------------
 
-// Make an empty context, by allocating a new memory block. The returning
-// context is a root context (no parent).
+/// Make an empty context, by allocating a new memory block. The returning
+/// context is a root context (no parent).
 [[gnu::nonnull(1)]] srn_context_t *srn_context_make(srn_engine_t *engine);
 /* [[gnu::nonnull(1)]] srn_context_t * */
 /* srn_context_make_subcontext(srn_context_t *parent, srn_block_id_t block_id);
@@ -87,8 +87,8 @@ void srn_release(const srn_context_t *ctx, void *ptr);
 srn_error_t *srn_context_register_namespace(srn_context_t *ctx,
                                             srn_namespace_t *ns);
 
-// Look up a previously registered namespace by its name (a C string).
-// Returns the namespace or nullptr if none is registered under `name`.
+/// Look up a previously registered namespace by its name (a C string).
+/// Returns the namespace or nullptr if none is registered under `name`.
 [[gnu::nonnull(1, 2)]]
 srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx,
                                             const char *name);

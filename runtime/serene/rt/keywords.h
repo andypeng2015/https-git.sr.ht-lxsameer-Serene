@@ -22,10 +22,10 @@
 typedef struct srn_context_t srn_context_t;
 typedef struct srn_string_t srn_string_t;
 
-// A keyword: just a name. Unlike Clojure, slashes are part of the name, so
-// :foo/bar is a single keyword named "foo/bar" with no namespace component.
-// Keywords are interned engine-wide; two srn_keyword_make calls with the same
-// name return the same srn_value_t*.
+/// A keyword: just a name. Unlike Clojure, slashes are part of the name, so
+/// :foo/bar is a single keyword named "foo/bar" with no namespace component.
+/// Keywords are interned engine-wide; two srn_keyword_make calls with the same
+/// name return the same srn_value_t*.
 typedef struct srn_keyword_t {
   srn_string_t *name;
 } srn_keyword_t;

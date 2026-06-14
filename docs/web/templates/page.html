@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page.title }} &middot; {{ config.title }}{% endblock title %}
+{% block description %}{{ page.description | default(value=config.description) }}{% endblock description %}
+
+{% block content %}
+<article class="prose mx-auto max-w-3xl px-6 py-16">
+  <h1 class="mb-6 text-4xl font-bold text-serene-dark">{{ page.title }}</h1>
+  {{ page.content | safe }}
+</article>
+{% endblock content %}

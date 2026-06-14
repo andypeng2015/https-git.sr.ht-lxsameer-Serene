@@ -39,10 +39,10 @@ typedef struct srn_jit_t {
 
 [[gnu::nonnull(1)]] srn_jit_t *srn_jit_make(srn_mm_t *mm);
 
-// Creates a jit engine and sets the given `result` to it.
+/// Creates a jit engine and sets the given `result` to it.
 [[gnu::nonnull(1)]] int srn_jit_init(srn_jit_t *result);
 [[gnu::nonnull(1)]] int srn_jit_shutdown(srn_jit_t *jit);
 
-// Add a module to the jit compiler
+/// Add a module to the jit compiler
 [[gnu::nonnull(1)]] srn_error_t *srn_jit_add_module(srn_context_t *ctx,
                                                     srn_jit_module_t *module);

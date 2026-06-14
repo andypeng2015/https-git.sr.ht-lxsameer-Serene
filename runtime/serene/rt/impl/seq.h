@@ -18,26 +18,27 @@
 
 #pragma once
 
-// This is an implementation of bit - partitioned, persistent, immutable
-// sequence For more information, have a look at `Ideal hash trees` paper.
-//
-// TL;DR:
-//  - Every struct is immutable (from user perspective).
-//  - Nodes are persistent and immutable.
-//  - Nodes are heap allocated
-//  - Heads can be stack allocated
-//  - We create a new head for any change
-//  - Heads contain a tail buffer that will be converted to a leaf node
-//    when they are full
-//  - This data structure is NOT effecient for extracting sub sequences
-//  - This data structure is effecient for tail operations,
-//  - If you need a subset of the elments in the sequence, create a list
-//    view out of them instead of extracting them as a new seq.
-//  - Deleting operation is O(N)
-//
-// TODO:
-//   - Create map and filter function or a generic fold
-//   - Create a helper function to help creating list view from the seq
+/// @file
+/// This is an implementation of bit - partitioned, persistent, immutable
+/// sequence For more information, have a look at `Ideal hash trees` paper.
+///
+/// TL;DR:
+///  - Every struct is immutable (from user perspective).
+///  - Nodes are persistent and immutable.
+///  - Nodes are heap allocated
+///  - Heads can be stack allocated
+///  - We create a new head for any change
+///  - Heads contain a tail buffer that will be converted to a leaf node
+///    when they are full
+///  - This data structure is NOT effecient for extracting sub sequences
+///  - This data structure is effecient for tail operations,
+///  - If you need a subset of the elments in the sequence, create a list
+///    view out of them instead of extracting them as a new seq.
+///  - Deleting operation is O(N)
+///
+/// TODO:
+///   - Create map and filter function or a generic fold
+///   - Create a helper function to help creating list view from the seq
 
 // clang-format off
 /* AI Generated (🤦)
@@ -107,26 +108,26 @@ typedef struct srn_context_t srn_context_t;
 // -----------------------------------------------------------------------------
 // Tunables
 // -----------------------------------------------------------------------------
-// branching factor (power of two)
+/// branching factor (power of two)
 #define SEQ_BR 32u
 
-// log2(SEQ_BR)
+/// log2(SEQ_BR)
 #define SEQ_SHIFT 5u
 #define SEQ_MASK  (SEQ_BR - 1u)
 
-// logical length. While techically this implementation will support up to
-// 2^85 elements in each seq, but we will limit it down to
-// (2^64-1)(UINT64_MAX)(on 64bit machines) in order to keep the `seq_t` as
-// small as possible. 12 is the magic number that we use to limit the depth
-// to. 32^11 = 1,152,921,504,606,846,976 elements
+/// logical length. While techically this implementation will support up to
+/// 2^85 elements in each seq, but we will limit it down to
+/// (2^64-1)(UINT64_MAX)(on 64bit machines) in order to keep the `seq_t` as
+/// small as possible. 12 is the magic number that we use to limit the depth
+/// to. 32^11 = 1,152,921,504,606,846,976 elements
 #define SEQ_MAX_DEPTH 11
 
-// We use generic pointers to refer to internal nodes, leaf nodes and even
-// elements. It makes the calculation cruical to determining what type of
-// data we are looking at, in each node. `seq_elem_t` will be pointing to
-// actual user data when the node is a leaf node (depth == 0) and it will be
-// pointing to the next node in the trie if the node is an inner node (depth
-// != 0).
+/// We use generic pointers to refer to internal nodes, leaf nodes and even
+/// elements. It makes the calculation cruical to determining what type of
+/// data we are looking at, in each node. `seq_elem_t` will be pointing to
+/// actual user data when the node is a leaf node (depth == 0) and it will be
+/// pointing to the next node in the trie if the node is an inner node (depth
+/// != 0).
 typedef void *seq_elem_t;
 
 typedef struct seq_lookup_result_t {
@@ -137,14 +138,14 @@ typedef struct seq_lookup_result_t {
 // -----------------------------------------------------------------------------
 // Node
 // -----------------------------------------------------------------------------
-// We have two type of node that both are implemented using the same data
-// structure. Inner nodes that point to other inner nodes or leaf nodes, and
-// leaf nodes which points to actual elements of the sequence.
-//
-// The main factor in determining the nature of the node is the depth of the
-// trie. Depth zero, means a leaf node and an inner node otherwise.
+/// We have two type of node that both are implemented using the same data
+/// structure. Inner nodes that point to other inner nodes or leaf nodes, and
+/// leaf nodes which points to actual elements of the sequence.
+///
+/// The main factor in determining the nature of the node is the depth of the
+/// trie. Depth zero, means a leaf node and an inner node otherwise.
 typedef struct seq_node_t {
-  // We allocate `children` to be a buffer of SEQ_BR number of pointers
+  /// We allocate `children` to be a buffer of SEQ_BR number of pointers
   seq_elem_t *children;
 } seq_node_t;
 
@@ -153,19 +154,19 @@ typedef struct seq_node_t {
 // -----------------------------------------------------------------------------
 typedef struct seq_t {
   ERROR_HEADER;
-  // logical length. While techically this implementation will support up to
-  // 2^85 elements in each seq, but we will limit it down to
-  // (2^64-1)(UINT64_MAX)(on 64bit machines) in order to keep the `seq_t` as
-  // small as possible
+  /// logical length. While techically this implementation will support up to
+  /// 2^85 elements in each seq, but we will limit it down to
+  /// (2^64-1)(UINT64_MAX)(on 64bit machines) in order to keep the `seq_t` as
+  /// small as possible
   size_t len;
-  // 0..SEQ_BR
+  /// 0..SEQ_BR
   uint16_t tail_len;
-  // tree depth in levels (0 == leaf level)
+  /// tree depth in levels (0 == leaf level)
   uint8_t depth;
-  // NULL means “all data is in tail”
+  /// NULL means “all data is in tail”
   seq_node_t *root;
-  // small tail array for fast push/pop. We allocate this in heap with SEQ_BR
-  // size and move it later to the inner Nodes.
+  /// small tail array for fast push/pop. We allocate this in heap with SEQ_BR
+  /// size and move it later to the inner Nodes.
   seq_elem_t *tail;
 } seq_t;
 

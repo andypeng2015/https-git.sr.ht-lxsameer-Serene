@@ -23,10 +23,10 @@
 
 typedef struct srn_context_t srn_context_t;
 
-// A list is a singly linked sequence of values. Nodes hold a value and a
-// pointer to the next node; the list header caches the length and points at
-// the head node. Empty lists are represented by nil_v; a list value with
-// tag `VList` always has at least one element.
+/// A list is a singly linked sequence of values. Nodes hold a value and a
+/// pointer to the next node; the list header caches the length and points at
+/// the head node. Empty lists are represented by nil_v; a list value with
+/// tag `VList` always has at least one element.
 typedef struct srn_list_node_t {
   srn_value_t *value;
   struct srn_list_node_t *next;
@@ -37,17 +37,17 @@ typedef struct srn_list_t {
   srn_list_node_t *head;
 } srn_list_t;
 
-// Build a list from an array of elements. When `count == 0`, returns nil_v
-// (empty lists have no allocated representation). Otherwise allocates one
-// node per element plus the list header, all in `ctx`.
+/// Build a list from an array of elements. When `count == 0`, returns nil_v
+/// (empty lists have no allocated representation). Otherwise allocates one
+/// node per element plus the list header, all in `ctx`.
 [[gnu::nonnull(1)]] srn_value_t *srn_list_make(srn_context_t *ctx,
                                                srn_metadata_t *metadata,
                                                srn_value_t *const *items,
                                                size_t count);
 
-// Prepend `value` to `list`, returning a new list. `list` may be nil_v
-// (treated as the empty list); the input list is not modified — its nodes
-// are shared with the returned list.
+/// Prepend `value` to `list`, returning a new list. `list` may be nil_v
+/// (treated as the empty list); the input list is not modified — its nodes
+/// are shared with the returned list.
 [[gnu::nonnull(1, 3, 4)]] srn_value_t *srn_list_cons(srn_context_t *ctx,
                                                      srn_metadata_t *metadata,
                                                      srn_value_t *value,

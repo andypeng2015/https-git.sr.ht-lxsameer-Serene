@@ -13,54 +13,69 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <http://www.gnu.org/licenses/>.
-{ stdenv, version, python3, fetchurl, python3Packages, wrangler, writeShellApplication, ... }:
+#
+# Builds the Serene website: a static Zola landing page with the generated
+# runtime (Doxygen) and compiler (Idris2) API references and the typeset
+# language report (Typst) mounted alongside it.
+{ lib
+, stdenv
+, version
+, runCommand
+, zola
+, tailwindcss_4
+, callPackage
+, wrangler
+, writeShellApplication
+, api-docs
+, ...
+}:
 let
-  mkdocs-glightbox = python3Packages.buildPythonPackage {
-    pname = "mkdocs-glightbox";
-    version = "0.4.0";
-    src = fetchurl {
-      url = "https://files.pythonhosted.org/packages/c1/72/b0c2128bb569c732c11ae8e49a777089e77d83c05946062caa19b841e6fb/mkdocs_glightbox-0.4.0-py3-none-any.whl";
-      sha256 = "1kvc02nf4yqfmg5w7y29mag9jk69xbba4vn018wbfgjxwzp7n470";
-    };
-    format = "wheel";
-    doCheck = false;
-    buildInputs = [ ];
-    checkInputs = [ ];
-    nativeBuildInputs = [ ];
-    propagatedBuildInputs = [ ];
+  report = callPackage ./spec {
+    inherit version;
   };
-
-  py = python3.withPackages (p: [
-    p.mkdocs-material
-    p.mike
-    p.mkdocs-git-revision-date-localized-plugin
-    mkdocs-glightbox
-  ]);
 in
-rec {
-  deployDocs = writeShellApplication {
-    name = "deploy-docs";
-    runtimeInputs = [ wrangler ];
+lib.fix (self: {
+  inherit report;
 
-    text = ''
-      #!${stdenv.shell}
-      ${wrangler}/bin/wrangler pages deploy --project-name serene-lang ${pkg}/docs
+  landing = stdenv.mkDerivation {
+    pname = "serene-landing";
+    inherit version;
+    src = ./web;
+
+    nativeBuildInputs = [ zola tailwindcss_4 ];
+    buildPhase = ''
+      runHook preBuild
+      # Compile the Tailwind stylesheet (scanning the templates) into the static
+      # tree before Zola copies it. The result is plain CSS, no runtime JS.
+      mkdir -p static/css
+      tailwindcss --input css/app.css --output static/css/style.css --minify
+      zola build --output-dir public
+      runHook postBuild
+    '';
+    installPhase = ''
+      runHook preInstall
+      mkdir -p $out
+      cp -r public/. $out/
+      runHook postInstall
     '';
   };
-  pkg = stdenv.mkDerivation
-    {
-      inherit version;
-      pname = "serene-website";
-      src = ./..;
-      nativeBuildInputs = [ py ];
 
-      buildPhase = ''
-        mkdir -p $out
-        mkdocs build
-      '';
+  website = runCommand "serene-website-${version}" { } ''
+    mkdir -p $out/runtime
+    cp -r ${self.landing}/. $out/
+    cp -r ${api-docs}/. $out/runtime/
+    cp ${report}/serene-report.pdf $out/serene-report.pdf
+  '';
 
-      installPhase = ''
-        cp -rv build/docs/ $out/
-      '';
-    };
-}
+  # `nix run .#deploy` publishes the working-tree build to Cloudflare Pages.
+  # May require an interactive `wrangler login` (or CLOUDFLARE_API_TOKEN).
+  deploy = writeShellApplication {
+    name = "deploy-docs";
+    runtimeInputs = [ self.website wrangler ];
+    text = ''
+      site="$(mktemp -d)"
+      serene-build-site "$site"
+      wrangler pages deploy --project-name serene-lang "$site"
+    '';
+  };
+})

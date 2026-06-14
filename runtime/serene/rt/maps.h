@@ -24,8 +24,8 @@
 
 typedef struct srn_context_t srn_context_t;
 
-// A persistent, immutable map. Backed by the CHAMT in
-// serene/rt/impl/hashmap.h. Keys and values are both srn_value_t*.
+/// A persistent, immutable map. Backed by the CHAMT in
+/// serene/rt/impl/hashmap.h. Keys and values are both srn_value_t*.
 typedef struct srn_map_t {
   hmap_t inner;
 } srn_map_t;

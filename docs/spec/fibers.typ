@@ -1,3 +1,5 @@
+#import "@preview/cetz:0.5.0"
+
 = Fibers
 #quote(attribution: [Edsger W. Dijkstra])[
   The art of programming is the art of organising complexity, of mastering
@@ -137,7 +139,6 @@ The layout of a fiber stack is worth picturing. Addresses run from high at the
 top to low at the bottom; the stack grows _downward_ as calls nest; and the guard
 page sits at the very bottom, at the low end the stack grows toward.
 
-#import "@preview/cetz:0.5.0"
 
 #figure(
   cetz.canvas(length: 0.9cm, {

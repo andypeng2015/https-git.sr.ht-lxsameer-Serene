@@ -31,8 +31,8 @@ typedef struct srn_pair_t {
   srn_value_t right;
 } srn_pair_t;
 
-// Since all the values are immutable and persistent. A List is just a metadata
-// on top of a chain of pairs
+/// Since all the values are immutable and persistent. A List is just a metadata
+/// on top of a chain of pairs
 typedef struct srn_list_t {
   srn_header_t *header;
   srn_pair_t *head;
@@ -47,16 +47,16 @@ static inline bool srn_is_list(srn_value_t v) {
   return ((v & TAG_PRIM_MASK) == TAG_LIST);
 }
 
-// Create a new pair of values in the given context `ctx`.
+/// Create a new pair of values in the given context `ctx`.
 [[gnu::nonnull(1)]] srn_value_t srn_make_pair(srn_context_t *ctx,
                                               srn_src_location_t *loc,
                                               srn_value_t left,
                                               srn_value_t right);
 
-// Create a new list and empty list
+/// Create a new list and empty list
 [[gnu::nonnull(1)]] srn_value_t srn_make_list(srn_context_t *ctx);
 
-// Add the given value `v` to the front of the list and returns the new list.
+/// Add the given value `v` to the front of the list and returns the new list.
 [[gnu::nonnull(1)]] srn_value_t srn_conj_list(srn_context_t *ctx,
                                               srn_src_location_t *loc,
                                               srn_list_t *head, srn_value_t v);

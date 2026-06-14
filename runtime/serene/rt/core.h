@@ -47,7 +47,7 @@ typedef srn_value_t *(*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv,
                                     uint32_t argc);
 
 typedef struct srn_src_location_t {
-  // ID of the source buffer that is registered with the source manager
+  /// ID of the source buffer that is registered with the source manager
   uint16_t buffer_id;
   uint16_t line;
   uint16_t col;
@@ -55,14 +55,14 @@ typedef struct srn_src_location_t {
 } srn_src_location_t;
 
 typedef struct srn_metadata_t {
-  // `nullptr` is a valid value and represents an unknown location.
+  /// `nullptr` is a valid value and represents an unknown location.
   srn_src_location_t *loc;
-  // An optional pointer to the original and raw expression. We use this
-  // to track what value/expression is a descendant of which expression.
+  /// An optional pointer to the original and raw expression. We use this
+  /// to track what value/expression is a descendant of which expression.
   srn_expr_t *raw_expr;
 } srn_metadata_t;
 
-// We use this for testing
+/// We use this for testing
 static srn_metadata_t absurd_metadata = {nullptr, nullptr};
 
 // -----------------------------------------------------------------------------
@@ -82,16 +82,16 @@ typedef enum srn_syntax_tag_e : size_t {
   SString,
   SKeyword,
   SMap,
-  // SError should be last
+  /// SError should be last
   SError,
 } srn_syntax_tag_t;
 
 typedef struct srn_syntax_t {
   srn_syntax_tag_t type;
   srn_metadata_t *metadata;
-  // IMPORTANT NOTE: The size of this union should never be larger than a word
+  /// IMPORTANT NOTE: The size of this union should never be larger than a word
   union {
-    // For syntax only, we represent numbers as a strings,
+    /// For syntax only, we represent numbers as a strings,
     const char *symbol;
     const char *number;
     const char *string;
@@ -124,17 +124,17 @@ typedef enum srn_value_tag_e : size_t {
   VSymbol,
   VKeyword,
   VMap,
-  // VError should be last
+  /// VError should be last
   VError,
 } srn_value_tag_t;
 
 typedef struct srn_value_t {
   srn_value_tag_t type;
   srn_metadata_t *metadata;
-  // IMPORTANT NOTE: The size of this union should never be larger than a word
+  /// IMPORTANT NOTE: The size of this union should never be larger than a word
   union {
-    // We represent all the immidiate numbers with this field and cast as we
-    // to an appropriate type. It might change in the future.
+    /// We represent all the immidiate numbers with this field and cast as we
+    /// to an appropriate type. It might change in the future.
     int64_t i64;
     double f64;
     srn_closure_t *closure;
@@ -176,13 +176,13 @@ static srn_value_t false_v = {.type = VFalse};
 #define AS_SEQ(value_ref)     ((value_ref)->as.seq)
 #define AS_MAP(value_ref)     ((value_ref)->as.map)
 
-// Creates a new serene value. We always heap allocate the values. So, ANY value
-// creation should go through this function
+/// Creates a new serene value. We always heap allocate the values. So, ANY
+/// value creation should go through this function
 [[nodiscard]] [[gnu::nonnull(1)]] [[gnu::returns_nonnull]]
 srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag,
                             srn_metadata_t *metadata, void *payload);
 
-// LLVM type for srn_value_t in LLVM IR. { i64, ptr, i64 }
+/// LLVM type for srn_value_t in LLVM IR. { i64, ptr, i64 }
 static inline LLVMTypeRef srn_llvm_value_t(LLVMContextRef llctx) {
   LLVMTypeRef i64t = LLVMInt64TypeInContext(llctx);
 

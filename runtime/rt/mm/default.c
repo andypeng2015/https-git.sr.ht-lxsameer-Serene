@@ -103,7 +103,7 @@ static inline int find_a_free_block_id(const srn_mm_t *mm) {
 #endif
 }
 
-// An abstraction over ID->Block operation
+/// An abstraction over ID->Block operation
 static inline srn_block_t *get_block(const srn_mm_t *mm, srn_block_id_t block_id) {
   if (block_id < mm->block_count) {
     return mm->blocks[block_id];
@@ -111,9 +111,9 @@ static inline srn_block_t *get_block(const srn_mm_t *mm, srn_block_id_t block_id
   return nullptr;
 }
 
-// Just a proxy functions to the standard stdlib malloc/free
-// later on if we decided to use mimalloc or something or even
-// our own malloc, we can plug them in like this
+/// Just a proxy functions to the standard stdlib malloc/free
+/// later on if we decided to use mimalloc or something or even
+/// our own malloc, we can plug them in like this
 static void *stdlib_allocator(size_t size, size_t alignment) {
   PANIC_IF(size % alignment != 0, "'size' should be a multiple of alignment");
 
@@ -158,7 +158,7 @@ static inline size_t closest_multiple(size_t x, size_t m) {
   return (x + half) / m * m;
 }
 
-// Return the size of the payload section of the block
+/// Return the size of the payload section of the block
 static inline size_t block_capacity(const srn_block_t *block) {
   return block->size - offsetof(srn_block_t, base);
 }
@@ -172,9 +172,9 @@ static inline void init_block(srn_mm_t *mm, srn_block_t *block) {
   srn_spinlock_unlock(&block->lock);
 }
 
-// Allocate a block worth of memory using the memory provider. This is an
-// internal function and it will NOT allocate block_id nor track the block
-// via the memory manager by default.
+/// Allocate a block worth of memory using the memory provider. This is an
+/// internal function and it will NOT allocate block_id nor track the block
+/// via the memory manager by default.
 static inline void *alloc_block_internal(srn_mm_t *mm) {
   PANIC_IF_NULL(mm);
   srn_block_t *block =
@@ -202,8 +202,8 @@ static inline void destroy_chain(srn_mm_t *mm, srn_block_id_t root_id) {
   srn_unlock_memory_manager(mm);
 }
 
-// This is the main allocation logic that allocates the space in the given
-// block. Other public functions have to use this fuction to operate.
+/// This is the main allocation logic that allocates the space in the given
+/// block. Other public functions have to use this fuction to operate.
 static inline void *alloc_in_block(srn_mm_t *mm, srn_block_t *root_block, size_t size,
                                    size_t alignment) {
 

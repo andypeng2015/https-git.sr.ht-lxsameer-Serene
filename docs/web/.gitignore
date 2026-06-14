@@ -1,0 +1,4 @@
+# Tailwind compiles this from css/app.css during the build.
+/static/css/style.css
+# Zola build output
+/public/

@@ -1,0 +1,24 @@
+# Zola configuration for the Serene landing page.
+base_url = "https://serene-lang.org"
+title = "Serene Programming Language"
+description = "A modern, dependently typed lisp built on Quantitative Type Theory."
+
+# The landing page is a single hand-written template; no feed or taxonomies.
+generate_feeds = false
+compile_sass = false
+build_search_index = false
+minify_html = true
+
+[markdown]
+render_emoji = true
+
+[extra]
+# Stable URLs for the generated artefacts mounted alongside the landing page.
+report_url = "/serene-report.pdf"
+runtime_api_url = "/runtime/"
+compiler_api_url = "/lscz2/"
+repo_url = "https://sr.ht/~lxsameer/Serene/"
+irc_url = "https://web.libera.chat/#serene-lang"
+matrix_url = "https://app.element.io/#/room/#serene:matrix.org"
+mailing_list_url = "https://sr.ht/~lxsameer/Serene/lists"
+youtube_url = "https://www.youtube.com/c/lxsameer"

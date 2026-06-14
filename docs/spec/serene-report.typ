@@ -3,6 +3,8 @@
 // Date: March 21, 2025
 
 #import "@preview/curryst:0.6.0": rule, prooftree
+#import "@preview/codly:1.3.0": *
+#import "@preview/codly-languages:0.1.10": *
 
 #let pubdate = datetime(year: 2025, month: 3, day: 21)
 #set document(
@@ -12,7 +14,7 @@
 )
 
 #set page(paper: "a4", margin: auto)
-#set text(font: "TeX Gyre Pagella", size: 11pt)
+//#set text(font: "TeX Gyre Pagella", size: 11pt)
 #set raw(theme: auto)
 #set par(
   spacing: 1em,
@@ -36,9 +38,6 @@
 
 #show heading.where(level: 1): it => pagebreak(weak: true) + it
 #show link: set text(fill: black)
-
-#import "@preview/codly:1.3.0": *
-#import "@preview/codly-languages:0.1.10": *
 
 #show: codly-init.with()
 

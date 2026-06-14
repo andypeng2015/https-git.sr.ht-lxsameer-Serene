@@ -1,0 +1,79 @@
+# Serene runtime — Doxygen configuration.
+#
+# Generates HTML API reference for the C/C++ runtime. The build derivation
+# (docs/default.nix) runs `doxygen Doxyfile` from this directory; output lands
+# in ./doxy-out/html. PROJECT_NUMBER is taken from the SERENE_VERSION
+# environment variable so the Nix build can stamp it.
+
+DOXYFILE_ENCODING      = UTF-8
+PROJECT_NAME           = "Serene Runtime"
+PROJECT_NUMBER         = $(SERENE_VERSION)
+PROJECT_BRIEF          = "C runtime for the Serene programming language"
+OUTPUT_DIRECTORY       = doxy-out
+OUTPUT_LANGUAGE        = English
+
+# Source layout: public headers under serene/, implementation under rt/ and jit/.
+# doxygen/mainpage.md is the hand-written landing/overview page.
+INPUT                  = $(SERENE_SRC)
+STRIP_FROM_PATH        = $(SERENE_SRC)
+RECURSIVE              = YES
+FILE_PATTERNS          = *.c *.h *.cpp *.hpp *.cc *.S *.md
+USE_MDFILE_AS_MAINPAGE = $(SERENE_SRC)/README.md
+
+# Keep build artefacts, vendored code and editor backups out of the docs.
+EXCLUDE_PATTERNS       = */build/* \
+                         */build_container/* \
+                         */third_party/* \
+                         */.git/* \
+                         *~ \
+                         */#*# \
+                         */.#*
+
+# Extract everything: the runtime is sparsely commented, so a full structural
+# reference is more useful than only documenting commented symbols.
+EXTRACT_ALL            = YES
+EXTRACT_STATIC         = YES
+EXTRACT_PRIVATE        = YES
+EXTRACT_LOCAL_CLASSES  = YES
+OPTIMIZE_OUTPUT_FOR_C  = YES
+JAVADOC_AUTOBRIEF      = YES
+MARKDOWN_SUPPORT       = YES
+SOURCE_BROWSER         = YES
+INLINE_SOURCES         = YES
+STRIP_CODE_COMMENTS    = NO
+TAB_SIZE               = 2
+
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+
+# Quiet, deterministic output suitable for a sandboxed Nix build.
+QUIET                  = NO
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = NO
+HAVE_DOT               = YES
+DOT_IMAGE_FORMAT       = svg
+# Include/dependency graphs are cheap and useful; call/caller graphs across the
+# whole runtime are expensive, so leave them off.
+CALL_GRAPH             = YES
+CALLER_GRAPH           = YES
+DOT_MULTI_TARGETS      = YES
+
+GENERATE_HTML          = YES
+HTML_OUTPUT            = html
+GENERATE_LATEX         = NO
+GENERATE_XML           = NO
+
+# doxygen-awesome-css theme. The build copies the theme into ./doxygen-awesome-css
+# (see docs/default.nix); a local checkout can place the files there too. The
+# settings below are the layout doxygen-awesome recommends.
+GENERATE_TREEVIEW      = YES
+DISABLE_INDEX          = NO
+FULL_SIDEBAR           = YES
+HTML_COLORSTYLE        = LIGHT
+HTML_HEADER            = doxygen/header.html
+HTML_EXTRA_STYLESHEET  = doxygen-awesome-css/doxygen-awesome.css \
+                         doxygen-awesome-css/doxygen-awesome-sidebar-only.css
+HTML_EXTRA_FILES       = doxygen-awesome-css/doxygen-awesome-fragment-copy-button.js \
+                         doxygen-awesome-css/doxygen-awesome-paragraph-link.js \
+                         doxygen-awesome-css/doxygen-awesome-interactive-toc.js

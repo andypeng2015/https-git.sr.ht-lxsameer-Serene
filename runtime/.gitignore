@@ -1,0 +1,4 @@
+# Doxygen output and the build-time copy of the doxygen-awesome-css theme
+# (supplied by the Nix build; see docs/default.nix).
+/doxy-out/
+/doxygen-awesome-css/

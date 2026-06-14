@@ -32,7 +32,7 @@ typedef struct srn_symbol_t {
   srn_namespace_t *ns;
 } srn_symbol_t;
 
-// Create a new symbol. IT DOES NOT INTERNALIZE THE SYMBOL.
+/// Create a new symbol. IT DOES NOT INTERNALIZE THE SYMBOL.
 [[gnu::nonnull(1, 3, 4)]]
 srn_value_t *srn_symbol_make(srn_context_t *ctx, srn_metadata_t *metadata,
                              srn_namespace_t *ns, srn_string_t *name);

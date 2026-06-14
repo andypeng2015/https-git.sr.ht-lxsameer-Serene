@@ -1,0 +1,49 @@
+{% extends "base.html" %}
+
+{% block title %}{{ page.title }} &middot; {{ config.title }}{% endblock title %}
+{% block description %}{{ page.description | default(value=config.description) }}{% endblock description %}
+
+{% block content %}
+<section class="mx-auto max-w-4xl px-5 py-16 sm:px-6">
+  <h1 class="text-4xl font-bold tracking-tight text-serene-dark sm:text-5xl">{{ page.title }}</h1>
+  <div class="prose mt-4 max-w-none">{{ page.content | safe }}</div>
+
+  <div class="mt-10 grid grid-cols-1 gap-4 sm:grid-cols-2">
+    <a class="community-card" href="{{ config.extra.matrix_url }}">
+      <span class="community-icon">💬</span>
+      <span>
+        <span class="block font-semibold text-serene-dark">Matrix</span>
+        <span class="block text-sm text-[#6a5f6e]">Chat with us in <code class="text-serene">#serene:matrix.org</code>.</span>
+      </span>
+    </a>
+    <a class="community-card" href="{{ config.extra.irc_url }}">
+      <span class="community-icon">#️⃣</span>
+      <span>
+        <span class="block font-semibold text-serene-dark">IRC</span>
+        <span class="block text-sm text-[#6a5f6e]"><code class="text-serene">#serene-lang</code> on Libera Chat.</span>
+      </span>
+    </a>
+    <a class="community-card" href="{{ config.extra.mailing_list_url }}">
+      <span class="community-icon">✉️</span>
+      <span>
+        <span class="block font-semibold text-serene-dark">Mailing list</span>
+        <span class="block text-sm text-[#6a5f6e]">Discussion and patches on sourcehut.</span>
+      </span>
+    </a>
+    <a class="community-card" href="{{ config.extra.youtube_url }}">
+      <span class="community-icon">▶️</span>
+      <span>
+        <span class="block font-semibold text-serene-dark">YouTube</span>
+        <span class="block text-sm text-[#6a5f6e]">Development walk-throughs and tutorials.</span>
+      </span>
+    </a>
+    <a class="community-card sm:col-span-2" href="{{ config.extra.repo_url }}">
+      <span class="community-icon">🛠️</span>
+      <span>
+        <span class="block font-semibold text-serene-dark">Source repository</span>
+        <span class="block text-sm text-[#6a5f6e]">Browse the code, open issues, and contribute.</span>
+      </span>
+    </a>
+  </div>
+</section>
+{% endblock content %}

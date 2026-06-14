@@ -16,8 +16,9 @@
  * along with this program.  If not, see <https://www.gnu.org/licenses/>.
  */
 
-// x86-64 fabrication of a fresh fiber's saved context. Paired with
-// switch_x86_64.S; both are selected by CPU family in meson.build.
+/// @file
+/// x86-64 fabrication of a fresh fiber's saved context. Paired with
+/// switch_x86_64.S; both are selected by CPU family in meson.build.
 
 #include <stdint.h>
 
