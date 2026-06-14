@@ -13,7 +13,7 @@
       <div class="mx-auto flex max-w-6xl items-center justify-between gap-4 px-5 py-3 sm:px-6">
         <a href="/" class="flex items-center gap-2.5 text-lg font-bold tracking-tight text-serene">
           <img src="/images/serene.svg" alt="" class="h-8 w-8" />
-          <span>Serene</span>
+          <span style="padding-top: 3px;">Serene</span>
         </a>
 
         <!-- Desktop nav: always visible from md up. -->
@@ -45,10 +45,14 @@
     </main>
 
     <footer class="border-t border-black/5 px-5 py-8 text-center text-sm text-[#6a5f6e] sm:px-6">
-      <p class="mx-auto max-w-2xl">
-        Copyright &copy; 2019&ndash;2026 Sameer Rahmani. Serene is free software, licensed under
-        the GNU General Public License.
-      </p>
+      <div class="mx-auto max-w-2xl space-y-1">
+        <p>Copyright &copy; 2019&ndash;2026 Sameer Rahmani.</p>
+        <p>Serene is free software, licensed under the
+          <a class="text-serene underline hover:text-serene-light" href="https://www.gnu.org/licenses/gpl.html">GNU General Public License</a>.</p>
+        <p>The content of this website is published under the
+          <a class="text-serene underline hover:text-serene-light" href="https://www.gnu.org/licenses/fdl.html">GNU Free Documentation License</a>.</p>
+      </div>
     </footer>
+    {% block body_scripts %}{% endblock body_scripts %}
   </body>
 </html>

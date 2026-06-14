@@ -9,3 +9,28 @@
   {{ page.content | safe }}
 </article>
 {% endblock content %}
+
+{% block body_scripts %}
+{% if page.extra.mermaid %}
+<script type="module">
+  import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  mermaid.initialize({
+    startOnLoad: true,
+    theme: "base",
+    themeVariables: {
+      primaryColor: "#f1eaf3",
+      primaryBorderColor: "#5e246d",
+      primaryTextColor: "#1d141f",
+      lineColor: "#7c3a8f",
+      fontFamily: "ui-sans-serif, system-ui, sans-serif",
+      fontSize: "16px",
+    },
+    // htmlLabels:false => labels are SVG <text>, not HTML, so the page's CSS
+    // (.prose typography, Tailwind box-sizing) can't distort them.
+    // useMaxWidth:false => render at natural size; the container scrolls instead
+    // of shrinking wide diagrams (which made the text tiny).
+    flowchart: { useMaxWidth: false, htmlLabels: false, nodeSpacing: 45, rankSpacing: 55 },
+  });
+</script>
+{% endif %}
+{% endblock body_scripts %}

@@ -51,26 +51,47 @@
     )
 )
 
-#let title-page(title:[], email:[], osid:[], body) = {
-  set page(fill: rgb("#5e246d"), margin: (top: 1.5in, rest: 2in))
+#let title-page(title: [], body) = {
+  // Full-bleed, purple-dominant cover with a diagonal gradient for depth.
+  set page(
+    fill: gradient.linear(
+      rgb("#7a3690"), rgb("#5e246d"), rgb("#2e1038"),
+      angle: 155deg,
+    ),
+    margin: 0pt,
+  )
 
-  text(white, size: 14pt)[
+  // Soft corner accents (amber + light purple) for a modern, layered feel.
+  place(top + right, dx: 110pt, dy: -110pt, circle(radius: 150pt, fill: rgb(255, 179, 0, 30)))
+  place(bottom + left, dx: -120pt, dy: 120pt, circle(radius: 170pt, fill: rgb(255, 255, 255, 18)))
 
-  #line(start: (0%, 0%), end: (8.5in, 0%), stroke: (thickness: 2pt, paint: white))
-  #align(horizon + left)[
-    #text(size: 24pt, title)\
+  set text(fill: white)
+  place(center + horizon, dy: -18pt)[
+    #align(center)[
+      #image("serene.svg", width: 120pt)
+      #v(34pt)
+      #text(size: 40pt, weight: 800, fill: white)[#title]
+      #v(10pt)
+      #text(size: 15pt, weight: "medium", fill: rgb("#ffb300"))[A modern, dependently typed Lisp]
+      #v(10pt)
+      #line(length: 64pt, stroke: 2pt + rgb(255, 255, 255, 70))
+    ]
   ]
 
-    #align(bottom + left)[#pubdate.display()]
+  place(bottom + center, dy: -48pt)[
+    #text(size: 12pt, fill: rgb("#e0cfe8"))[
+      Sameer Rahmani #h(10pt) · #h(10pt) #pubdate.display("[month repr:long] [day], [year]")
     ]
+  ]
 
+  // Reset for the table of contents and the body.
   pagebreak()
   set page(fill: none, margin: auto)
+  set text(fill: black)
   align(horizon, outline(indent: auto))
 
   pagebreak()
   body
-
 }
 
 #show: body => title-page(

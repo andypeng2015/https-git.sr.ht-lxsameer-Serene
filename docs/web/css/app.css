@@ -69,6 +69,19 @@
     @apply my-5 overflow-x-auto rounded-xl bg-code px-5 py-4 text-sm leading-relaxed text-[#f3e9f6];
   }
   .prose :where(pre) :where(code) { @apply bg-transparent p-0 text-inherit; }
+  /* Mermaid diagrams render an SVG; opt out of the dark code-block styling. */
+  .prose :where(pre.mermaid) {
+    @apply my-6 overflow-x-auto rounded-none bg-transparent p-0 text-center text-current;
+  }
+  /* Mermaid draws node/edge labels as HTML inside <foreignObject>, so the prose
+     typography (paragraph margins, code/link styling) leaks in and distorts the
+     diagrams. Neutralise it here; Mermaid keeps control of font-size and colour. */
+  .prose :where(.mermaid) :where(p, span, div, a, code, strong, em, li) {
+    margin: 0 !important;
+    padding: 0 !important;
+    background: transparent !important;
+    line-height: normal;
+  }
   .prose :where(blockquote) {
     @apply my-4 border-l-4 border-serene-light pl-4 italic text-[#6a5f6e];
   }
