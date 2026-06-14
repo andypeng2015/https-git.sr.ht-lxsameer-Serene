@@ -1,7 +1,6 @@
 {# Shared navigation items, included in both the desktop and mobile nav.
    {% include %} inherits the parent context, so current_path and config are
    available directly. #}
-<a class="nav-link {% if current_path == '/' %}nav-link-active{% endif %}" href="/">Home</a>
 <a class="nav-link {% if current_path == '/about/' %}nav-link-active{% endif %}" href="/about/">About</a>
 <a class="nav-link {% if current_path == '/getting-started/' %}nav-link-active{% endif %}" href="/getting-started/">Getting started</a>
 <a class="nav-link {% if current_path == '/community/' %}nav-link-active{% endif %}" href="/community/">Community</a>
@@ -19,6 +18,7 @@
     <a class="dropdown-item" href="{{ config.extra.report_url }}">Language Report (PDF)</a>
     <a class="dropdown-item" href="{{ config.extra.runtime_api_url }}">Runtime API</a>
     <a class="dropdown-item {% if current_path == '/references/' %}text-serene{% endif %}" href="/references/">References</a>
+    <a class="dropdown-item" href="{{ config.extra.playlist_url }}">YouTube</a>
   </div>
 </details>
 <a class="nav-link" href="{{ config.extra.repo_url }}">Source</a>

@@ -1,11 +1,14 @@
 # Serene Runtime
-The Serene runtime is a static library linked into code produced by the stage-0
-compiler. It provides the in-memory object model (values, symbols, namespaces),
-the persistent data structures, the cooperative fiber scheduler, a block-based
-memory manager, and the FFI/JIT glue.
+The Serene runtime is a static library linked into code produced by a Serene
+compiler. It provides the runtime facilities that a program needs, such as the in-memory object model
+(values, symbols, namespaces), the persistent data structures, the cooperative fiber scheduler,
+a memory manager, the FFI subsystem, and a JIT engine among other things.
 
-This build targets `x86_64-linux`; some code for other platforms exists only for
-testing.
+While the runtime is meant to be used with Serene, nothing stops you from using it with other
+compilers or even generic programs (for example, I used the runtime with my wayland compositor).
+
+## How to build the runtime
+
 
 ## Browse the API
 

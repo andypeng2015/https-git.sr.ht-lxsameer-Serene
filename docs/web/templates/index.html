@@ -28,4 +28,27 @@
     </div>
   </div>
 </section>
+
+{% set announcements = get_section(path="announcements/_index.md") %}
+{% if announcements.pages | length > 0 %}
+<section id="announcements" class="border-t border-black/5 bg-[#f1eaf3] px-5 py-16 sm:px-6">
+  <div class="mx-auto max-w-3xl">
+    <h2 class="text-3xl font-bold tracking-tight text-serene-dark">Announcements</h2>
+    <div class="mt-8 space-y-5">
+      {% for a in announcements.pages | slice(end=6) %}
+      <article class="rounded-2xl border border-black/10 bg-white p-6">
+        {% if a.date %}
+        <time datetime="{{ a.date }}" class="text-sm font-medium text-serene">{{ a.date | date(format="%B %-d, %Y") }}</time>
+        {% endif %}
+        <h3 class="mt-1 text-xl font-semibold text-serene-dark">{{ a.title }}</h3>
+        <div class="prose mt-2 max-w-none">{{ a.content | safe }}</div>
+      </article>
+      {% endfor %}
+    </div>
+    <div class="mt-8">
+      <a class="inline-flex items-center gap-1 font-semibold text-serene hover:text-serene-light" href="/announcements/">View all announcements &rarr;</a>
+    </div>
+  </div>
+</section>
+{% endif %}
 {% endblock content %}

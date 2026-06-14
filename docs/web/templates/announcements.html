@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+
+{% block title %}{{ section.title }} &middot; {{ config.title }}{% endblock title %}
+{% block description %}Announcements and updates from the Serene project.{% endblock description %}
+
+{% block content %}
+<section class="mx-auto max-w-3xl px-5 py-16 sm:px-6">
+  <h1 class="text-4xl font-bold tracking-tight text-serene-dark sm:text-5xl">{{ section.title }}</h1>
+
+  <div class="mt-8 space-y-5">
+    {% for a in paginator.pages %}
+    <article class="rounded-2xl border border-black/10 bg-white p-6">
+      {% if a.date %}
+      <time datetime="{{ a.date }}" class="text-sm font-medium text-serene">{{ a.date | date(format="%B %-d, %Y") }}</time>
+      {% endif %}
+      <h2 class="mt-1 text-xl font-semibold text-serene-dark">{{ a.title }}</h2>
+      <div class="prose mt-2 max-w-none">{{ a.content | safe }}</div>
+    </article>
+    {% endfor %}
+  </div>
+
+  {% if paginator.number_pagers > 1 %}
+  <nav class="mt-10 flex items-center justify-between border-t border-black/10 pt-6 text-sm">
+    {% if paginator.previous %}
+    <a class="rounded-lg px-4 py-2 font-medium text-serene transition hover:bg-black/5" href="{{ paginator.previous | replace(from=config.base_url, to='') }}">&larr; Newer</a>
+    {% else %}
+    <span class="px-4 py-2 text-[#9a8fa0]">&larr; Newer</span>
+    {% endif %}
+    <span class="text-[#6a5f6e]">Page {{ paginator.current_index }} of {{ paginator.number_pagers }}</span>
+    {% if paginator.next %}
+    <a class="rounded-lg px-4 py-2 font-medium text-serene transition hover:bg-black/5" href="{{ paginator.next | replace(from=config.base_url, to='') }}">Older &rarr;</a>
+    {% else %}
+    <span class="px-4 py-2 text-[#9a8fa0]">Older &rarr;</span>
+    {% endif %}
+  </nav>
+  {% endif %}
+</section>
+{% endblock content %}
