@@ -7,14 +7,14 @@ template = "page.html"
 mermaid = true
 +++
 
+This is a high-level overview of how differenet parts of the **Serene**'s compiler work
+together. It is meant to be the entry point for developers who wish to understand the
+the internals.
+
 **Serene is going to be a self-hosted compiler** — its real compiler will be
 written in Serene itself. To get there we first need to bootstrap, and that is
 what we are building right now: the **stage-0 compiler**, a throwaway whose only
 job is to compile enough of Serene to write the self-hosted compiler in.
-
-This is a big-picture tour of how that stage-0 compiler is put together: the
-compiler front end (`lscz2`, written in Idris2), the C **runtime**, and how the
-two are meant to meet to form a working compiler.
 
 > **Forward-looking.** This describes the *intended* architecture, assuming the
 > in-progress pieces are finished. Several parts — most of the backend, the
@@ -24,114 +24,99 @@ two are meant to meet to form a working compiler.
 
 ## The shape of stage 0
 
-The stage-0 compiler (`lscz`, "lxsameer's serene compiler") is a deliberate
-throwaway: its only job is to compile enough of Serene that Serene can be
-written in itself. It has two halves — a front end that produces **well-typed
+The stage-0 compiler (`lscz`, "lxsameer's serene compiler") is the stage-0 compiler,
+its only job is to compile enough of Serene that Serene can be written in itself. It has two halves — a front end that produces **well-typed
 core terms**, and a runtime those terms ultimately *run on*. The bridge between
-them is codegen plus a small ABI.
-
-{% mermaid() %}
-flowchart TB
-  src["`Serene Source`"] --> core
-  subgraph FE["`Front end — lscz2 (Idris2)`"]
-    core["`Typed core terms (QTT)`"]
-  end
-  subgraph RT["Runtime — C (libserene.runtime.a)"]
-    rt["Values · data structures · memory · fibers · JIT · FFI"]
-  end
-  core -->|bridge| rt
-  rt --> prog["A linked, runnable Serene program"]
-{% end %}
-
-## The front end: `lscz2`
-
-The front end is a pipeline of small, total passes. Each stage narrows the
-representation: free-form text becomes structured syntax, syntax becomes a
-high-level expression tree, and that tree is elaborated down to a tiny, fully
-explicit core.
-
-{% mermaid() %}
-flowchart TD
-  s["source.srn"] -->|"Serene.Reader"| syn["Syntax (raw forms)"]
-  syn -->|"HighLevel.Semantic"| expr["HighLevel.Expr"]
-  expr -->|"elaborator"| tt["TT.Term — core (Π, universes, QTT)"]
-  tt -->|"TT.Checker (bidirectional)"| ok["Well-typed core term"]
-{% end %}
-
-- **Reader** (`Serene.Reader`) reads source into `Syntax` — Serene is homoiconic,
-  so this is a Lisp reader, not a bespoke grammar.
-- **Semantic analysis** (`Serene.HighLevel`) turns `Syntax` into a high-level
-  `Expr`: it desugars surface forms, resolves names, and attaches metadata.
-- **Elaboration** lowers `Expr` into the core term language (`Serene.TT.Term`),
-  making everything explicit — including the parts the programmer left implicit.
-- **The checker** (`Serene.TT.Checker`) is **bidirectional**: it alternates
-  between *checking* a term against a known type and *inferring* a type from a
-  term, normalizing as it goes. _(in progress)_
-
-### The core: Quantitative Type Theory
-
-The core language is small on purpose. Everything reduces to a single dependent
-function type (`Π`), a universe hierarchy, and a **quantity** on every binder
-that says how a value may be used:
-
-| Quantity | Meaning |
-| --- | --- |
-| `0` | **erased** — exists only at compile time, never at runtime |
-| `1` | **linear** — used exactly once |
-| `ω` | **unrestricted** — the default; used freely |
-
-Quantities are what let types disappear at runtime (they are `0`-use) and what
-will eventually let the compiler reason about resources. Evaluation *is*
-normalization: a value is just a term already in normal form.
-
-## The graph
-
-Namespaces are not compiled in isolation; they live in a **graph**
-(`Serene.Graph`). Each namespace is a node, definitions are terms hanging off
-it, and once a term is checked it is evaluated and the resulting **value** is
-written back into the graph.
+them is codegen plus a small ABI. The following diagram captures the big picture.
 
 {% mermaid() %}
 flowchart LR
-  subgraph G["Serene.Graph"]
-    f["namespace A — def f : T = e"] -->|"check + evaluate"| v["value of f"]
-    v --> g["namespace B — def g = … f …"]
+  src(["Serene Source"]) --> parser
+
+  subgraph FE["Front-end · lscz"]
+    direction TB
+    parser("Parser") --> elab
+    subgraph GR["Graph reduction"]
+      direction LR
+      elab("Elaborator") --> type("TypeChecker") --> core("Typed Core · QTT")
+    end
   end
-{% end %}
 
-This is what makes dependent typing tractable: type checking a later definition
-can *run* an earlier one, because its value is already sitting in the graph.
+  subgraph RT["Runtime · C · libserene.runtime.a"]
+    direction TB
+    subgraph JIT["JIT"]
+      direction LR
+      eval("Evaluate") --> llvm("LLVM Backend")
+    end
+    llvm --> value[("Values")]
+    mm("Memory Manager") <--> value
+    ds("Data Structures") <--> value
+    fiber("Fiber Subsystem") <--> value
+    io("IO Reactor") <--> fiber
+    ffi("FFI") <--> value
+  end
 
-## The runtime
+  core ==> eval
+  value -. "read back" .-> type
+  llvm --> prog[/"Executable"/]
+  ffi --> world(["World"])
+
+  classDef feBand fill:#eef3fb,stroke:#5b7fb0,color:#1f2937
+  classDef grBand fill:#dde8f7,stroke:#456a9e,color:#1f2937
+  classDef rtBand fill:#fbf3e6,stroke:#c98b3a,color:#241c10
+  classDef jitBand fill:#f3e2c7,stroke:#b5752a,color:#241c10
+  classDef hub fill:#e3f6ec,stroke:#2f9e63,color:#0f241a,stroke-width:2px
+  classDef proc fill:#ffffff,stroke:#64748b,color:#1f2937
+  classDef term fill:#f1f5f9,stroke:#475569,color:#1f2937
+
+  class FE feBand
+  class GR grBand
+  class RT rtBand
+  class JIT jitBand
+  class value hub
+  class parser,elab,type,core,eval,llvm,mm,ds,fiber,io,ffi proc
+  class src,prog,world term
+  {% end %}
+
+## The front end: `lscz`
+
+The front end is written in Idris2 and is a made up of small, and total passes
+that form a [graph reduction](https://simon.peytonjones.org/assets/pdfs/slpj-book-1987-2up-searchable.pdf) pipeline.
+It reads the **Serene** code via `Serene.Reader`, stores the syntactically correct
+forms in a graph (`Serene.Graph`) and run the nodes through the pipeline on demand.
+
+```
+Forms -> Highlevel language -> Elaborate -> Well typed core TT -> Type cheker -> Core Terms
+```
+
+It's pretty streight-forward on the surface. But each of the passes have their own level
+of complexity. You can find out more by reading through the `lscz` [API Reference](/docs/lscz/)
+
+The front-end works with the runtime to compile the core terms to values, and read
+them back if necessary for type checking or macro expansion.
+
+That being said, `lscz` is designed to support to have different backends, for example
+it has a simple interpretation backend that does not go through the JIT compiler.
+
+## The Runtime
 
 The runtime is a static C library (`libserene.runtime.a`) that compiled Serene
-code links against. It owns everything that has to exist at run time.
-
-{% mermaid() %}
-flowchart TD
-  subgraph RT["Serene runtime (C)"]
-    direction TB
-    a["Engine / Context — long-lived state, allocation + lookup scope"]
-    b["Object model — values, symbols, keywords, strings, namespaces"]
-    c["Persistent data — lists · seqs (vector trie) · maps (HAMT)"]
-    d["Memory manager (mm) — block-based allocator (no tracing GC)"]
-    e["Concurrency — fibers · M:N work-stealing scheduler · reactor"]
-    j["JIT / ABI / FFI — run compiled code; call into C"]
-    a --- b --- c --- d --- e --- j
-  end
-{% end %}
+code links against. It owns everything that has to exist at run time, and provides
+support for the the programs. It have many different components, and subsystems such as:
 
 - **Object model & data structures.** Serene values are immutable. The runtime
   ships persistent collections — cons lists, a vector-trie `seq`, and a
   HAMT-backed `map` — so "updates" share structure instead of copying.
-- **Memory.** Allocation goes through a block-based **memory manager** (`mm`)
-  rather than a tracing GC; the long-term plan is precise, quantity-informed
-  reclamation.
+- **Memory Manager** A pluggable memory manager system that supports different implementations.
+  Allocation goes through a block-based **arena allocator** by default but it is easy to hook
+  a garbage collector into it as well. (`mm`)
 - **Concurrency.** The runtime has stackful **fibers** multiplexed over OS
-  threads by an **M:N work-stealing scheduler**, with an `io_uring`-based
-  reactor for non-blocking IO. _(reactor in progress)_
-- **Execution.** A **JIT** runs code at compile time (for the evaluator), and an
+  threads by an **M:N work-stealing scheduler**, with an IO reactor for non-blocking IO.
+  All the programs that run on the runtime, will use the fiber subsystem by default.
+
+- **Execution.** A **JIT** runs code at compile time (for the evaluator). It utilizes [LLVM](https://llvm.org)
   **ABI/FFI** layer lets Serene call C and vice versa.
+
 
 See the [runtime API reference](/runtime/) for the concrete types and functions.
 
@@ -144,39 +129,8 @@ and run code*. Two paths bridge them, and they share one value representation:
    actually reduce terms. The interpreter (and, for speed, the runtime's JIT)
    evaluates core terms into runtime **values**, which flow back into the graph.
 2. **Code generation _(in progress)_.** The backend (`Serene.Compiler.Backend`)
-   lowers `0`-erased, fully-checked core terms to native code (via LLVM) or
-   WebAssembly. Emitted code is just calls into the runtime's object model,
-   data structures, and scheduler.
+   lowers fully-checked core terms to native code (via the runtime API). Emitted code is just calls
+   into the runtime's object model, data structures, and scheduler.
 
-{% mermaid() %}
-flowchart TD
-  subgraph FE["Front end (lscz2)"]
-    chk["Reader → Semantic → Elaborate → Check  ⇒  typed core terms"]
-  end
-  chk -->|"erase 0-use, Backend lowers to native / wasm"| obj["Object code"]
-  obj -->|"link"| exe["Self-contained Serene executable"]
-  subgraph RT["Runtime (C)"]
-    rt["values · collections · mm · fibers · JIT · FFI"]
-  end
-  obj -.->|"calls"| rt
-{% end %}
-
-Because types and proofs are erased (quantity `0`), what reaches the runtime is
-ordinary first-order code over the runtime's value model — no types travel to
-run time. That erasure boundary is exactly where the front end ends and the
-runtime begins.
-
-## Where things stand
-
-A rough map of what exists versus what this overview assumes:
-
-- **Working today:** the reader, high-level/semantic layer, the core term
-  language and elaborator skeleton, the namespace graph, and a substantial slice
-  of the C runtime (object model, persistent data structures, memory manager,
-  fibers, and the work-stealing scheduler).
-- **In progress / assumed complete here:** the full bidirectional type checker,
-  the reactor, the codegen backend, and the compiler↔runtime bridge that turns
-  checked terms into a linked executable.
-
-When those land, the pieces above form the complete stage-0 compiler — the one
-we then use to write Serene's real, self-hosted compiler.
+Thanks to the type checker, what reaches the runtime is ordinary first-order code over the runtime's value model
+— no types travel to runtime.
