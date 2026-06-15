@@ -2,18 +2,18 @@
  * Serene programming language
  * Copyright (C) 2019-2026 Sameer Rahmani <lxsameer@lxsameer.com>
  *
- * This program is free software: you can redistribute it and/or modify
- * it under the terms of the GNU General Public License as published by
+ * This library is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
  * the Free Software Foundation, either version 3 of the License, or
  * (at your option) any later version.
  *
- * This program is distributed in the hope that it will be useful,
+ * This library is distributed in the hope that it will be useful,
  * but WITHOUT ANY WARRANTY; without even the implied warranty of
  * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
- * GNU General Public License for more details.
+ * GNU Lesser General Public License for more details.
  *
- * You should have received a copy of the GNU General Public License
- * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this library.  If not, see <https://www.gnu.org/licenses/>.
  */
 
 #include "serene/jit/jit.h"
@@ -45,7 +45,7 @@ srn_jit_t *srn_jit_make(srn_mm_t *mm) {
   PANIC_IF_NULL(mm);
   srn_jit_t *jit = srn_mm_immortal_allocate(mm, srn_jit_t);
   PANIC_IF_NULL(jit);
-  jit->builder  = nullptr;
+  jit->builder = nullptr;
   jit->llvm_jit = nullptr;
   return jit;
 }
@@ -63,7 +63,7 @@ int srn_jit_make_and_initialize(srn_jit_t *result) {
   LLVMInitializeNativeAsmPrinter();
 
   LLVMErrorRef err = nullptr;
-  err              = LLVMOrcCreateLLJIT(&result->llvm_jit, result->builder);
+  err = LLVMOrcCreateLLJIT(&result->llvm_jit, result->builder);
   if (err) {
     error = handle_error(err);
     LLVMShutdown();
@@ -87,8 +87,8 @@ srn_error_t *srn_jit_add_module(srn_context_t *ctx, srn_jit_module_t *module) {
   LLVMOrcLLJITRef j = ctx->engine->jit->llvm_jit;
 
   LLVMOrcJITDylibRef jd = LLVMOrcLLJITGetMainJITDylib(j);
-  LLVMErrorRef err      = LLVMOrcLLJITAddLLVMIRModule(j, jd, module->tsm);
-  srn_error_t *srn_err  = nullptr;
+  LLVMErrorRef err = LLVMOrcLLJITAddLLVMIRModule(j, jd, module->tsm);
+  srn_error_t *srn_err = nullptr;
 
   if (err != nullptr) {
     // If adding the ThreadSafeModule fails then we need to clean it up
@@ -97,8 +97,7 @@ srn_error_t *srn_jit_add_module(srn_context_t *ctx, srn_jit_module_t *module) {
 
     // LLVM owns the string message, but we want to own it
     char *jit_err_msg = LLVMGetErrorMessage(err);
-    char *msg =
-        srn_copy_bytes(ctx, jit_err_msg, strlen(jit_err_msg), alignof(char));
+    char *msg = srn_copy_bytes(ctx, jit_err_msg, strlen(jit_err_msg), alignof(char));
     srn_err = srn_errors_make(ctx, FAILED_TO_ADD_MODULE, msg);
     LLVMDisposeErrorMessage(jit_err_msg);
   }
