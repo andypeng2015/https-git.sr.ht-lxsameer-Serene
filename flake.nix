@@ -86,8 +86,7 @@
           };
 
           packages = {
-            website = docs.website;
-            report = docs.report;
+            inherit (docs) report website deploy;
           };
 
           checks = { };

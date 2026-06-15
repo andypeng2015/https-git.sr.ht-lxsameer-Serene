@@ -75,9 +75,8 @@ lib.fix (self: {
     name = "deploy-docs";
     runtimeInputs = [ self.website wrangler ];
     text = ''
-      site="$(mktemp -d)"
-      serene-build-site "$site"
-      wrangler pages deploy --project-name serene-lang "$site"
+      ${wrangler}/bin/wrangler pages deploy --project-name serene-lang ${self.website}
+
     '';
   };
 })

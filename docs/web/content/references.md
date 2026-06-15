@@ -75,7 +75,7 @@ Serene — across type theory, compilers, runtimes, and language design.
 
 ## Other languages
 - [Julia: A Fresh Approach toNumerical Computing](https://cn.julialang.org/assets/research/julia-fresh-approach-BEKS.pdf)
-  [The implementation of functional programming languages](https://simon.peytonjones.org/assets/pdfs/slpj-book-1987-2up-searchable.pdf)
+- [The implementation of functional programming languages](https://simon.peytonjones.org/assets/pdfs/slpj-book-1987-2up-searchable.pdf)
 
 ## Memory management
 - [Visualizing memory management in Golang](https://deepu.tech/memory-management-in-golang/)
