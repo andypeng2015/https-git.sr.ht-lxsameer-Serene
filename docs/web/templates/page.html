@@ -14,8 +14,10 @@
 {% if page.extra.mermaid %}
 <script type="module">
   import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+  import svgPanZoom from "https://esm.sh/svg-pan-zoom@3.6.2";
+
   mermaid.initialize({
-    startOnLoad: true,
+    startOnLoad: false,
     theme: "base",
     themeVariables: {
       primaryColor: "#f1eaf3",
@@ -27,9 +29,23 @@
     },
     // htmlLabels:false => labels are SVG <text>, not HTML, so the page's CSS
     // (.prose typography, Tailwind box-sizing) can't distort them.
-    // useMaxWidth:false => render at natural size; the container scrolls instead
-    // of shrinking wide diagrams (which made the text tiny).
-    flowchart: { useMaxWidth: false, htmlLabels: false, nodeSpacing: 45, rankSpacing: 55 },
+    flowchart: { htmlLabels: false, useMaxWidth: true, nodeSpacing: 45, rankSpacing: 55 },
+  });
+
+  // Render the diagrams, then let each one pan/zoom inside its fixed-height
+  // frame (svg-pan-zoom), so a wide diagram never forces the page to scroll.
+  await mermaid.run({ querySelector: ".mermaid" });
+  document.querySelectorAll(".mermaid svg").forEach((svg) => {
+    svg.style.width = "100%";
+    svg.style.height = "100%";
+    svg.style.maxWidth = "none";
+    svgPanZoom(svg, {
+      controlIconsEnabled: true,
+      fit: true,
+      center: true,
+      minZoom: 0.5,
+      maxZoom: 12,
+    });
   });
 </script>
 {% endif %}

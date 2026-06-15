@@ -30,7 +30,7 @@ core terms**, and a runtime those terms ultimately *run on*. The bridge between
 them is codegen plus a small ABI. The following diagram captures the big picture.
 
 {% mermaid() %}
-flowchart LR
+flowchart TD
   src(["Serene Source"]) --> parser
 
   subgraph FE["Front-end · lscz"]
@@ -42,7 +42,7 @@ flowchart LR
     end
   end
 
-  subgraph RT["Runtime · C · libserene.runtime.a"]
+  subgraph RT["Runtime"]
     direction TB
     subgraph JIT["JIT"]
       direction LR
@@ -61,13 +61,14 @@ flowchart LR
   llvm --> prog[/"Executable"/]
   ffi --> world(["World"])
 
-  classDef feBand fill:#eef3fb,stroke:#5b7fb0,color:#1f2937
-  classDef grBand fill:#dde8f7,stroke:#456a9e,color:#1f2937
-  classDef rtBand fill:#fbf3e6,stroke:#c98b3a,color:#241c10
-  classDef jitBand fill:#f3e2c7,stroke:#b5752a,color:#241c10
-  classDef hub fill:#e3f6ec,stroke:#2f9e63,color:#0f241a,stroke-width:2px
-  classDef proc fill:#ffffff,stroke:#64748b,color:#1f2937
-  classDef term fill:#f1f5f9,stroke:#475569,color:#1f2937
+  %% Serene palette: purple front-end bands, amber runtime bands, purple hub.
+  classDef feBand fill:#f1eaf3,stroke:#7c3a8f,color:#1d141f
+  classDef grBand fill:#e4d4ec,stroke:#5e246d,color:#1d141f
+  classDef rtBand fill:#fff3d6,stroke:#cf9526,color:#241c10
+  classDef jitBand fill:#ffe7b0,stroke:#b5752a,color:#241c10
+  classDef hub fill:#5e246d,stroke:#431950,color:#ffffff,stroke-width:2px
+  classDef proc fill:#ffffff,stroke:#7c3a8f,color:#1d141f
+  classDef term fill:#faf8fb,stroke:#6a5f6e,color:#1d141f
 
   class FE feBand
   class GR grBand
