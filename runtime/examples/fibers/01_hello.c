@@ -30,14 +30,13 @@
 #include <stdio.h>
 
 #include "serene/rt/context.h"
-#include "serene/rt/core.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/fiber.h"
 #include "serene/rt/mm/interface.h"
 
 // A fiber result has to be non-null. This sentinel stands in for a fiber that
 // produces no meaningful value.
-static srn_value_t ok;
+static int ok;
 
 static srn_fiber_result_t say_hello(srn_context_t *ctx, void *arg) {
   (void)ctx;

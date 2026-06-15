@@ -29,11 +29,13 @@
 #include <stdint.h>
 
 typedef struct srn_engine_t srn_engine_t;
+
+#ifdef SRN_WITH_SERENE
 typedef struct srn_error_t srn_error_t;
 typedef struct srn_namespace_t srn_namespace_t;
+#endif
 
 typedef size_t srn_block_id_t;
-
 typedef uintptr_t object_id_t;
 
 #define SRN_HASH_TYPE uint32_t
@@ -80,6 +82,7 @@ void srn_release(const srn_context_t *ctx, void *ptr);
 #define ALLOC(ctx, T)     (T *)srn_allocate(ctx, sizeof(T), alignof(T))
 #define ALLOCN(ctx, T, N) (T *)srn_allocate(ctx, sizeof(T) * (N), alignof(T))
 
+#ifdef SRN_WITH_SERENE
 // -----------------------------------------------------------------------------
 // Namespace operations
 // -----------------------------------------------------------------------------
@@ -92,3 +95,4 @@ srn_error_t *srn_context_register_namespace(srn_context_t *ctx,
 [[gnu::nonnull(1, 2)]]
 srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx,
                                             const char *name);
+#endif

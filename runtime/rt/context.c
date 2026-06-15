@@ -21,10 +21,13 @@
 #include "serene/rt/engine.h"
 #include "serene/rt/impl/hashmap.h"
 #include "serene/rt/mm/interface.h"
+#include "serene/utils.h"
+
+#ifdef SRN_WITH_SERENE
 #include "serene/rt/namespaces.h"
 #include "serene/rt/strings.h"
-#include "serene/utils.h"
-#include "string.h"
+#include <string.h>
+#endif
 
 #if defined(CTX_DEBUG)
 #define CTX_LOG(FMT, ...) DBG("CTX", FMT __VA_OPT__(, ) __VA_ARGS__)
@@ -76,6 +79,7 @@ void srn_release(const srn_context_t *ctx, void *ptr) {
   // This is just for future proofing
 }
 
+#ifdef SRN_WITH_SERENE
 srn_error_t *srn_context_register_namespace(srn_context_t *ctx, srn_namespace_t *ns) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(ns);
@@ -100,3 +104,4 @@ srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx, const char *name
   hmap_key_t k = {.data = (void *)name, .len = strlen(name)};
   return (srn_namespace_t *)hmap_lookup(ctx, &ctx->engine->namespaces, &k, nullptr);
 }
+#endif

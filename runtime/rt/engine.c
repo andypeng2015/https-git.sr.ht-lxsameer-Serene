@@ -18,16 +18,19 @@
 
 #include "serene/rt/engine.h"
 
-#include "serene/jit/jit.h"
 #include "serene/rt/context.h"
-#include "serene/rt/core.h"
-#include "serene/rt/errors.h"
 #include "serene/rt/fiber.h"
 #include "serene/rt/impl/hashmap.h"
-#include "serene/rt/keywords.h"
 #include "serene/rt/mm/interface.h"
-#include "serene/rt/strings.h"
 #include "serene/utils.h"
+
+#ifdef SRN_WITH_SERENE
+#include "serene/jit/jit.h"
+#include "serene/rt/core.h"
+#include "serene/rt/errors.h"
+#include "serene/rt/keywords.h"
+#include "serene/rt/strings.h"
+#endif
 
 #include <assert.h>
 #include <string.h>
@@ -98,9 +101,12 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
   // Just reserving 0..100 for any unpredicted needs
   engine->mm = mm;
 
+#ifdef SRN_WITH_SERENE
   engine->jit = srn_jit_make(mm);
+#endif
   engine->scheduler = srn_sched_init(engine);
 
+#ifdef SRN_WITH_SERENE
   // Both registries start empty. An empty hmap_t is just {.len = 0,
   // .root = nullptr} and matches what hmap_empty would return, so we can
   // initialize them inline without needing a context here.
@@ -108,6 +114,7 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
   srn_spinlock_init(&engine->ns_lock);
   engine->keywords = (hmap_t){.len = 0, .root = nullptr};
   srn_spinlock_init(&engine->keywords_lock);
+#endif
   atomic_init(&engine->object_id_counter, ENGINE_FIRST_OBJECT_ID);
 
   return engine;
@@ -116,7 +123,9 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
 void srn_engine_shutdown(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
   srn_sched_shutdown(engine->scheduler);
+#ifdef SRN_WITH_SERENE
   srn_jit_shutdown(engine->jit);
+#endif
 }
 
 srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len) {
@@ -130,6 +139,7 @@ srn_object_id_t srn_allocate_object_id(srn_engine_t *engine) {
   return atomic_fetch_add_explicit(&engine->object_id_counter, 1, memory_order_relaxed);
 }
 
+#ifdef SRN_WITH_SERENE
 srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata,
                                        const char *name) {
   PANIC_IF_NULL(ctx);
@@ -192,3 +202,4 @@ srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metad
   srn_spinlock_unlock(&engine->keywords_lock);
   return v;
 }
+#endif

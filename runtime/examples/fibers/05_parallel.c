@@ -33,12 +33,11 @@
 #include <stdio.h>
 
 #include "serene/rt/context.h"
-#include "serene/rt/core.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/fiber.h"
 #include "serene/rt/mm/interface.h"
 
-static srn_value_t ok;
+static int ok;
 
 #define FIBER_COUNT 1000
 #define WORKER_COUNT 4

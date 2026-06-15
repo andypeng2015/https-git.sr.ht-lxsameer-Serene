@@ -57,7 +57,9 @@ typedef struct srn_engine_t {
   /// Memory manager
   srn_mm_t *mm;
 
+#ifdef SRN_WITH_SERENE
   srn_jit_t *jit;
+#endif
 
   /// The fiber scheduler, set by srn_sched_init. It's here so any fiber can
   /// reach it through its context as fiber->ctx->engine->scheduler, which is
@@ -72,6 +74,7 @@ typedef struct srn_engine_t {
   /// well.
   srn_seed_t seed;
 
+#ifdef SRN_WITH_SERENE
   /// A hashmap that maps namespace names to their value. When operating on
   /// this map, e.g. inserting a namespace which will lead to a new `hmap_t`
   /// make sure to lock the spinlock.
@@ -83,6 +86,7 @@ typedef struct srn_engine_t {
   /// any lookup-then-insert.
   hmap_t keywords;
   srn_spinlock_t keywords_lock;
+#endif
 
 } srn_engine_t;
 
@@ -107,7 +111,7 @@ srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len);
 // -----------------------------------------------------------------------------
 // Keyword interning
 // -----------------------------------------------------------------------------
-
+#ifdef SRN_WITH_SERENE
 /// Return the canonical interned keyword value for `name`. If a keyword with
 /// the same name has been interned in this engine before, the same
 /// srn_value_t* is returned. Otherwise the value is built, registered in the
@@ -116,3 +120,4 @@ srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len);
 [[gnu::nonnull(1, 2)]] srn_value_t *
 srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata,
                           const char *name);
+#endif

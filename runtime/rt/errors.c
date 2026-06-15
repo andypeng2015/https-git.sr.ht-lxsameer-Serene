@@ -19,8 +19,11 @@
 #include "serene/rt/errors.h"
 
 #include "serene/rt/context.h"
-#include "serene/rt/core.h"
 #include "serene/utils.h"
+
+#ifdef SRN_WITH_SERENE
+#include "serene/rt/core.h"
+#endif
 
 srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag, const char *msg) {
   srn_error_t *err = ALLOC(ctx, srn_error_t);
@@ -30,6 +33,7 @@ srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag, cons
   return err;
 }
 
+#ifdef SRN_WITH_SERENE
 srn_value_t *srn_errors_make_error(srn_context_t *ctx, srn_metadata_t *metadata,
                                    srn_error_tag_t tag, const char *msg) {
   PANIC_IF_NULL(metadata);
@@ -43,3 +47,4 @@ srn_value_t *srn_errors_err_to_value(srn_context_t *ctx, srn_metadata_t *metadat
   PANIC_IF_NULL(ctx);
   return srn_value_make(ctx, VError, metadata, (void *)err);
 }
+#endif

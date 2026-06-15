@@ -1,3 +1,7 @@
+# Build the Serene language layer (value model, ABI, JIT, namespaces, keywords).
+# When disabled the library is just the substrate (memory manager, fibers, data
+# structures) with no LLVM dependency, usable outside the compiler.
+option('with-serene', type : 'feature', value : 'enabled')
 option('with-tests', type : 'feature', value : 'enabled')
 option('with-benchmarks', type : 'feature', value : 'disabled')
 option('with-labs', type : 'feature', value : 'disabled')

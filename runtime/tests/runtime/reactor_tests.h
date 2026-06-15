@@ -20,9 +20,19 @@
 
 #include "base.h"
 
-#include <liburing.h>
+// io_uring is Linux-only (liburing.h does not exist elsewhere), so the whole
+// smoke test is guarded to Linux. The consumer (main.c) only references
+// REACTOR_TESTS under the same guard.
+#if defined(__linux__)
 
-#define REACTOR_TESTS(X) X("io_uring::smoke", test_io_uring_smoke)
+// liburing.h references AT_FDCWD and id_t/idtype_t in its inline helpers but
+// does not include the headers that define them, so pull those in first.
+#  include <fcntl.h>
+#  include <liburing.h>
+#  include <sys/types.h>
+#  include <sys/wait.h>
+
+#  define REACTOR_TESTS(X) X("io_uring::smoke", test_io_uring_smoke)
 
 // Smoke test: liburing links, a ring initialises, and a no-op round-trips with
 // its user_data intact. This validates the io_uring dependency before the
@@ -59,3 +69,6 @@ static void test_io_uring_smoke() {
 
   io_uring_queue_exit(&ring);
 }
+#else
+#  define REACTOR_TESTS(X)
+#endif // defined(__linux__)

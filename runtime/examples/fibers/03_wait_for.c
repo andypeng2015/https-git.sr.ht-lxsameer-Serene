@@ -30,14 +30,13 @@
 #include <stdio.h>
 
 #include "serene/rt/context.h"
-#include "serene/rt/core.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/fiber.h"
 #include "serene/rt/mm/interface.h"
 
 // The worker reports a real result, so this example reads an actual payload out
 // of the returned value rather than a bare sentinel.
-static srn_value_t answer;
+static int answer;
 
 // Filled in main before the run, so the waiter knows which fiber to join.
 static srn_fiber_t *worker_fiber;

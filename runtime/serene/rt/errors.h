@@ -35,8 +35,11 @@
 #define ERROR_HEADER srn_error_t *maybe_error
 
 typedef struct srn_context_t srn_context_t;
+
+#ifdef SRN_WITH_SERENE
 typedef struct srn_value_t srn_value_t;
 typedef struct srn_metadata_t srn_metadata_t;
+#endif
 
 typedef enum srn_error_tag_t {
   ABSURD,
@@ -57,6 +60,7 @@ typedef struct srn_error_t {
 srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
                              const char *msg);
 
+#ifdef SRN_WITH_SERENE
 srn_value_t *srn_errors_err_to_value(srn_context_t *ctx,
                                      srn_metadata_t *metadata,
                                      srn_error_t *err);
@@ -65,5 +69,6 @@ srn_value_t *srn_errors_err_to_value(srn_context_t *ctx,
 /// used in Serene lang directly.
 srn_value_t *srn_errors_make_error(srn_context_t *ctx, srn_metadata_t *metadata,
                                    srn_error_tag_t tag, const char *msg);
+#endif
 
 #define ERR(ctx, err, msg) srn_errors_make(ctx, err, msg)

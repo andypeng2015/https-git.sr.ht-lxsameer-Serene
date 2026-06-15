@@ -22,7 +22,6 @@
 #include <stdint.h>
 
 #include "base.h"
-#include "serene/rt/core.h"
 #include "serene/rt/fiber.h"
 
 #define FIBER_TESTS(X)                                                        \
@@ -125,7 +124,7 @@ static void test_fiber_switch() {
 
 // A shared non-null return value: the launcher rejects a null entry result, and
 // these tests do not inspect the payload, only that a fiber ran and finished.
-static srn_value_t fiber_ok_value;
+static int fiber_ok_value;
 
 // fiber::sched::run -- spawn N fibers, each bumps a counter and returns. After
 // srn_sched_run drains the queue every fiber must have run once and reached
@@ -408,9 +407,9 @@ static void test_fiber_sched_double_wake() {
 // fiber::sched::wait_for -- the caller blocks until the target finishes and
 // reads its result. The waiter runs first and parks. The target runs later,
 // finishes, and the DONE handling wakes the waiter.
-static srn_value_t fiber_wf_result;  // the target's result
-static srn_fiber_t *fiber_wf_target; // set before the run
-static srn_value_t *fiber_wf_seen;   // what the waiter read
+static int fiber_wf_result;              // the target's result
+static srn_fiber_t *fiber_wf_target;     // set before the run
+static srn_fiber_result_t fiber_wf_seen; // what the waiter read
 
 static srn_fiber_result_t fiber_wf_target_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);

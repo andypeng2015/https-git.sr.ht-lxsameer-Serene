@@ -19,16 +19,27 @@
 // Uncomment only if you want to run a debugger on the tests binary
 #define TEST_NO_FORK
 
+#if !defined(_WIN32)
+#ifndef _POSIX_C_SOURCE
+#define _POSIX_C_SOURCE 200809L
+#endif
+#endif
+
 #include "base.h"
-#include "context_tests.h"
 #include "fiber_tests.h"
 #include "hashmap_tests.h"
 #include "mm_tests.h"
-#include "ns_tests.h"
 #include "reactor_tests.h"
 #include "seq_tests.h"
+
+// The value model and its dependents are only built with the Serene layer, so
+// their tests are too.
+#ifdef SRN_WITH_SERENE
+#include "context_tests.h"
+#include "ns_tests.h"
 #include "symbol_tests.h"
 #include "value_tests.h"
+#endif
 
 #if defined(SERENE_TESTS)
 hmap_hash_t hmap_hash(srn_context_t *ctx, const void *k, size_t len) {
@@ -44,8 +55,16 @@ hmap_hash_t hmap_hash(srn_context_t *ctx, const void *k, size_t len) {
 #endif
 
 TEST_LIST = {
-    MM_TESTS(ENTRY),      CTX_TESTS(ENTRY),    FIBER_TESTS(ENTRY),
-    REACTOR_TESTS(ENTRY), SEQ_TESTS(ENTRY),    HMAP_TESTS(ENTRY),
-    NS_TESTS(ENTRY),      SYMBOL_TESTS(ENTRY), VALUE_TESTS(ENTRY){NULL, NULL},
-
+    MM_TESTS(ENTRY),
+    FIBER_TESTS(ENTRY),
+    SEQ_TESTS(ENTRY),
+    HMAP_TESTS(ENTRY),
+    REACTOR_TESTS(ENTRY),
+#ifdef SRN_WITH_SERENE
+    CTX_TESTS(ENTRY),
+    NS_TESTS(ENTRY),
+    SYMBOL_TESTS(ENTRY),
+    VALUE_TESTS(ENTRY)
+#endif
+        {NULL, NULL},
 };

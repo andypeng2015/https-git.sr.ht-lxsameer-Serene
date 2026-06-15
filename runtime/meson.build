@@ -96,14 +96,29 @@ endif
 pkg = import('pkgconfig')
 fs = import('fs')
 
+# Whether to build the Serene language layer (value model, ABI, JIT, namespaces,
+# keywords) on top of the substrate. When off, the library is just the substrate
+# (memory manager, fibers, data structures) and needs no LLVM.
+serene_enabled = get_option('with-serene').allowed()
+if serene_enabled
+  add_project_arguments('-DSRN_WITH_SERENE', language: ['c', 'cpp'])
+endif
+
 # Dependencies
-llvm_dep = dependency(
-  'llvm',
-  static :  false,
-  method : 'config-tool',
-  version : '>=20.0',
-  modules : ['support', 'core', 'orcjit', 'target', 'asmprinter', 'codegen', 'x86']
-)
+deps = []
+
+# LLVM backs the JIT and the value model, so it is pulled in only for the Serene
+# language layer.
+if serene_enabled
+  llvm_dep = dependency(
+    'llvm',
+    static :  false,
+    method : 'config-tool',
+    version : '>=20.0',
+    modules : ['support', 'core', 'orcjit', 'target', 'asmprinter', 'codegen', 'x86']
+  )
+  deps += llvm_dep
+endif
 
 readline_dep = dependency(
   'readline',
@@ -112,11 +127,6 @@ readline_dep = dependency(
   include_type: 'system',
   required : true,
 )
-
-# Collect all dependencies
-deps = [
-  llvm_dep,
-]
 
 # io_uring, via liburing -- Linux only. It is the preferred reactor backend on
 # Linux. Other platforms use a different backend (kqueue, IOCP), so liburing is
@@ -139,31 +149,39 @@ configure_file(
 
 runtime_include_path = include_directories('.')
 
+# Substrate: memory manager, fibers, data structures, the engine/context
+# backbone, and utils. No value model, no LLVM. Always built.
 runtime_files = files(
-  'rt/abi.c',
   'rt/engine.c',
   'rt/context.c',
   'rt/errors.c',
-  'rt/namespaces.c',
-  'rt/strings.c',
-  'rt/symbols.c',
-  'rt/protocols.c',
-  'rt/core.c',
-  'rt/lists.c',
-  'rt/keywords.c',
-  'rt/seqs.c',
-  'rt/maps.c',
-  'rt/print.c',
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
   'rt/mm/default.c',
   'rt/fiber/fiber.c',
   'rt/fiber/scheduler.c',
   'rt/fiber/platform/stack_posix.c',
-  'jit/jit.c',
   'utils.c',
-
 )
+
+# Serene language layer: the value model, ABI, JIT, namespaces, keywords. Built
+# only when with-serene is enabled.
+if serene_enabled
+  runtime_files += files(
+    'rt/abi.c',
+    'rt/namespaces.c',
+    'rt/strings.c',
+    'rt/symbols.c',
+    'rt/protocols.c',
+    'rt/core.c',
+    'rt/lists.c',
+    'rt/keywords.c',
+    'rt/seqs.c',
+    'rt/maps.c',
+    'rt/print.c',
+    'jit/jit.c',
+  )
+endif
 
 
 # Architecture-specific fiber pieces, selected by CPU family: the swap and
@@ -286,8 +304,14 @@ summary({
 
 # Dependencies
 summary({
+  'Serene layer'      : serene_enabled,
   'pthread'           : thread_dep,
-  'LLVM'              : llvm_dep.name(),
   'readline'          : readline_dep,
-  'LLVM version'      : llvm_dep.version(),
 }, section: 'Dependencies')
+
+if serene_enabled
+  summary({
+    'LLVM'            : llvm_dep.name(),
+    'LLVM version'    : llvm_dep.version(),
+  }, section: 'Dependencies')
+endif
