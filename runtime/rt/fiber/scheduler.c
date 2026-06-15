@@ -960,7 +960,7 @@ static bool wait_for_park(srn_fiber_t *self, void *arg) {
   return true;
 }
 
-srn_value_t *srn_fiber_wait_for(srn_fiber_t *target) {
+srn_fiber_result_t srn_fiber_wait_for(srn_fiber_t *target) {
   PANIC_IF_NULL(target);
   PANIC_IF(target == srn_fiber_current(), "srn_fiber_wait_for: a fiber cannot wait for itself");
 

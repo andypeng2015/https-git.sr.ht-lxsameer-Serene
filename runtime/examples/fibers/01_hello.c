@@ -23,9 +23,9 @@
 // scheduler the engine already created, spawn one fiber, then run the scheduler
 // until the work drains.
 //
-// A fiber's entry has the shape `srn_value_t *(srn_context_t *, void *)`. It
-// returns a non-null value as its result. The launcher rejects a null result,
-// so a fiber with nothing to report returns a shared sentinel.
+// A fiber's entry has the shape `srn_fiber_result_t (srn_context_t *, void *)`.
+// It returns a non-null result. The launcher rejects a null result, so a fiber
+// with nothing to report returns the address of a shared sentinel.
 
 #include <stdio.h>
 
@@ -39,7 +39,7 @@
 // produces no meaningful value.
 static srn_value_t ok;
 
-static srn_value_t *say_hello(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t say_hello(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
   printf("hello from a fiber\n");

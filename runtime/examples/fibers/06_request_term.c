@@ -48,14 +48,14 @@ static srn_value_t ok;
 
 static atomic_int tasks_ran;
 
-static srn_value_t *task(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t task(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
   atomic_fetch_add(&tasks_ran, 1);
   return &ok;
 }
 
-static srn_value_t *controller(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t controller(srn_context_t *ctx, void *arg) {
   (void)ctx;
   // The scheduler arrives through the argument, so the controller can act on it.
   srn_scheduler_t *sched = arg;

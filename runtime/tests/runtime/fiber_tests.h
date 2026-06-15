@@ -132,7 +132,7 @@ static srn_value_t fiber_ok_value;
 // DONE, with its result recorded.
 static int fiber_run_counter;
 
-static srn_value_t *fiber_run_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_run_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   fiber_run_counter++;
@@ -174,7 +174,7 @@ static void test_fiber_sched_run() {
 static int fiber_yield_log[4];
 static int fiber_yield_n;
 
-static srn_value_t *fiber_yield_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_yield_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   int id = (int)(intptr_t)arg;
   for (int i = 0; i < 2; i++) {
@@ -236,7 +236,7 @@ static bool fiber_mbox_park(srn_fiber_t *self, void *arg) {
   return true;
 }
 
-static srn_value_t *fiber_consumer_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_consumer_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   srn_fiber_suspend(fiber_mbox_park, &fiber_mbox);
@@ -244,7 +244,7 @@ static srn_value_t *fiber_consumer_entry(srn_context_t *ctx, void *arg) {
   return &fiber_ok_value;
 }
 
-static srn_value_t *fiber_producer_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_producer_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   fiber_mbox.value     = 42;
@@ -315,7 +315,7 @@ static bool fiber_stuck_park(srn_fiber_t *self, void *arg) {
   return true; // stay parked, with no waker
 }
 
-static srn_value_t *fiber_stuck_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_stuck_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   srn_fiber_suspend(fiber_stuck_park, nullptr); // never readied
@@ -360,7 +360,8 @@ static bool fiber_dwake_park(srn_fiber_t *self, void *arg) {
   return true;
 }
 
-static srn_value_t *fiber_dwake_consumer_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_dwake_consumer_entry(srn_context_t *ctx,
+                                                     void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   srn_fiber_suspend(fiber_dwake_park, nullptr);
@@ -368,7 +369,8 @@ static srn_value_t *fiber_dwake_consumer_entry(srn_context_t *ctx, void *arg) {
   return &fiber_ok_value;
 }
 
-static srn_value_t *fiber_dwake_producer_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_dwake_producer_entry(srn_context_t *ctx,
+                                                     void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   fiber_dwake_signalled = true;
@@ -410,13 +412,13 @@ static srn_value_t fiber_wf_result;  // the target's result
 static srn_fiber_t *fiber_wf_target; // set before the run
 static srn_value_t *fiber_wf_seen;   // what the waiter read
 
-static srn_value_t *fiber_wf_target_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_wf_target_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   return &fiber_wf_result;
 }
 
-static srn_value_t *fiber_wf_waiter_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_wf_waiter_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   fiber_wf_seen = srn_fiber_wait_for(fiber_wf_target);
@@ -469,7 +471,8 @@ static void test_fiber_sched_wait_for_done() {
 // them wake and read its result once it finishes.
 static int fiber_wf_woke;
 
-static srn_value_t *fiber_wf_counting_waiter(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_wf_counting_waiter(srn_context_t *ctx,
+                                                   void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   if (srn_fiber_wait_for(fiber_wf_target) == &fiber_wf_result) {
@@ -507,7 +510,7 @@ static void test_fiber_sched_wait_for_many() {
 // srn_sched_run return.
 static atomic_int fiber_mt_counter;
 
-static srn_value_t *fiber_mt_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_mt_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   atomic_fetch_add(&fiber_mt_counter, 1);
@@ -540,7 +543,7 @@ static void test_fiber_sched_mt_run() {
 // path under contention. The counter totals every round of every fiber.
 static atomic_int fiber_mt_yield_counter;
 
-static srn_value_t *fiber_mt_yield_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_mt_yield_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   int rounds = (int)(intptr_t)arg;
   for (int i = 0; i < rounds; i++) {
@@ -579,7 +582,7 @@ static void test_fiber_sched_mt_yield() {
 // teardown is clean.
 static atomic_int fiber_stop_rounds;
 
-static srn_value_t *fiber_stopper_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_stopper_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   srn_scheduler_t *sched = arg;
   for (int i = 0; i < 3; i++) {
@@ -590,7 +593,7 @@ static srn_value_t *fiber_stopper_entry(srn_context_t *ctx, void *arg) {
   return &fiber_ok_value;
 }
 
-static srn_value_t *fiber_pending_entry(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t fiber_pending_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   // Never reached: the stopper ends the run first. It adds a large amount, so

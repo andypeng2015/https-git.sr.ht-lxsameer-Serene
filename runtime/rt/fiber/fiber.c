@@ -159,7 +159,7 @@ static void srn_fiber_launcher(void *fiber_ptr) {
   srn_fiber_on_entry(srn_fiber_worker_loop());
   // The worker loop already set the state to RUNNING before switching in, for
   // both the first run and every resume, so it is not set again here.
-  srn_value_t *v = fiber->entry(fiber->ctx, fiber->arg);
+  srn_fiber_result_t v = fiber->entry(fiber->ctx, fiber->arg);
   PANIC_IF_NULL(v);
   fiber->result = v;
   fiber->state = SRN_FIBER_DONE;

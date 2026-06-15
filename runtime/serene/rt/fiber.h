@@ -107,9 +107,14 @@
 
 typedef struct srn_engine_t srn_engine_t;
 typedef struct srn_context_t srn_context_t;
-typedef struct srn_value_t srn_value_t;
 typedef struct srn_fiber_t srn_fiber_t;
 typedef struct srn_scheduler_t srn_scheduler_t;
+
+// What a fiber's entry produces, type-erased. It is an alias for `void *`, so
+// the fiber subsystem carries no dependency on the value model. A caller that
+// runs fibers over Serene values casts to and from its own type at the
+// boundary.
+typedef void *srn_fiber_result_t;
 
 #define srn_fiber_get_scheduler_m(fiber) fiber->ctx->engine->scheduler
 
@@ -191,7 +196,7 @@ typedef enum srn_fiber_state_e : uint8_t {
 /// fibers, at which point it adopts the Serene ABI.
 /// TODO(lxsameer): Should we support two types of entry functions? one
 /// for C calling convention and one for FastC?
-typedef srn_value_t *(*srn_fiber_entry_t)(srn_context_t *ctx, void *arg);
+typedef srn_fiber_result_t (*srn_fiber_entry_t)(srn_context_t *ctx, void *arg);
 
 /// Suspend commit callback. The worker routine runs it on its own side once the
 /// fiber has switched out. It registers `self` with whatever will wake it and
@@ -213,10 +218,9 @@ struct srn_fiber_t {
   srn_context_t *ctx;
   srn_fiber_entry_t entry;
   void *arg;
-  /// Set when state reaches SRN_FIBER_DONE
-  /// TODO(lxsameer): srn_value_t* here is just a placeholder. We need to decide
-  /// on the shape of the result.
-  srn_value_t *result;
+  /// Set when state reaches SRN_FIBER_DONE. Type-erased (see
+  /// srn_fiber_result_t), the caller interprets it.
+  srn_fiber_result_t result;
 
   /// While this fiber is suspending, the commit the worker routine runs once
   /// the fiber is off the stack, to publish it to its waker (see
@@ -344,7 +348,7 @@ void srn_fiber_yield(void);
 [[gnu::nonnull(1)]] void srn_fiber_ready(srn_fiber_t *fiber);
 
 /// Block the calling fiber until `target` finishes, then return its result.
-[[gnu::nonnull(1)]] srn_value_t *srn_fiber_wait_for(srn_fiber_t *target);
+[[gnu::nonnull(1)]] srn_fiber_result_t srn_fiber_wait_for(srn_fiber_t *target);
 
 /// The fiber currently running on this os thread (the bootstrap fiber if none).
 srn_fiber_t *srn_fiber_current(void);

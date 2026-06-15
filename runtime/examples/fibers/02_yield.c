@@ -37,7 +37,7 @@
 
 static srn_value_t ok;
 
-static srn_value_t *counter(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t counter(srn_context_t *ctx, void *arg) {
   (void)ctx;
   // The argument carries the fiber's label, passed as a small integer.
   long id = (long)(intptr_t)arg;

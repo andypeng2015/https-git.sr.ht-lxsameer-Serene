@@ -65,7 +65,7 @@ static bool park_on_empty(srn_fiber_t *self, void *arg) {
   return true;
 }
 
-static srn_value_t *consumer(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t consumer(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
   printf("consumer: waiting for a value\n");
@@ -74,7 +74,7 @@ static srn_value_t *consumer(srn_context_t *ctx, void *arg) {
   return &ok;
 }
 
-static srn_value_t *producer(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t producer(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
   mailbox.value = 42;

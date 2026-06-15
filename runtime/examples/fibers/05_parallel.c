@@ -45,7 +45,7 @@ static srn_value_t ok;
 
 static atomic_int total;
 
-static srn_value_t *increment(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t increment(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
   // The one piece of shared state. An atomic add is safe from any worker.

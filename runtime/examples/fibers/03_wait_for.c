@@ -42,18 +42,18 @@ static srn_value_t answer;
 // Filled in main before the run, so the waiter knows which fiber to join.
 static srn_fiber_t *worker_fiber;
 
-static srn_value_t *worker(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t worker(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
   printf("worker: computing\n");
   return &answer;
 }
 
-static srn_value_t *waiter(srn_context_t *ctx, void *arg) {
+static srn_fiber_result_t waiter(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
   printf("waiter: blocking on the worker\n");
-  srn_value_t *result = srn_fiber_wait_for(worker_fiber);
+  srn_fiber_result_t result = srn_fiber_wait_for(worker_fiber);
   printf("waiter: worker produced %s\n",
          result == &answer ? "the expected value" : "an unexpected value");
   return &answer;
