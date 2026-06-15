@@ -214,10 +214,24 @@ runtime = static_library(
   include_directories: runtime_include_path,
 )
 
+# Install the public headers so a consumer can `#include "serene/rt/..."`. They
+# land under ${includedir}/serene, which the pkg-config Cflags point at.
+install_subdir(
+  'serene',
+  install_dir : get_option('includedir'),
+)
+
+# `SRN_WITH_SERENE` changes the srn_engine_t layout and gates parts of the public
+# API in the installed headers, so a consumer MUST compile with the same setting
+# the library was built with. Export it from the package when the layer is on.
+serene_pc_cflags = serene_enabled ? ['-DSRN_WITH_SERENE'] : []
+
 pkg.generate(
   runtime,
-  name: 'serene.runtime',
-  version: version,
+  name : 'serene.runtime',
+  description : 'Serene runtime',
+  version : version,
+  extra_cflags : serene_pc_cflags,
 )
 
 # AddressSanitizer-instrumented variant of the runtime, compiled with ASan
@@ -240,8 +254,10 @@ if get_option('asan-runtime').enabled()
 
   pkg.generate(
     runtime_asan,
-    name: 'serene.runtime.asan',
-    version: version,
+    name : 'serene.runtime.asan',
+    description : 'AddressSanitizer-instrumented Serene runtime. Link into ASan-built programs.',
+    version : version,
+    extra_cflags : serene_pc_cflags,
   )
 endif
 
