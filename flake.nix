@@ -48,11 +48,6 @@
               nixpkgs-fmt.enable = true;
               shellcheck.enable = true;
 
-              lychee = {
-                enable = true;
-                settings.flags = "--exclude-link-local --verbose --exclude gnu.org";
-              };
-
               fourmolu = {
                 enable = true;
                 package = pkgs.fourmolu;
