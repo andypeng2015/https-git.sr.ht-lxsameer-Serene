@@ -181,6 +181,7 @@
           rlwrap
           tests
           linuxPackages.perf
+          doxygen
         ]
         # liburing is Linux only -- it is the preferred reactor backend there.
         ++ lib.optionals stdenv.isLinux [ liburing liburing.dev ]

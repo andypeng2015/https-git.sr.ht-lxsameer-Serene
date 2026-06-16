@@ -72,6 +72,7 @@ DISABLE_INDEX          = NO
 FULL_SIDEBAR           = YES
 HTML_COLORSTYLE        = LIGHT
 HTML_HEADER            = doxygen/header.html
+HTML_FOOTER            = doxygen/footer.html
 HTML_EXTRA_STYLESHEET  = doxygen-awesome-css/doxygen-awesome.css \
                          doxygen-awesome-css/doxygen-awesome-sidebar-only.css
 HTML_EXTRA_FILES       = doxygen-awesome-css/doxygen-awesome-fragment-copy-button.js \
