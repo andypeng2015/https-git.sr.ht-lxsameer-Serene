@@ -48,7 +48,7 @@ typedef struct mm_64k {
 } mm_64k;
 
 static inline size_t padding(size_t size, size_t align) {
-  return (align - (size & align - 1U)) & (align - 1);
+  return (align - (size & (align - 1U))) & (align - 1);
 }
 
 static void test_mm_allocation() {

@@ -50,14 +50,21 @@ runtime_tests = executable(
 # AddressSanitizer one so every build produces both. TSan cannot be combined with
 # the project's default AddressSanitizer build, so this target overrides
 # b_sanitize for itself alone. Run it as runtime-tests-tsan.
-runtime_tests_tsan = executable(
-  'runtime-tests-tsan',
-  test_files,
-  runtime_files,
-  c_args: test_c_args,
-  dependencies: deps,
-  link_args: test_link_args,
-  include_directories: test_incs,
-  install: false,
-  override_options: ['b_lto=false', 'b_sanitize=thread'],
-)
+#
+# Clang only: GCC's ThreadSanitizer cannot instrument the standalone
+# `atomic_thread_fence` calls in the work-stealing deque (it errors with -Wtsan),
+# while Clang's TSan supports them. This is a development-only target, so building
+# it under Clang is enough.
+if cc.get_id() == 'clang'
+  runtime_tests_tsan = executable(
+    'runtime-tests-tsan',
+    test_files,
+    runtime_files,
+    c_args: test_c_args,
+    dependencies: deps,
+    link_args: test_link_args,
+    include_directories: test_incs,
+    install: false,
+    override_options: ['b_lto=false', 'b_sanitize=thread'],
+  )
+endif

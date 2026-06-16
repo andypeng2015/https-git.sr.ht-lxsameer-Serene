@@ -55,6 +55,17 @@ if cc.has_argument('-Wtype-safety')
   c_args += ['-Wtype-safety']
 endif
 
+# GCC flags comparing a `[[gnu::nonnull]]` argument to null (-Wnonnull-compare),
+# but the runtime deliberately keeps a defensive PANIC_IF_NULL guard on such
+# parameters. Clang does not warn here, so this is GCC-only.
+#
+# We need to check those null values, since we will reach out to the runtime
+# code via a JITed code paths, so the compiler directives won't help
+# us there.
+if cc.get_id() == 'gcc'
+  c_args += ['-Wno-nonnull-compare']
+endif
+
 cpp_args = [
   '-fno-rtti',
   '-fno-builtin-strlen',
@@ -120,21 +131,21 @@ if serene_enabled
   deps += llvm_dep
 endif
 
-readline_dep = dependency(
-  'readline',
-  # TODO: build a static readline
-  # static : true,
-  include_type: 'system',
-  required : true,
-)
+# readline_dep = dependency(
+#   'readline',
+#   # TODO: build a static readline
+#   # static : true,
+#   include_type: 'system',
+#   required : true,
+# )
 
-# io_uring, via liburing -- Linux only. It is the preferred reactor backend on
-# Linux. Other platforms use a different backend (kqueue, IOCP), so liburing is
-# only required, and only linked, on Linux.
-if host_machine.system() == 'linux'
-  uring_dep = dependency('liburing', method: 'pkg-config')
-  deps += uring_dep
-endif
+# # io_uring, via liburing -- Linux only. It is the preferred reactor backend on
+# # Linux. Other platforms use a different backend (kqueue, IOCP), so liburing is
+# # only required, and only linked, on Linux.
+# if host_machine.system() == 'linux'
+#   uring_dep = dependency('liburing', method: 'pkg-config')
+#   deps += uring_dep
+# endif
 
 include_directories('.')
 
@@ -322,7 +333,6 @@ summary({
 summary({
   'Serene layer'      : serene_enabled,
   'pthread'           : thread_dep,
-  'readline'          : readline_dep,
 }, section: 'Dependencies')
 
 if serene_enabled

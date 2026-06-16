@@ -29,10 +29,7 @@
 
 #include <stdio.h>
 
-#include "serene/rt/context.h"
-#include "serene/rt/engine.h"
-#include "serene/rt/fiber.h"
-#include "serene/rt/mm/interface.h"
+#include <serene/runtime.h>
 
 // A fiber result has to be non-null. This sentinel stands in for a fiber that
 // produces no meaningful value.

@@ -13,13 +13,10 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-{ lib, version, callPackage, mps, llvmPackages_latest }:
+{ lib, version, callPackage, llvmPackages_latest, buildSerene }:
 lib.fix (self: {
-  mps = callPackage ./mps { };
-  gc = callPackage ./boehmgc.nix { };
   serene = callPackage ./serene.nix {
-    inherit (self) gc mps;
-    inherit version;
+    inherit version buildSerene;
     llvmPackages = llvmPackages_latest;
   };
 })

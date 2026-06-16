@@ -36,10 +36,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 
-#include "serene/rt/context.h"
-#include "serene/rt/engine.h"
-#include "serene/rt/fiber.h"
-#include "serene/rt/mm/interface.h"
+#include <serene/runtime.h>
 
 static int ok;
 
@@ -56,7 +53,8 @@ static srn_fiber_result_t task(srn_context_t *ctx, void *arg) {
 
 static srn_fiber_result_t controller(srn_context_t *ctx, void *arg) {
   (void)ctx;
-  // The scheduler arrives through the argument, so the controller can act on it.
+  // The scheduler arrives through the argument, so the controller can act on
+  // it.
   srn_scheduler_t *sched = arg;
   printf("controller: stopping the scheduler before the tasks run\n");
   srn_sched_stop(sched);
@@ -89,11 +87,11 @@ int main(void) {
   printf("the rest were left queued and are reclaimed at shutdown\n");
 
   // Teardown order matters once a run stops with work still queued. The unrun
-  // tasks are still on the scheduler's registry, yet their fiber structs live in
-  // this context's blocks. srn_engine_shutdown reaps the scheduler, walking that
-  // registry, so it has to run before the context that owns those structs is
-  // released. The examples that drain every fiber leave an empty registry, so
-  // the order does not matter for them.
+  // tasks are still on the scheduler's registry, yet their fiber structs live
+  // in this context's blocks. srn_engine_shutdown reaps the scheduler, walking
+  // that registry, so it has to run before the context that owns those structs
+  // is released. The examples that drain every fiber leave an empty registry,
+  // so the order does not matter for them.
   srn_engine_shutdown(engine);
   srn_context_release(ctx);
   srn_mm_shutdown(mm);

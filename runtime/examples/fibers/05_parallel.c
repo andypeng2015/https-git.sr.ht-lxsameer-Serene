@@ -32,10 +32,7 @@
 #include <stdatomic.h>
 #include <stdio.h>
 
-#include "serene/rt/context.h"
-#include "serene/rt/engine.h"
-#include "serene/rt/fiber.h"
-#include "serene/rt/mm/interface.h"
+#include <serene/runtime.h>
 
 static int ok;
 

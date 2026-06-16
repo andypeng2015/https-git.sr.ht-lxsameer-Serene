@@ -35,15 +35,23 @@
         let
           version = builtins.readFile "${../.version}";
 
-          derivations = pkgs.callPackage ./src/nix/derivations { inherit version; };
-          sereneFor = platform: (pkgs.pkgsCross.${platform}.callPackage ./src/nix/derivations { inherit version; }).serene;
+          # derivations = pkgs.callPackage ./src/nix/derivations { inherit version; };
+          # sereneFor = platform: (pkgs.pkgsCross.${platform}.callPackage ./src/nix/derivations { inherit version; }).serene;
+          runtime-only = pkgs.callPackage ./nix/derivations/serene.nix {
+            inherit version;
+            buildSerene = false;
+          };
+
         in
         {
           devShells.default = self'.devShells.clang;
-          packages.default = derivations.serene;
-          packages.risc64 = sereneFor "riscv64";
-          packages.x86_64-windows = sereneFor "x86_64-windows";
-          packages.api-docs = pkgs.callPackage ./nix/doxygen.nix { inherit version; };
+          # packages.default = derivations.serene;
+          # packages.risc64 = sereneFor "riscv64";
+          # packages.x86_64-windows = sereneFor "x86_64-windows";
+          packages.runtime = runtime-only;
+          packages.api-docs = pkgs.callPackage ./nix/doxygen.nix {
+            inherit version;
+          };
         };
     };
 }

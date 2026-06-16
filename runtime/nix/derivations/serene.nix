@@ -13,33 +13,32 @@
 #
 # You should have received a copy of the GNU General Public License
 # along with this program.  If not, see <https://www.gnu.org/licenses/>.
-{ stdenv
+{ lib
+, stdenv
 , meson
 , ninja
 , cmake
 , pkg-config
 , version
-, mps
 , llvmPackages
-, gc
+, buildSerene ? true
 }:
 stdenv.mkDerivation {
   inherit version;
   pname = "serene-runtime";
 
-  src = ./../../..;
+  src = ./../..;
 
   nativeBuildInputs = [
     meson
     ninja
     cmake
     pkg-config
+  ] ++ lib.optionals buildSerene [
     llvmPackages.libllvm
   ];
 
-  buildInputs = [
-    gc
-    mps
+  buildInputs = lib.optionals buildSerene [
     llvmPackages.libllvm
     llvmPackages.llvm
   ];
@@ -54,5 +53,7 @@ stdenv.mkDerivation {
     "-Db_pgo=off"
     "-Db_lto_mode=thin"
     "-Dwith-tests=enabled"
+    "-Dwith-examples=enabled"
+    "-Dwith-serene=${if buildSerene then "enabled" else "disabled"}"
   ];
 }

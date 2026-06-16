@@ -20,8 +20,9 @@
 //
 // Fibers are cooperative. A fiber keeps the thread until it gives it up, and
 // `srn_fiber_yield` is the polite way to do that: the running fiber goes to the
-// back of the ready queue and the next ready fiber runs. There is no preemption,
-// so a fiber that never yields and never finishes would hold the worker forever.
+// back of the ready queue and the next ready fiber runs. There is no
+// preemption, so a fiber that never yields and never finishes would hold the
+// worker forever.
 //
 // Three fibers each count to three, yielding after every step. Running on a
 // single worker, they take turns. The printed order makes the interleaving
@@ -29,10 +30,7 @@
 
 #include <stdio.h>
 
-#include "serene/rt/context.h"
-#include "serene/rt/engine.h"
-#include "serene/rt/fiber.h"
-#include "serene/rt/mm/interface.h"
+#include <serene/runtime.h>
 
 static int ok;
 

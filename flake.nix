@@ -87,6 +87,7 @@
 
           packages = {
             inherit (docs) report website deploy;
+            inherit (inputs.runtime.outputs.packages.${system}) runtime;
           };
 
           checks = { };

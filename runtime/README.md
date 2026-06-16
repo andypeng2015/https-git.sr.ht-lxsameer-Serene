@@ -14,6 +14,8 @@ The runtime builds with [Meson](https://mesonbuild.com) and a C23 compiler
 (Clang or GCC). A Nix flake pins every dependency, so the easiest path is:
 
 ```sh
+nix build '.#runtime'          # To build the stand alone runtime
+# or
 nix develop ./runtime          # drops you into a shell with the toolchain + deps
 meson setup build runtime
 meson compile -C build
@@ -62,10 +64,7 @@ A minimal program that runs one fiber (works against a substrate-only build):
 ```c
 #include <stdio.h>
 
-#include <serene/rt/context.h>
-#include <serene/rt/engine.h>
-#include <serene/rt/fiber.h>
-#include <serene/rt/mm/interface.h>
+#include <serene/runtime.h>
 
 static int ok;  // a fiber result must be non-null
 

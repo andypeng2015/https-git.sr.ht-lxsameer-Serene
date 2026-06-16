@@ -29,10 +29,7 @@
 
 #include <stdio.h>
 
-#include "serene/rt/context.h"
-#include "serene/rt/engine.h"
-#include "serene/rt/fiber.h"
-#include "serene/rt/mm/interface.h"
+#include <serene/runtime.h>
 
 // The worker reports a real result, so this example reads an actual payload out
 // of the returned value rather than a bare sentinel.
