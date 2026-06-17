@@ -88,7 +88,7 @@ Imports form a directed acyclic graph (DAG):
 
 === Import Forms
 
-All imports have the same basic forms as before:
+Imports take these forms:
 
 ```lisp
 (import data.list)               ; Import with prefix

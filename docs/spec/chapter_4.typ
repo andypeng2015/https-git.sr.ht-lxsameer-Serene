@@ -281,31 +281,3 @@ This ensures that:
 1. Type checking does not affect runtime behavior
 2. Type erasure preserves operational semantics
 3. Well-typed programs don't get stuck
-
-== Implementation Considerations
-
-=== JIT Compilation
-
-During type checking, expressions can be JIT-compiled for fast normalization:
-- Compile $e$ to native code
-- Execute to get normal form
-- Reify back to term representation
-
-=== Closure Representation
-
-At runtime, closures capture their environment:
-
-```
-Closure = {
-  code: Function,
-  env: Environment
-}
-```
-
-=== Pattern Matching Compilation
-
-Pattern matches compile to decision trees:
-1. Test constructor tags
-2. Branch to appropriate case
-3. Extract fields
-4. Bind pattern variables

@@ -1,4 +1,4 @@
-= ABI Specification (Implementation specific)
+= ABI Specification
 
 TL;DR: #link("https://llvm.org/docs/LangRef.html#calling-conventions")[FastCC] is the choice of calling convention for Serene.
 
@@ -98,20 +98,12 @@ This applies a Lisp closure from C, calling its `fastcc` code pointer internally
 - All heap objects are 8-byte aligned; low 3 bits are free for tagging.
 - `Value` = `uint64_t` with tagging as per runtime specification.
 
-== 8. Tail-Call Verification Test
+== 8. Tail-Call Guarantee
 
-Implement and run a simple function to confirm `musttail` works correctly:
+A call in syntactic tail position does not grow stack depth; the
+implementation is required to emit it as a tail call.
 
-```lisp
-(defun loop (n)
-  (if (= n 0)
-      0
-      (loop (- n 1))))
-```
-
-The generated IR should not grow stack depth for large `n`.
-
-== 9. Frozen Decisions
+== 9. Decisions
 
 #table(
   columns: (auto, auto),

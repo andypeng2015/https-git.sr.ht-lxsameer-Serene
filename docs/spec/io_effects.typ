@@ -168,7 +168,7 @@ Functions can be polymorphic over effects using protocols:
 (increment-in-context (parse-int "42"))                   ; Either Error Int
 ```
 
-== Async I/O (Preview)
+== Async I/O
 
 === Future/Promise Type
 

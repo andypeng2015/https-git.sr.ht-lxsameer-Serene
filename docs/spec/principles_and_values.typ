@@ -32,8 +32,8 @@ Serene is minimalistic, defined by a small, clearly interacting set of rules.
 
 == Proofs as Programs, Programs as Proofs
 
-Serene embraces the Curry--Howard correspondence, blending programming with theorem proving with being a general purpose
-language as the goal.
+Serene embraces the Curry--Howard correspondence, blending programming with theorem proving while
+remaining a general-purpose language.
 
 - Specifications as types, implementations as terms.
 - Unified language for proofs and programs.

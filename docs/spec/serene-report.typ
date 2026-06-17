@@ -130,6 +130,7 @@
 // #pagebreak()
 
 #include "preface.typ"
+#set heading(numbering: "1.")
 #part-page("The Language")
 #include "principles_and_values.typ"
 #include "lang_description.typ"

@@ -585,13 +585,13 @@ now and revisit it then.
 == The Scheduler
 
 A scheduler is what gives fibers their turns, and Serene's is deliberately spare. An
-`srn_scheduler_t` owns a queue of `READY` fibers and the bootstrap fiber, and that is
-nearly the whole of it. There is _no event loop_ inside it. The single verb
-`srn_sched_run` drains the run queue --- resuming each ready fiber in turn, letting it
-run until it yields, parks, or finishes --- and returns the moment no fiber is ready.
-What happens after the queue empties is not the scheduler's concern; the embedder, or
-one day an I/O reactor, decides when to pump it again. This restraint is the point.
-The scheduler arbitrates turns; it does not own the program's outer loop and does not
+`srn_scheduler_t` owns the ready work and the registry of live fibers, and that is
+nearly the whole of it. There is _no event loop_ inside it. The verb `srn_sched_run`
+drains the ready work across its worker threads --- resuming each ready fiber in turn,
+letting it run until it yields, parks, or finishes --- and returns once the pool goes
+quiescent. What happens when the work runs out is not the scheduler's concern; the
+embedder, or the reactor, decides when more arrives. This restraint is the point. The
+scheduler arbitrates turns; it does not own the program's outer loop and does not
 presume to know what the program is for. A scheduler that does exactly one thing is a
 scheduler that can be reasoned about completely.
 
@@ -622,77 +622,49 @@ small, composable rule set: rather than enumerate the reasons a fiber might wait
 bake each into the scheduler, we provide one reason-agnostic pair, suspend and ready,
 and let every concrete reason be built on top of it without the scheduler ever
 learning the reason's name. It is also why there is no built-in event loop and no I/O
-in the library at all --- an earlier design leaned on `libuv`, which has since been
-removed; the scheduler is, by intent, agnostic to the reason any fiber waits.
+in the scheduler itself; the scheduler is, by intent, agnostic to the reason any fiber
+waits.
 
 The whole surface is small enough to read in one breath.
 
 ```c
-srn_scheduler_t *srn_sched_make(srn_engine_t *engine);
-void             srn_sched_run(srn_scheduler_t *sched);
+srn_scheduler_t   *srn_sched_init(srn_engine_t *engine);
+void               srn_sched_run(srn_scheduler_t *sched, int nworkers);
 
-srn_fiber_t *srn_fiber_make(srn_scheduler_t *sched, srn_context_t *mem,
-                            srn_fiber_entry_t entry, void *arg,
-                            size_t stack_size);
-void         srn_fiber_yield(srn_scheduler_t *sched);
-void         srn_fiber_suspend(srn_scheduler_t *sched);
-void         srn_fiber_ready(srn_fiber_t *fiber);
-srn_value_t *srn_fiber_join(srn_scheduler_t *sched, srn_fiber_t *fiber);
-srn_fiber_t *srn_fiber_current(void);
+srn_fiber_t       *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched,
+                                  srn_fiber_entry_t entry, void *arg,
+                                  size_t stack_size);
+void               srn_fiber_yield(void);
+void               srn_fiber_suspend(srn_fiber_park_fn commit, void *arg);
+void               srn_fiber_ready(srn_fiber_t *fiber);
+srn_fiber_result_t srn_fiber_wait_for(srn_fiber_t *target);
+srn_fiber_t       *srn_fiber_current(void);
 ```
 
 `srn_fiber_make` carries the two contracts of the chapter in its signature: it takes
-the borrowed `mem` context the new fiber will allocate into, and the explicit
-`stack_size` the caller chooses. `srn_fiber_join` is the one verb not yet met, and it
-is no new mechanism but a composition of the two above: the joining fiber suspends
-itself until the joinee reaches `DONE`, and the joinee, as the last thing it does
-before finishing, calls `ready` on its waiter and hands back the `result`.
-`srn_fiber_current` reports the fiber executing on the calling thread --- a
-thread-local read today, and the foundation of the multi-threaded story below.
-
-== Building 1:N So That M:N Is a Swap, Not a Rewrite
-
-The scheduler described above runs every fiber on one operating-system thread: many
-fibers, one thread, the arrangement usually written _1:N_. That is where Serene begins,
-because a single thread needs no locks and is far easier to get right. But the
-destination is an _M:N_ work-stealing scheduler, with many fibers spread across several
-threads, each thread stealing work when its own queue runs dry. The discipline we adopt
-from the first day is that the single-threaded design must be a strict _subset_ of the
-multi-threaded one --- so that anything which would have to differ under M:N already
-sits behind a function call today, and the eventual move is an implementation change
-rather than a rewrite of everything that touches scheduling.
-
-#table(
-  columns: (auto, auto, auto),
-  inset: 8pt,
-  align: left,
-  table.header([*Concern*], [*1:N today*], [*M:N later*]),
-  [Current fiber], [thread-local, read via `srn_fiber_current()`], [unchanged; one slot per worker],
-  [Run queue], [one queue behind `enqueue_ready` / `next_ready`], [per-worker deques + work stealing],
-  [Stack source], [the provider seam], [per-OS-thread stack caches + shared pool],
-  [Wake (`ready`)], [enqueue to the queue], [enqueue to a worker; cross-thread wakeups need a signal],
-  [Locking], [none needed (single thread)], [add behind the same queue functions],
-)
-
-The keystone of this discipline is a small abstinence: a fiber stores no pointer to
-"the current operating-system thread." It does not belong to a worker. Which worker
-runs it is decided afresh each time it is scheduled, never baked into the fiber. That
-one omission is what lets a fiber created on one thread be stolen and run on another
-without rewriting anything about the fiber itself. The shared-context contention noted
-in the memory contract is the single place where the M:N future reaches back and
-touches a choice we make now --- the block's spinlock makes it correct today, and M:N
-is when its cost must be measured; everything else genuinely is a later substitution
-behind a stable seam.
+the borrowed `ctx` the new fiber will allocate into, and the explicit `stack_size` the
+caller chooses. `srn_fiber_wait_for` is the one verb not yet met, and it is no new
+mechanism but a composition of the two above: the waiting fiber suspends itself until
+the target reaches `DONE`, and the target, as the last thing it does before finishing,
+calls `ready` on its waiter and hands back the `result`. `srn_fiber_current` reports
+the fiber executing on the calling worker --- a thread-local read.
 
 == The Work-Stealing Deque
 
-The M:N arrangement is realised with the classic remedy for spreading fibers across
-threads without a central bottleneck: each worker owns its own run queue, and an idle
-worker _steals_ from a busy one. The queue is a #emph[Chase--Lev work-stealing deque] ---
-a fixed ring of ready fibers with two ends, where the owning worker works one end and
-thieves take from the other. Besides the per-worker deques the scheduler keeps a single
-shared global queue, which is both the overflow and the place fibers enter from outside
-any worker.
+Fibers are spread across worker threads without a central bottleneck by the classic
+remedy: each worker owns its own run queue, and an idle worker _steals_ from a busy
+one. The queue is a #emph[Chase--Lev work-stealing deque] --- a fixed ring of ready
+fibers with two ends, where the owning worker works one end and thieves take from the
+other. Besides the per-worker deques the scheduler keeps a single shared global queue,
+which is both the overflow and the place fibers enter from outside any worker.
+
+This rests on a small abstinence: a fiber stores no pointer to the operating-system
+thread running it. It does not belong to a worker; which worker runs it is decided
+afresh each time it is scheduled, never baked into the fiber. That omission is what
+lets a fiber created on one worker be stolen and run on another. The shared-context
+contention noted in the memory contract is the single place this reaches back and
+touches another choice --- the block's spinlock keeps concurrent allocation through a
+shared context correct.
 
 Two signed, monotonically increasing counters index a worker's ring: `bottom`, the
 owner's end, and `top`, the thieves' end. The live slot for an index is
@@ -736,46 +708,171 @@ goes to the global queue. The single shared lock the scheduler still holds guard
 that global queue and the parking of idle workers, never the hot path, where each worker
 runs from its own deque untouched by the others.
 
-== What the Language Gets, Later
+== The Reactor
 
-It is worth saying plainly where all this is headed, if only to keep the C-level
-machinery from looking like an end in itself. The asynchronous surface of Serene --- the
-`IO` type, `Future`, `async-race`, `async-parallel`, the whole vocabulary the _Effects
-and I/O_ chapter develops --- maps onto exactly the primitives built here. An
-asynchronous operation spawns or suspends a fiber and resolves when its work completes.
-A `Future` is a fiber's eventual result; racing two computations is suspending on
-whichever fiber finishes first; running them in parallel is spawning both and joining
-both. That such rich surface concurrency should reduce to four C verbs --- spawn,
-suspend, ready, and join --- is not a coincidence; it is the small-composable-core
-principle reaching its intended payoff. None of that surface exists yet, and its shape
-is not settled in this chapter; this is a direction, not a commitment to syntax. The
-point is only that the language's concurrency, when it arrives, will be a thin layer
-over these four verbs, and not a second mechanism bolted alongside this one.
+The scheduler stays out of the I/O business on purpose, but a program that never
+waits on the outside world is a rare one. Something has to watch descriptors and
+clocks and turn their events into the `ready` calls the scheduler understands. That
+something is the _reactor_, and the discipline that shaped the scheduler shapes it
+too: the reactor is a wake source and nothing more. It bridges the operating system
+to the fibers by calling `srn_fiber_ready` when an awaited event arrives, and it does
+so without the scheduler ever learning what was awaited. The scheduler leaves the
+pumping of its queue to an outside agent; the reactor is that agent --- a separate
+organ, not stitched into the scheduler's core.
 
-== Open Questions and Deferred Work
+=== Completion, Not Readiness
 
-A few decisions are honestly still open, and it is better to name them than to paper
-over them.
+There are two ways for an I/O facility to speak. A _readiness_ interface --- the shape
+of `epoll` and `kqueue` --- tells you _when_ a descriptor could be read or written and
+leaves the syscall to you; a _completion_ interface --- the shape of `io_uring` and
+IOCP --- takes the whole request, _read these bytes into this buffer_, and tells you
+when it is _done_. Serene's reactor presents a completion interface, because
+completion is the model that composes with fibers: a fiber says "read this," suspends,
+and is handed back a finished result, with no second act in which it must remember to
+perform the read itself.
 
-The _default stack size_, when a caller specifies none, is unfixed. Lazy commit argues
-for generosity, since a roomy reservation costs address space rather than memory, but
-the figure should be calibrated against real workloads once the evaluator is producing
-them, rather than guessed in advance.
+The model is not the mechanism. Underneath the completion-shaped surface sits a
+_backend_, chosen for the platform, and the surface is the same whether that backend
+is genuinely completion-based or only readiness-based. A readiness backend merely does
+the translation the caller would otherwise do --- it arms the descriptor, and when the
+kernel signals readiness it performs the transfer itself and posts the finished
+result. The contract is therefore the common subset every platform can honour;
+anything one backend offers and another cannot stays private to that backend and never
+surfaces. Which kernel facility noticed an event is hidden from the fibers exactly as
+the reason a fiber waits is hidden from the scheduler --- the same restraint, one level
+down.
 
-_Where stacks live in the long run_ is likewise open. The fiber library `mmap`s them
-today, behind the provider seam; whether they eventually migrate into the memory
-manager as a stack-pool policy --- pooling and reusing mappings rather than mapping and
-unmapping each time, and feeding the per-thread caches that M:N wants --- is a question
-the seam was built precisely to leave cheap to answer either way.
+=== A Thread of Its Own
 
-_Cancellation_ of a suspended fiber, together with the running of whatever cleanup it
-owes, is deferred and absent from the first cut. C has no stack unwinding to lean on, so
-a destructor-style "throw through the frozen frames" approach is not available; the
-likely shape is a cooperative cancel flag that a fiber checks at its suspend points,
-followed by an ordinary early return that lets the shared context reclaim everything in
-the normal way. It is a known gap, named here so it is not mistaken for an oversight.
+The reactor runs on its own operating-system thread, outside the pool of workers that
+run fibers, and the analogy is `io_uring`'s own: the reactor plays the part the kernel
+plays there. Workers hand it requests and collect finished results; the reactor does
+the waiting and the syscalls and produces the results, and --- crucially --- it never
+runs a fiber. This costs one thread, but that thread spends nearly all its life blocked
+in a single wait, so the cost is a _parked_ thread, which is to say almost nothing.
 
-What is _not_ open is the spine of the design, and it is worth gathering in one place.
+The reactor is autonomous between nudges. It sleeps in its wait until one of three
+things rouses it: an event it was watching for, a timer it was counting down, or a
+_nudge_ from a worker that has just handed it new work. A worker submits by placing a
+request on its channel and then poking the reactor's own wake descriptor; the reactor
+cannot see a freshly placed request while asleep, so the poke is what brings it back ---
+to drain the new work, arm the new descriptor or insert the new timer, and return to
+waiting. It does not spin watching for work, which would trade the parked thread for a
+busy one and buy nothing.
+
+=== Channels
+
+A worker and the reactor talk through a _channel_: a pair of queues, one carrying
+requests toward the reactor and one carrying finished results back. There is one
+channel per worker, and a channel's identity is simply the worker's --- the
+`channel_id` and the worker number are the same number. The reactor owns every
+channel's queues and is solely responsible for their correctness; a worker holds only
+the small integer that names its channel and never touches a raw queue. This is the
+encapsulation the deque got, one organ further out: the hard concurrency lives in one
+place, behind a handle.
+
+Each request carries an opaque datum --- the _fiber data_ --- that the reactor
+round-trips untouched: it rides in on the submission and comes back out on the
+completion, and the reactor never looks inside it. It is the pointer by which a
+finished result finds the fiber that was waiting. There is no need for a separate,
+stable identifier to survive work stealing, because a fiber waiting on I/O is suspended
+and so off every queue --- it cannot be stolen while its operation is in flight, the
+completion always returns to the channel that submitted it, and the fiber it belongs to
+is exactly where it was left. The routing key that a shared queue would have demanded
+never arises.
+
+#table(
+  columns: (auto, auto),
+  inset: 8pt,
+  align: left,
+  table.header([*Operation*], [*What it is*]),
+  [Timer], [Wait out a deadline; no descriptor. Completes when the time arrives.],
+  [Read / write], [Transfer bytes to or from a descriptor. Completes when the transfer finishes or fails.],
+  [Cancel], [Stop one in-flight operation, named by its fiber data; it completes as cancelled.],
+  [No-op], [Completes at once; the way the submit-and-complete path is exercised on its own.],
+)
+
+=== Waking Without Knowing
+
+When the reactor finishes an operation it puts the result on the owning channel and
+then tells the scheduler that _that channel has events_ --- nothing more. It calls a
+single seam, `notify(channel_id)`, and the scheduler decides what that means. The
+reactor knows channels; it does not know workers, parking, or how a sleeping thread is
+woken. The scheduler owns the map from channel to worker and the wake primitive, and
+hides both behind the seam. This keeps the reactor as ignorant of scheduling as the
+scheduler is of I/O --- the agnosticism cuts both ways across the boundary.
+
+A result is collected in one of two ways, one for each state a worker can be in. A
+worker that is _running_ drains its own completion queue as an ordinary step of its
+loop --- a cheap read of a queue it already owns, needing no notification at all. A
+worker that has gone to sleep with nothing left to run cannot drain anything; for it,
+the notification is the only thing that wakes it. So the notification exists for exactly
+one purpose: to rouse a _parked_ worker. As with every wake in this design it must be
+free of the lost-wakeup race --- a worker, in the act of parking, commits only after
+confirming its completion queue is empty and no notification is pending, so a result
+that lands in the very instant it falls asleep is never lost.
+
+=== Time
+
+A timer is just an operation with no descriptor. The reactor keeps the pending timers
+in a heap ordered by deadline, and each time it is about to wait it sets its timeout to
+the nearest deadline --- or to forever, when no timer is pending. A newly submitted
+timer whose deadline falls sooner than the current wait would otherwise allow needs no
+special handling: the same nudge that announces a new descriptor announces it, the
+reactor inserts it, recomputes the nearest deadline, and waits afresh on the shorter
+interval. "A sooner timer" is not a case to handle; it falls out of recomputing the
+timeout on every pass.
+
+=== Order
+
+Completion interfaces invite a worry about ordering: if two writes to a socket may
+finish in either order, the bytes could interleave. For a single fiber the worry
+dissolves, because the blocking shape of the surface permits a fiber only one operation
+in flight at a time --- it submits a write, suspends, and cannot submit the next until
+the first has completed. The reactor therefore never holds two of one fiber's
+operations at once, and there is nothing to reorder. Two _different_ fibers sharing one
+descriptor can of course interleave, but that is an ordinary race over a shared
+resource, to be settled by whatever higher-level object owns the descriptor, not by the
+reactor papering over it.
+
+=== Stopping
+
+The reactor changes what it means for the system to be done. The scheduler alone could
+stop the moment no fiber was ready, but a fiber suspended on I/O is not ready and yet
+must not be abandoned --- its result is still coming. So quiescence gains a clause: the
+system is finished only when no fiber is runnable _and_ no operation is in flight, the
+latter tracked by a single count the reactor keeps. Three situations follow.
+
+#table(
+  columns: (auto, auto),
+  inset: 8pt,
+  align: left,
+  table.header([*Situation*], [*What happens*]),
+  [Quiescent], [Nothing runnable, nothing in flight --- the natural end. Everything is torn down.],
+  [Graceful], [A stop is requested mid-flight (a signal, say). New submissions are refused --- a fiber that asks to wait is handed a cancelled result and unwinds --- while operations already in flight are allowed to finish and their fibers to drain. When the last one completes, the graceful case has become the quiescent one.],
+  [Forced], [The abrupt stop. The reactor thread may be inside a syscall, where nothing outside can cleanly unwind it, so little is promised beyond letting the process fall away and the operating system reclaim what remains.],
+)
+
+The graceful drain completes only as its in-flight operations do; an operation that
+never completes of its own accord --- a read on a connection that stays silent, a long
+timer --- is bounded by _cancelling_ it, the subject of the next section.
+
+=== Cancelling an Operation, Versus a Fiber
+
+A line the rest of the design leans on is worth drawing plainly. The reactor knows only
+operations, so the most it can cancel is _one operation_: named by its fiber data, an
+in-flight operation is stopped and delivered as a cancelled result to whatever waited on
+it. Cancelling a _fiber_ is a larger idea, and not the reactor's to perform. A fiber
+suspended on I/O is cancelled by cancelling the operation it waits on; a fiber busy on
+the processor is cancelled by setting a flag it reads at its next suspend point. Either
+way the fiber unwinds itself --- cooperatively, since C affords no unwinding through
+frozen frames --- and the reactor's per-operation cancel is one of the two means by
+which the scheduler cancels a fiber. The reactor cancels operations; the scheduler
+cancels fibers.
+
+== Summary
+
+The design gathers into a small set of commitments.
 
 #table(
   columns: (auto, auto),
@@ -786,22 +883,10 @@ What is _not_ open is the spine of the design, and it is worth gathering in one 
   [Stack size], [Fixed; no growth],
   [Overflow], [Guard page; deterministic fault],
   [Stack memory], [`mmap` + `mprotect` (POSIX), behind a provider seam],
-  [Scheduler], [Single-threaded cooperative (1:N) first; M:N is the goal],
-  [I/O], [None in the library; reactor-agnostic suspend and wake],
+  [Scheduler], [M:N work-stealing --- per-worker Chase--Lev deques, a shared global queue, idle workers steal],
+  [I/O], [A separate completion-based reactor on its own thread; the scheduler itself stays reason-agnostic],
   [Sanitiser], [`__sanitizer_*_switch_fiber` around every switch],
   [Fiber memory], [Given a `srn_context_t`; not owned],
-  [Language surface], [Out of scope; a later layer over spawn / suspend / ready / join],
+  [Language surface], [Out of scope; a layer over spawn, suspend, ready, and wait_for],
 )
 
-The thread that runs through the open questions is the same one that runs through the
-firm choices. The hard commitments --- stackful execution, fixed and guarded stacks, a
-reason-agnostic scheduler, a borrowed memory context --- are made now and made firmly,
-because they follow from principles that do not bend: they are what the constraints
-leave standing once "no GC, no stack maps, must host code the compiler never saw" is
-taken as given. The soft questions --- a default size, a stack pool, a cancellation
-protocol --- are held open behind seams, because the principles do not yet dictate an
-answer and an honest design says so rather than guessing. That is the shape of building
-from foundations: decide what the principles decide, and leave the rest visibly,
-deliberately open. The fiber library is the first place in the runtime where Serene's
-commitment to correctness over performance has to be cashed out in raw memory and bare
-registers, and it is, I think, a fair test of whether the commitment was sincere.

@@ -421,23 +421,26 @@ Macros can be generic over types, enabling powerful compile-time polymorphism:
 == Macro Expansion Tracing
 
 ```lisp
-;; Debug macro expansion
-$ serene repl
-> (expand-macro '(when (> x 0) (print x)))
+;; Single-step expansion
+(expand-macro '(when (> x 0) (print x)))
+;; →
 (if (> x 0) (print x) unit)
 
-> (expand-macro-fully '(cond [(< x 0) "neg"] [(> x 0) "pos"]))
+;; Full expansion
+(expand-macro-fully '(cond [(< x 0) "neg"] [(> x 0) "pos"]))
+;; →
 (if (< x 0)
     "neg"
     (if (> x 0)
         "pos"
         (error "No matching cond clause")))
 
-> (trace-expansion '(let* [[x 1] [y 2]] (+ x y)))
-Expanding (let* [[x 1] [y 2]] (+ x y))
-  → (let [x 1] (let* [[y 2]] (+ x y)))
-  → (let [x 1] (let [y 2] (+ x y)))
-  ✓ Final result
+;; Stepwise trace
+(trace-expansion '(let* [[x 1] [y 2]] (+ x y)))
+;; →
+(let [x 1] (let* [[y 2]] (+ x y)))
+;; →
+(let [x 1] (let [y 2] (+ x y)))
 ```
 
 == Macro Type System
@@ -730,26 +733,12 @@ Different effects have different caching strategies:
 
 == Store Operations
 
-```bash
-# Build with caching
-$ serene build
-Building myapp...
-- Computing load-schema("schema.json")... cached as abc123
-- Computing fetch-types("api.com")... cached as def456
-- Generating code... done
-
-# Force rebuild for determinism checking
-$ serene build --check-determinism
-Verifying build reproducibility...
-- Rebuilding all derivations and comparing results
-- ✓ All results match cached versions
-
-# Garbage collection
-$ serene gc
-Collecting garbage...
-- Removed 15 unused derivations (150MB freed)
-- Kept 42 reachable derivations
-```
+The store caches macro expansions by content address: each expansion is keyed
+on the hash of its inputs, so an unchanged input yields a cache hit and the
+stored result is reused without recomputation. When any input changes, its hash
+changes and the expansion is recomputed, with the new result stored under the
+new key. Entries that are no longer referenced by any reachable derivation are
+reclaimed.
 
 = Effect System for Compile-Time Operations
 
@@ -967,7 +956,6 @@ All macro expansions must terminate:
 2. *Maintain hygiene* --- Don't break variable scoping unless explicitly needed
 3. *Provide good error messages* --- Include source locations and helpful suggestions
 4. *Document expansions* --- Clearly explain what the macro generates
-5. *Test thoroughly* --- Test both successful expansion and error cases
 
 == Performance Considerations
 

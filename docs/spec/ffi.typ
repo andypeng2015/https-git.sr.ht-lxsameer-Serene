@@ -44,14 +44,14 @@ This allows unsafe functions to perform any operation, while maintaining clear b
       (c-strlen content))))              ; Unsafe effect
 ```
 
-=== Rejected Approaches
+=== Excluded Approaches
 
-*Fine-grained Effect Tracking*: We considered tracking specific unsafe operations (MemoryUnsafe, NullPointer, Segfault) but rejected this as:
+*Fine-grained Effect Tracking*: Serene does not track specific unsafe operations (MemoryUnsafe, NullPointer, Segfault), because:
 - Too complex for practical use
 - Impossible to categorize all C library behaviors accurately
 - The fundamental issue remains: C code is unpredictably unsafe
 
-*Capability-Based Primary Interface*: While capabilities have merit for sensitive operations, using them as the primary FFI mechanism was rejected because:
+*Capability-Based Primary Interface*: While capabilities have merit for sensitive operations, Serene does not use them as the primary FFI mechanism, because:
 - Too heavyweight for simple C function calls
 - Doesn't solve the fundamental safety problem
 - Reduces ergonomics significantly
@@ -176,18 +176,18 @@ Serene programs can be compiled to standalone libraries without requiring a runt
 
 *Practical Interoperability*: The effect system provides safety guarantees while still allowing necessary interaction with existing C ecosystems.
 
-=== Rejected Alternative: Automatic Safety
+=== Excluded: Automatic Safety
 
-We considered requiring all C libraries to be wrapped in safe interfaces, but rejected this because:
+Serene does not require all C libraries to be wrapped in safe interfaces, because:
 
 - Impossible to retrofit safety onto arbitrary third-party libraries
 - Would severely limit interoperability
 - Creates a false sense of security
 - Conflicts with the principle of "interoperability as necessity"
 
-=== Rejected Alternative: Rust-Style Ownership
+=== Excluded: Rust-Style Ownership
 
-We considered adopting Rust's ownership model for FFI safety, but rejected this because:
+Serene does not adopt Rust's ownership model for FFI safety, because:
 
 - Conflicts with garbage collection (our chosen memory management strategy)
 - Adds significant complexity to the type system

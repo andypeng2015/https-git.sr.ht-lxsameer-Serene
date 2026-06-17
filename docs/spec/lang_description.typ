@@ -8,8 +8,8 @@ This chapter pertains to the grammar and description of the implementation-agnos
 Serene is designed based on intensional dependent type theory with quantitative type theory (QTT) as
 an extension.
 
-We will dive into the mathematical aspects of Serene in the next chapter, but for now, we just need
-to know the bare minimum constructs that Serene provides in terms of a dependent type theory.
+The mathematical foundation is developed in the type theory chapter. The core constructs Serene
+provides in terms of a dependent type theory are:
 
 - A hierarchy of Universes
 - $Pi$-Type
@@ -277,7 +277,7 @@ Short for _definition_, binds the first argument to the second argument globally
 - Inference is conservative: either succeeds uniquely or fails.
 - Annotations do not affect behaviour, only document intent.
 
-== Protocols (Preview)
+== Protocols
 
 ```clojure
 (defprotocol Num [a]
@@ -340,9 +340,9 @@ Some computations are not structurally recursive but are still terminating. In t
 
 This technique models bounded retries, search loops, and backtracking, while preserving totality. Since the fuel argument strictly decreases, termination is evident and enforced.
 
-=== Rejected Idea: Partial Functions
+=== Excluded: Partial Functions
 
-We considered supporting partial functions via a `Partial` type qualifier or metadata annotation. However, we rejected this approach for the following reasons:
+Serene does not provide partial functions via a `Partial` type qualifier or annotation, for the following reasons:
 
 - Violates Serene's principle of "correctness over convenience"
 - Introduces implicit unsoundness at the boundary of total and partial code
@@ -351,16 +351,16 @@ We considered supporting partial functions via a `Partial` type qualifier or met
 
 Instead, all functions in Serene must be total. Users can use explicit `Maybe` or `Either` types to express failure or non-returning computations.
 
-=== Rejected Idea: General Well-Founded Recursion
+=== Excluded: General Well-Founded Recursion
 
-We also considered supporting well-founded recursion via user-defined measures (e.g., lexicographic orderings) or sized types. While this would allow definitions such as the Ackermann function, it was rejected for the following reasons:
+Serene does not provide general well-founded recursion via user-defined measures (such as lexicographic orderings) or sized types. Although this would allow definitions such as the Ackermann function, it is excluded for the following reasons:
 
 - Substantially increases complexity of the termination checker
 - Introduces new syntax and user obligations for defining and verifying measures
 - Makes error messages harder to understand and reason about
 - Violates Serene's design principle of having a small, composable rule set
 
-Serene remains limited to structural recursion in its initial form. However, users may encode well-founded or non-structural behaviour using fuel arguments or coinductive techniques.
+Serene is limited to structural recursion. Users may encode well-founded or non-structural behaviour using fuel arguments or coinductive techniques.
 
 === Example: Fuel-Based Ackermann Approximation
 
@@ -384,9 +384,4 @@ This encoding ensures termination by bounding recursion depth, even though the o
 
 === Summary
 
-Serene enforces totality through structural recursion. Computations that are not structurally recursive can be encoded using explicit constructs such as fuel.
-Rejected alternatives such as partial functions and general well-founded recursion are documented to clarify Serene's priorities: simplicity, predictability, and mathematical integrity.
-
-#line(length: 100%)
-
-This concludes the core language description. All features build upon this uniform, total, and type-safe foundation.
+Serene enforces totality through structural recursion. Computations that are not structurally recursive can be encoded using explicit constructs such as fuel. Its priorities are simplicity, predictability, and mathematical integrity.
