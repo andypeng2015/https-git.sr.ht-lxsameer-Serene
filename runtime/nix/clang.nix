@@ -155,6 +155,44 @@
         ./build/tests/runtime/runtime-tests "$@"
       '';
 
+      # Run the test binary under valgrind's memcheck.
+      valgrind-tests = pkgs.writeScriptBin "valgrind-tests" ''
+        #! ${pkgs.stdenv.shell}
+        BUILD="''${1:-build}"
+        BIN="$BUILD/tests/runtime/runtime-tests"
+
+        meson setup --wipe -Db_sanitize=none $BUILD
+        meson compile -C $BUILD
+
+        exec ${pkgs.valgrind}/bin/valgrind \
+          --leak-check=full \
+          --show-leak-kinds=definite,indirect \
+          --track-origins=yes \
+          --error-exitcode=1 \
+          "$BIN" "$@"
+      '';
+
+      # Run the static analyzers (cppcheck, scan-build) over a build
+      # directory.
+      analyze = pkgs.writeScriptBin "analyze" ''
+        #! ${pkgs.stdenv.shell}
+        BUILD="''${1:-build}"
+        # Fail loudly rather than silently churn chdir errors when the build dir
+        # is wrong (e.g. run from the wrong directory with a relative path).
+        if [ ! -f "$BUILD/build.ninja" ]; then
+          echo "analyze: '$BUILD' is not a meson build dir (no build.ninja)." >&2
+          echo "Run from the runtime dir, or pass the build dir, e.g. 'analyze build'." >&2
+          exit 2
+        fi
+
+        rc=0
+        for tgt in cppcheck scan-build; do
+          echo "==> $tgt"
+          ${pkgs.ninja}/bin/ninja -C "$BUILD" "$tgt" || rc=1
+        done
+        exit $rc
+      '';
+
       deps = with pkgs;
         [
           llvmPackages_latest.bintools
@@ -167,6 +205,8 @@
           readline
           ninja
           valgrind
+          cppcheck
+          clang-analyzer
           libxml2
           cmake
           libffi
@@ -180,6 +220,8 @@
           lscz
           rlwrap
           tests
+          valgrind-tests
+          analyze
           linuxPackages.perf
           doxygen
         ]

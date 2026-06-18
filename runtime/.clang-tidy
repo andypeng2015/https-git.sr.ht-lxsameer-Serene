@@ -25,7 +25,7 @@ WarningsAsErrors: >
   bugprone-*,
   cert-*
 
-HeaderFilterRegex: 'src/.*'
+HeaderFilterRegex: '.*'
 FormatStyle: file
 UseColor: true
 SystemHeaders: false
