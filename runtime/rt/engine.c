@@ -22,6 +22,7 @@
 #include "serene/rt/fiber.h"
 #include "serene/rt/impl/hashmap.h"
 #include "serene/rt/mm/interface.h"
+#include "serene/rt/reactor.h"
 #include "serene/utils.h"
 
 #ifdef SRN_WITH_SERENE
@@ -105,6 +106,7 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm) {
   engine->jit = srn_jit_make(mm);
 #endif
   engine->scheduler = srn_sched_init(engine);
+  engine->reactor = srn_reactor_init(engine);
 
 #ifdef SRN_WITH_SERENE
   // Both registries start empty. An empty hmap_t is just {.len = 0,

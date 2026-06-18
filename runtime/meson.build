@@ -172,6 +172,8 @@ runtime_files = files(
   'rt/fiber/fiber.c',
   'rt/fiber/scheduler.c',
   'rt/fiber/platform/stack_posix.c',
+  'rt/reactor/reactor.c',
+  'rt/reactor/bridge.c',
   'utils.c',
 )
 
@@ -211,6 +213,13 @@ if host_machine.system() == 'windows'
   error('fiber: no OS-thread backend for Windows yet (need rt/fiber/platform/thread_win32.c)')
 else
   runtime_files += files('rt/fiber/platform/thread_posix.c')
+endif
+
+# Reactor backend, selected by platform: epoll on Linux. Other platforms get
+# their backend (kqueue, IOCP) as it lands, each a sibling file under
+# rt/reactor/backend/.
+if host_machine.system() == 'linux'
+  runtime_files += files('rt/reactor/backend/epoll.c')
 endif
 
 thread_dep = dependency('threads')

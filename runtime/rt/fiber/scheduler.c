@@ -23,6 +23,7 @@
 #include "serene/rt/fiber.h"
 #include "serene/rt/fiber/thread.h"
 #include "serene/rt/mm/interface.h"
+#include "serene/rt/reactor.h"
 #include "serene/utils.h"
 
 #define SCHED_LOG(FMT, ...) DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
@@ -338,6 +339,10 @@ void srn_sched_shutdown(srn_scheduler_t *sched) {
   for (int i = 1; i < sched->nworkers; i++) {
     (void)srn_thread_join(&sched->os_threads[i]);
   }
+
+  // Stop the reactor thread now that no worker can submit more IO. A no-op if
+  // the reactor was never activated (a scheduler that never ran).
+  srn_reactor_shutdown(sched->engine->reactor);
 
   // Every worker is gone, so this runs single threaded now.
   //
@@ -673,8 +678,14 @@ static void worker_run(srn_worker_t *worker) {
       srn_mutex_lock(&sched->lock);
       atomic_fetch_add(&sched->idle, 1);
 
-      if (atomic_load(&sched->idle) == sched->nworkers && atomic_load(&sched->runnable) == 0) {
-        // All the os threads are idle. Time to stop
+      if (atomic_load(&sched->idle) == sched->nworkers && atomic_load(&sched->runnable) == 0 &&
+          srn_reactor_idle(sched->engine->reactor)) {
+        // Every os thread is idle, no fiber is runnable, and the reactor has no
+        // operation in flight. Nothing can produce more work, so stop. The
+        // reactor readies a completing fiber by bumping `runnable` under the
+        // global lock before it drops its in-flight count, and this check holds
+        // that lock, so it can never observe both zero with a completion still
+        // pending.
         atomic_store(&sched->state, SRN_SCHED_STOPPING);
         srn_cond_notify_all(&sched->work);
       }
@@ -826,6 +837,11 @@ void srn_sched_run(srn_scheduler_t *sched, int nworkers) {
   atomic_store(&sched->state, SRN_SCHED_RUNNING);
   atomic_store(&sched->run_active, true);
 
+  // Bring the reactor up with one channel per worker before any worker starts,
+  // so a fiber's first IO has a channel to submit on. Its completions feed back
+  // through srn_fiber_ready, waking workers by the same path fiber work does.
+  srn_reactor_bridge_start(sched->engine->reactor, nworkers);
+
   // Spawn nworkers - 1 os threads. The calling os thread runs worker 0 inline.
   // A spawn failure at startup is fatal, a partial pool would never reach `idle
   // == nworkers` and so never quiesce.
@@ -929,6 +945,10 @@ void srn_fiber_ready(srn_fiber_t *fiber) {
 
 srn_fiber_t *srn_fiber_current(void) {
   return current_worker != nullptr ? current_worker->current : nullptr;
+}
+
+int srn_sched_current_worker_id(void) {
+  return current_worker != nullptr ? current_worker->id : -1;
 }
 
 srn_fiber_t *srn_fiber_worker_loop(void) {

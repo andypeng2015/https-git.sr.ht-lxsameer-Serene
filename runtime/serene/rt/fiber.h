@@ -353,6 +353,10 @@ void srn_fiber_yield(void);
 /// The fiber currently running on this os thread (the bootstrap fiber if none).
 srn_fiber_t *srn_fiber_current(void);
 
+/// The id of the worker the calling os thread is running, or -1 off a worker.
+/// Equal to the reactor channel that worker submits IO on.
+int srn_sched_current_worker_id(void);
+
 /// The worker's loop of the worker running on the calling os thread. The fiber
 /// that resumes when the current fiber yields, suspends, or finishes, the
 /// resumer a fiber's launcher hands control back to. Each worker has its own,
