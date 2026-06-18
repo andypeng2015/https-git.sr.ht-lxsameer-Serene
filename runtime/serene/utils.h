@@ -62,6 +62,10 @@ typedef struct srn_mm_t srn_mm_t;
   } while (0)
 
 #define PANIC_IF_NULL(ptr) PANIC_IF((ptr) == nullptr, "Null pointer")
+#define RETURN_IF_NULL(ptr) \
+  if ((ptr) == nullptr) {   \
+    return;                 \
+  }
 
 #define SNPRINTF(buf, s, f, ...)                                \
   do {                                                          \

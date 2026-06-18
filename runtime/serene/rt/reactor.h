@@ -16,6 +16,30 @@
  * along with this library.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+/** @file
+ Reactor overview
+
+ The reactor is in charge of all the IO in the runtime.
+
+ It is completion based and modeled after
+ [io_uring](https://man7.org/linux/man-pages/man7/io_uring.7.html); a submission
+ describes a whole request, and a completion reports its result. The reactor
+ utilizes different backends for different platforms.
+ A readiness backend such as epoll performs the transfer itself when the
+ descriptor signals readiness and posts the finished result, so the contract is
+ the common subset every platform can honour.
+
+ A worker and the reactor talk through a channel: a channel is a pair of
+ submission queue (SQ) and a completion queue (CQ), a SQ carrying
+ requests toward the reactor and a CQ carrying results back. There
+ is one channel per worker. The reactor owns every channel; a worker holds only
+ the channel id and never touches a raw queue.
+
+ Each request carries `fiber_data`, an opaque token the reactor round-trips
+ untouched: it rides in on the submission and comes back out on the completion,
+ and is how a finished result finds the fiber that was waiting.
+*/
+
 #pragma once
 
 #include <stddef.h>
@@ -23,31 +47,16 @@
 typedef struct srn_engine_t srn_engine_t;
 typedef struct srn_reactor_backend_t srn_reactor_backend_t;
 
-/* typedef struct srn_reactor_t { */
-/*   // Just a back ref to the engine */
-/*   srn_engine_t *engine; */
+/// The implementation is internal to the runtime
+typedef struct srn_reactor_t srn_reactor_t;
 
-/*   // The chosen backend based on platfrom and so on. */
-/*   // `state` is that backend's private data */
-/*   const srn_reactor_backend_t *backend; */
-/*   void *backend_state; */
+// -----------------------------------------------------------------------------
+// Lifecycle
+// -----------------------------------------------------------------------------
+/// Allocate the IO reactor from the engine.
+[[nodiscard]] [[gnu::nonnull(1)]] srn_reactor_t *
+srn_reactor_init(srn_engine_t *engine);
 
-/*   // Outstanding ops: submitted, not yet completed. The worker loop reads
- * this */
-/*   // to decide what to do when the ready queue drains -- inflight > 0 means
- */
-/*   // "poll the reactor and wait for IO," zero means "truly idle, exit." */
-/*   size_t inflight; */
-/* } srn_reactor_t; */
-
-/* // The backend interface */
-/* typedef struct srn_reactor_backend { */
-/*   const char *name; */
-/*   bool (*init)(srn_reactor_t *); // false => unavailable, try the next */
-/*   void (*shutdown)(srn_reactor_t *); */
-/*   srn_io_status (*submit)(srn_reactor_t *, srn_io_req *); */
-/*   void (*poll)(srn_reactor_t *); */
-/* } srn_reactor_backend; */
-
-/* [[nodiscard]] [[gnu::nonnull(1)]] srn_reactor_t * */
-/* srn_reactor_init(srn_engine_t *engine); */
+/// Tear the reactor down: stop and join the reactor thread and release its
+/// channels.
+[[gnu::nonnull(1)]] void srn_reactor_shutdown(srn_reactor_t *reactor);

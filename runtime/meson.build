@@ -191,6 +191,7 @@ if serene_enabled
     'rt/maps.c',
     'rt/print.c',
     'jit/jit.c',
+    'rt/reactor/reactor.c',
   )
 endif
 

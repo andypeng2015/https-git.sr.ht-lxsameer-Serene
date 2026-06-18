@@ -23,19 +23,22 @@
 
 #include "serene/utils.h"
 
-/// @file
-/// Notes:
-/// - Never give out any pointer to intermediate blocks in a block chain to
-/// user.
-/// - Always lock the memory manager when operating only on `srn_mm_t`.
-/// - Always lock the  block when operating on it
-/// - Never lock the memory manager to operate on a block in it.
-/// - To the user a chain of blocks are just one block, so deallocation
-///   happens on the chain level not per block
-/// - It's users responsibility to copy the data between different chains.
+/** @file
+
+    Notes:
+    - Never give out any pointer to intermediate blocks in a block chain to
+      user.
+    - Always lock the memory manager when operating only on `srn_mm_t`.
+    - Always lock the  block when operating on it
+    - Never lock the memory manager to operate on a block in it.
+    - To the user a chain of blocks are just one block, so deallocation
+      happens on the chain level not per block
+    - It's users responsibility to copy the data between different chains.
+*/
+
 #define FALLBACK_PAGE_SIZE 4096U
 
-/// TODO(lxsameer): Since we want to move fast, at this stage a static
+// TODO(lxsameer): Since we want to move fast, at this stage a static
 /// array of blocks is enough for us, we can tweak the size as we see
 /// fit. But we need to change this for the final stage. We should
 /// be able to dynamically expand the array of blocks.

@@ -15,25 +15,11 @@ AlignEscapedNewlines: Left
 AlwaysBreakTemplateDeclarations: Yes
 IncludeBlocks: Regroup
 IncludeCategories:
-  - Regex: '<std.*\.h>'
-    Priority: 5
-    SortPriority: 5
-  - Regex: '^"'
-    Priority: 7
-    SortPriority: 7
-    CaseSensitive: true
-  - Regex: '^<(llvm|llvm-c|clang|clang-c|mlir)/'
-    Priority: 3
-    SortPriority: 3
-    CaseSensitive: true
-  - Regex: '^<serene/'
-    Priority: 6
-    SortPriority: 6
-    CaseSensitive: true
-
-  - Regex: '.*'
-    Priority: 100
-    SortPriority: 100
+    - { Regex: '^<(llvm|llvm-c|clang|clang-c|mlir)/', Priority: 3, CaseSensitive: true }
+    - { Regex: '^<serene/', Priority: 6, CaseSensitive: true }   # external-to-me project headers (e.g. in examples)
+    - { Regex: '^<', Priority: 5 }                               # all other angle includes = system, incl. <sys/...>
+    - { Regex: '^"', Priority: 7, CaseSensitive: true }          # ships-with-me headers
+    - { Regex: '.*', Priority: 100 }
 SortIncludes: true
 SortUsingDeclarations: true
 IndentPPDirectives: AfterHash
