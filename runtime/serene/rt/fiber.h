@@ -301,7 +301,7 @@ srn_sched_init(srn_engine_t *engine);
 /// it is the calling os thread alone, which keeps execution single-threaded and
 /// cooperatively ordered. The spawned os threads are not joined here --
 /// `srn_sched_shutdown` joins them as part of tearing the subsystem down.
-[[gnu::nonnull(1)]] void srn_sched_run(srn_scheduler_t *sched, int nworkers);
+[[gnu::nonnull(1)]] void srn_sched_run(srn_scheduler_t *sched, size_t nworkers);
 
 /// Ask a running scheduler to stop. Each worker routine checks the request at
 /// the top of each turn and stops once the fiber it is running yields or
