@@ -18,8 +18,19 @@
 
 #pragma once
 
+#include <stdatomic.h>
+
 #include "serene/rt/fiber/thread.h"
+#include "serene/rt/impl/spsc_ring.h"
 #include "serene/rt/reactor.h"
+
+/// A channel: the per-worker submission and completion ring pair.
+typedef struct srn_io_channel_t {
+  // requests: worker -> reactor
+  srn_spsc_ring_t sq;
+  // completions: reactor -> worker
+  srn_spsc_ring_t cq;
+} srn_io_channel_t;
 
 struct srn_reactor_t {
   srn_engine_t *engine;
@@ -27,6 +38,11 @@ struct srn_reactor_t {
   /// The chosen kernel mechanism and its private state, set at activation.
   const srn_reactor_backend_t *backend;
   void *backend_state;
+
+  /// One channel per worker, there is a 1to1 mapping between worker ids and
+  /// channel ids. Basically their index in their respective array should match
+  srn_io_channel_t *channels;
+  atomic_size_t nchannels;
 
   /// The reactor thread and its run flag. The thread loops until `running` is
   /// cleared and it is roused.

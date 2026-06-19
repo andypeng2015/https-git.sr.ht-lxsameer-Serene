@@ -33,7 +33,9 @@ srn_reactor_t *srn_reactor_init(srn_engine_t *engine) {
   reactor->engine = engine;
   reactor->backend = nullptr;
   reactor->backend_state = nullptr;
+  reactor->channels = nullptr;
 
+  atomic_init(&reactor->nchannels, 0);
   atomic_init(&reactor->running, false);
   atomic_init(&reactor->inflight, 0);
 
