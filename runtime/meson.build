@@ -168,10 +168,12 @@ runtime_files = files(
   'rt/errors.c',
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
+  'rt/impl/spsc_ring.c',
   'rt/mm/default.c',
   'rt/fiber/fiber.c',
   'rt/fiber/scheduler.c',
   'rt/fiber/platform/stack_posix.c',
+  'rt/reactor/reactor.c',
   'utils.c',
 )
 
@@ -191,7 +193,6 @@ if serene_enabled
     'rt/maps.c',
     'rt/print.c',
     'jit/jit.c',
-    'rt/reactor/reactor.c',
   )
 endif
 

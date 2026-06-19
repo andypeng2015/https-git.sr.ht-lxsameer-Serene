@@ -31,6 +31,7 @@
 #include "mm_tests.h"
 #include "reactor_tests.h"
 #include "seq_tests.h"
+#include "spsc_ring_tests.h"
 
 // The value model and its dependents are only built with the Serene layer, so
 // their tests are too.
@@ -59,6 +60,7 @@ TEST_LIST = {
     FIBER_TESTS(ENTRY),
     SEQ_TESTS(ENTRY),
     HMAP_TESTS(ENTRY),
+    SPSC_RING_TESTS(ENTRY),
 
 #ifdef SRN_WITH_SERENE
     CTX_TESTS(ENTRY),

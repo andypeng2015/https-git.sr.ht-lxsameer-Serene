@@ -20,15 +20,16 @@
 
 // Global master switch for local debugging (default off).
 // Read more on this further down
+#include <limits.h>
+#include <stdarg.h>
 #include <stdatomic.h>
+#include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
+
 #ifndef SERENE_DEBUG
 #  define SERENE_DEBUG 0
 #endif
-
-#include <stdarg.h>
-#include <stddef.h>
-#include <stdio.h>
 
 // SSE2 intrinsic instructions.
 // while this is not portable, if __SSE2__ is defined then the compiler
@@ -303,3 +304,10 @@ char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len,
 /// Copy a null terminated C string into a fresh allocation made through
 /// `mm`. Returns nullptr on allocation failure.
 [[gnu::nonnull(1, 2)]] char *srn_dup_str(srn_mm_t *mm, const char *s);
+
+// -----------------------------------------------------------------------------
+// Limit finder helpers
+// -----------------------------------------------------------------------------
+
+#define TYPE_BITS(T)                 (sizeof(T) * CHAR_BIT)
+#define MAX_POW2_EXP_FOR_UNSIGNED(T) (TYPE_BITS(T) - 1)

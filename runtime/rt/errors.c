@@ -33,6 +33,18 @@ srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag, cons
   return err;
 }
 
+void *srn_errors_fail(const srn_context_t *ctx, size_t size, size_t alignment, srn_error_tag_t tag,
+                      const char *msg) {
+  // The ERROR_HEADER convention guarantees `srn_error_t *maybe_error` is the
+  // first member of any fallible T, so offset 0 of the value is that pointer.
+  // Allocate the value and set it to a fresh error; the caller checks it with
+  // HAS_ERROR and never reads the other fields of an errored value.
+  void *value = srn_allocate(ctx, size, alignment);
+  PANIC_IF_NULL(value);
+  *(srn_error_t **)value = srn_errors_make(ctx, tag, msg);
+  return value;
+}
+
 #ifdef SRN_WITH_SERENE
 srn_value_t *srn_errors_make_error(srn_context_t *ctx, srn_metadata_t *metadata,
                                    srn_error_tag_t tag, const char *msg) {

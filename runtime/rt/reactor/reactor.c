@@ -37,7 +37,7 @@ srn_reactor_t *srn_reactor_init(srn_engine_t *engine) {
   atomic_init(&reactor->running, false);
   atomic_init(&reactor->inflight, 0);
 
-  return nullptr;
+  return reactor;
 }
 
 void srn_reactor_shutdown(srn_reactor_t *reactor) {
