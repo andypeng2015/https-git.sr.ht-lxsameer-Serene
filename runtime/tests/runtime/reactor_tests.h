@@ -18,4 +18,157 @@
 
 #pragma once
 
+#include <stdint.h>
+
+#include <serene/rt/engine.h>
+#include <serene/rt/reactor.h>
+
+// White-box: these tests reach into the channel rings directly to stand in for
+// srn_reactor_submit, which is not implemented yet. Once submit lands they
+// become plain public-API tests.
+#include "acutest.h"
 #include "base.h"
+#include "rt/reactor/internal.h"
+#include "serene/rt/impl/spsc_ring.h"
+
+#define REACTOR_TESTS(X)                                               \
+  X("reactor::lifecycle", test_reactor_lifecycle),                     \
+      X("reactor::activate_shutdown", test_reactor_activate_shutdown), \
+      X("reactor::fresh_state", test_reactor_fresh_state),             \
+      X("reactor::nop_roundtrip", test_reactor_nop_roundtrip),         \
+      X("reactor::channel_routing", test_reactor_channel_routing),     \
+      X("reactor::cq_spsc_stress", test_reactor_cq_spsc_stress)
+
+// Push a request straight onto a channel's SQ, the way srn_reactor_submit will.
+// Spins if the SQ is momentarily full (the reactor thread is the consumer).
+static void reactor_test_submit(srn_reactor_t *r, size_t channel,
+                                const srn_reactor_io_request_t *req) {
+  while (!srn_spsc_ring_push(r->channels[channel].sq, req)) {
+    // SQ full: the reactor thread will drain it; retry.
+  }
+}
+
+// Spin on reap until one completion arrives on `channel`.
+static srn_reactor_io_completion_t reactor_test_await(srn_reactor_t *r,
+                                                      size_t channel) {
+  srn_reactor_io_completion_t c;
+  while (srn_reactor_reap(r, channel, &c, 1) == 0) {
+    // Wait for the reactor thread to post the completion.
+  }
+  return c;
+}
+
+// ---------------------------------------------------------------------------
+// public-API lifecycle and fresh-state.
+// ---------------------------------------------------------------------------
+
+// The engine owns a reactor; tearing the engine down without activating the
+// reactor is safe (shutdown returns early when it was never started).
+static void test_reactor_lifecycle() {
+  MAKE_ENGINE(mm, engine);
+  TEST_ASSERT(engine->reactor != nullptr);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// Activating spawns the reactor thread and allocates one channel per worker;
+// engine shutdown stops and joins it cleanly.
+static void test_reactor_activate_shutdown() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_controller_start(engine->reactor, 4);
+  TEST_CHECK(engine->reactor->nchannels == 4);
+  SHUTDOWN_ENGINE(mm, engine); // joins the reactor thread
+}
+
+// A freshly activated reactor has nothing in flight and empty channels.
+static void test_reactor_fresh_state() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  srn_reactor_controller_start(r, 2);
+
+  TEST_CHECK(srn_reactor_idle(r));
+  TEST_CHECK(!srn_reactor_channel_has_completions(r, 0));
+  TEST_CHECK(!srn_reactor_channel_has_completions(r, 1));
+
+  srn_reactor_io_completion_t c;
+  TEST_CHECK(srn_reactor_reap(r, 0, &c, 1) == 0);
+
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// ---------------------------------------------------------------------------
+// the submit -> reactor thread -> completion pipeline (white-box submit).
+// ---------------------------------------------------------------------------
+
+// A NOP round-trips: the reactor thread drains the SQ, completes it, and posts
+// to the CQ with the same fiber_data and a zero result.
+static void test_reactor_nop_roundtrip() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  srn_reactor_controller_start(r, 1);
+
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_NOP,
+                                  .fiber_data = &marker};
+  reactor_test_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = reactor_test_await(r, 0);
+  TEST_CHECK(c.fiber_data == &marker);
+  TEST_CHECK(c.result == 0);
+
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// A completion comes back on the channel it was submitted on, not another.
+static void test_reactor_channel_routing() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  srn_reactor_controller_start(r, 2);
+
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_NOP,
+                                  .fiber_data = &marker};
+  reactor_test_submit(r, 1, &req);
+
+  srn_reactor_io_completion_t c = reactor_test_await(r, 1);
+  TEST_CHECK(c.fiber_data == &marker);
+  TEST_CHECK(!srn_reactor_channel_has_completions(r, 0)); // channel 0 untouched
+
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// Stress the channel rings: the test thread is the SQ producer and the CQ
+// consumer, the reactor thread is the SQ consumer and the CQ producer -- two
+// SPSC rings under contention. Every submission comes back exactly once, in
+// order (single channel drains FIFO). The case TSan exists for.
+static void test_reactor_cq_spsc_stress() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  srn_reactor_controller_start(r, 1);
+
+  enum { N = 100000 };
+  size_t sent = 0, got = 0;
+
+  // Push and reap are interleaved: the CQ caps out, so the producer must drain
+  // it to keep making progress (the test thread is both sides).
+  while (got < N) {
+    while (sent < N) {
+      srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_NOP,
+                                      .fiber_data = (void *)(uintptr_t)sent};
+      if (!srn_spsc_ring_push(r->channels[0].sq, &req)) {
+        break; // SQ full; go drain the CQ
+      }
+      sent++;
+    }
+    srn_reactor_io_completion_t c;
+    while (srn_reactor_reap(r, 0, &c, 1) == 1) {
+      if ((uintptr_t)c.fiber_data != got || c.result != 0) {
+        TEST_CHECK(false); // out of order or bad result
+        goto done;
+      }
+      got++;
+    }
+  }
+done:
+  TEST_CHECK(got == N);
+  SHUTDOWN_ENGINE(mm, engine);
+}
