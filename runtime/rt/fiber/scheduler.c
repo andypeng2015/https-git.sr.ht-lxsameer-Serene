@@ -23,6 +23,7 @@
 #include "serene/rt/fiber.h"
 #include "serene/rt/fiber/thread.h"
 #include "serene/rt/mm/interface.h"
+#include "serene/rt/reactor.h"
 #include "serene/utils.h"
 
 #define SCHED_LOG(FMT, ...) DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
@@ -221,7 +222,7 @@ struct srn_worker_t {
   srn_scheduler_t *sched;
   srn_fiber_t loop;
   srn_fiber_t *current;
-  size_t id;
+  srn_worker_id_t id;
 
   /// Chase-Lev deque. `top` and `bottom` are signed and monotonically
   /// increasing (signed so the transient `bottom - 1` on an empty deque does
@@ -665,6 +666,11 @@ static void worker_run(srn_worker_t *worker) {
       break;
     }
 
+    // Drain this worker's reactor completions before looking for fibers. Runs
+    // on the worker, so srn_fiber_ready pushes the woken fibers onto its own
+    // deque, keeping them local.
+    srn_reactor_consume(sched->engine->reactor, worker->id);
+
     srn_fiber_t *fiber = find_work(worker);
     if (fiber == nullptr) {
       // Nothing runnable here or in any peer to steal from, so park this os
@@ -677,14 +683,17 @@ static void worker_run(srn_worker_t *worker) {
       srn_mutex_lock(&sched->lock);
       atomic_fetch_add(&sched->idle, 1);
 
-      if (atomic_load(&sched->idle) == sched->nworkers && atomic_load(&sched->runnable) == 0) {
+      if (atomic_load(&sched->idle) == sched->nworkers && atomic_load(&sched->runnable) == 0 &&
+          (int)srn_reactor_idle(sched->engine->reactor)) {
+
         // All the os threads are idle. Time to stop
         atomic_store(&sched->state, SRN_SCHED_STOPPING);
         srn_cond_notify_all(&sched->work);
       }
 
       while (atomic_load(&sched->runnable) == 0 &&
-             atomic_load(&sched->state) == SRN_SCHED_RUNNING) {
+             atomic_load(&sched->state) == SRN_SCHED_RUNNING &&
+             !srn_reactor_channel_has_completions(sched->engine->reactor, worker->id)) {
         // No runnable fiber around, and the scheduler still running. Going to
         // sleep.
         srn_cond_wait(&sched->work, &sched->lock);
@@ -830,6 +839,10 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers) {
   atomic_store(&sched->state, SRN_SCHED_RUNNING);
   atomic_store(&sched->run_active, true);
 
+  // Bring the reactor up with one channel per worker before any worker starts,
+  // so a fiber's first IO has a channel to submit on.
+  srn_reactor_controller_start(sched->engine->reactor, (int)nworkers);
+
   // Spawn nworkers - 1 os threads. The calling os thread runs worker 0 inline.
   // A spawn failure at startup is fatal, a partial pool would never reach `idle
   // == nworkers` and so never quiesce.
@@ -974,4 +987,19 @@ srn_fiber_result_t srn_fiber_wait_for(srn_fiber_t *target) {
   // result is read from the struct, which survives the target's reap.
   srn_fiber_suspend(wait_for_park, target);
   return target->result;
+}
+
+srn_worker_id_t srn_sched_current_worker_id() {
+  // We use the SIZE_MAX as an idicator that there is no current
+  // worker for the running os thread. (size_t)-1 == SIZE_MAX
+  return current_worker == nullptr ? (srn_worker_id_t)-1 : current_worker->id;
+}
+
+void srn_sched_wake_worker(srn_scheduler_t *sched, size_t channel) {
+  // TODO(lxsameer): Wake up the worker in charge of the given channel. instead
+  // of waking all.
+  UNUSED(channel);
+  srn_mutex_lock(&sched->lock);
+  srn_cond_notify_all(&sched->work);
+  srn_mutex_unlock(&sched->lock);
 }

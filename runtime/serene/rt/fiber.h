@@ -109,6 +109,8 @@ typedef struct srn_engine_t srn_engine_t;
 typedef struct srn_context_t srn_context_t;
 typedef struct srn_fiber_t srn_fiber_t;
 typedef struct srn_scheduler_t srn_scheduler_t;
+typedef struct srn_reactor_t srn_reactor_t;
+typedef size_t srn_worker_id_t;
 
 // What a fiber's entry produces, type-erased. It is an alias for `void *`, so
 // the fiber subsystem carries no dependency on the value model. A caller that
@@ -437,3 +439,15 @@ void srn_fiber_stack_free(srn_fiber_stack_t stack);
 static inline size_t srn_fiber_stack_size(srn_fiber_stack_t s) {
   return (size_t)((char *)s.start - (char *)s.limit);
 }
+
+/**
+ * Return the id of the worker that the calling os thread is running. A null
+ * pointer means a non-working thread.
+ */
+srn_worker_id_t srn_sched_current_worker_id(void);
+
+/**
+ * Wake the worker that owns `channel`. The reactor's notify seam; `arg` is the
+ * scheduler. Rouses a parked worker so it consumes its channel's completions.
+ */
+void srn_sched_wake_worker(srn_scheduler_t *sched, size_t channel);

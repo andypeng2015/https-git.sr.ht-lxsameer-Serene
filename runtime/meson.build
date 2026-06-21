@@ -174,6 +174,7 @@ runtime_files = files(
   'rt/fiber/scheduler.c',
   'rt/fiber/platform/stack_posix.c',
   'rt/reactor/reactor.c',
+  'rt/reactor/control.c',
   'utils.c',
 )
 

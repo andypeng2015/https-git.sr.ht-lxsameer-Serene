@@ -20,29 +20,33 @@
 
 #include <stdatomic.h>
 
+#include "serene/rt/context.h"
 #include "serene/rt/fiber/thread.h"
 #include "serene/rt/impl/spsc_ring.h"
 #include "serene/rt/reactor.h"
 
 /// A channel: the per-worker submission and completion ring pair.
-typedef struct srn_io_channel_t {
+typedef struct srn_reactor_io_channel_t {
   // requests: worker -> reactor
-  srn_spsc_ring_t sq;
+  srn_spsc_ring_t *sq;
   // completions: reactor -> worker
-  srn_spsc_ring_t cq;
-} srn_io_channel_t;
+  srn_spsc_ring_t *cq;
+} srn_reactor_io_channel_t;
 
 struct srn_reactor_t {
-  srn_engine_t *engine;
+  srn_context_t *ctx;
 
   /// The chosen kernel mechanism and its private state, set at activation.
   const srn_reactor_backend_t *backend;
   void *backend_state;
 
+  /// The scheduler's wake seam and its context, set at activation.
+  srn_reactor_notify_fn notify;
+
   /// One channel per worker, there is a 1to1 mapping between worker ids and
   /// channel ids. Basically their index in their respective array should match
-  srn_io_channel_t *channels;
-  atomic_size_t nchannels;
+  srn_reactor_io_channel_t *channels;
+  size_t nchannels;
 
   /// The reactor thread and its run flag. The thread loops until `running` is
   /// cleared and it is roused.
@@ -53,3 +57,15 @@ struct srn_reactor_t {
   /// zero. Bumped on submit, dropped when a completion is posted.
   _Atomic size_t inflight;
 };
+
+/**
+ * Post a finished operation to `channel`'s completion queue and rouse the
+ * channel's worker through the notify mechanism. Runs on the reactor thread,
+ * called by the core for ops it completes itself (such as NOP) and by a backend
+ * when a descriptor operation finishes. It does NOT drop the in-flight count:
+ * that is the consumer's job via `srn_reactor_op_done`, so an op counts as gone
+ * only once the waiting fiber has been readied, never in the gap between.
+ */
+[[gnu::nonnull(1)]] void
+srn_reactor_post_completion(srn_reactor_t *reactor, size_t channel,
+                            srn_reactor_io_completion_t completion);
