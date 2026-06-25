@@ -16,10 +16,154 @@
  * along with this library.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+/** @file
+ The single place that holds every runtime knob.
+
+ `srn_configuration_t` gathers the tunable values the runtime offers into one
+ struct, grouped by subsystem (memory manager, fibers, reactor, limits). Code
+ that needs a configurable value reads it from here rather than from a scattered
+ `#define`, so there is one source of truth and one place to override.
+
+ What lives here is policy: values that could reasonably differ between runs.
+ What does NOT live here is structure or protocol -- types, memory-layout
+ constants, and constants that size fixed C arrays or feed a `static_assert`
+ (the seq branching factor, the value payload size, reserved id ranges). Those
+ stay compile-time macros because the code cannot express them as a runtime
+ field without being restructured.
+
+ The configuration is read-only once the runtime is up, and it must exist before
+ the memory manager is created (the MM needs `mm.block_size` at init), so it is
+ the first thing constructed.
+*/
+
 #pragma once
 
-#include <stdint.h>
+#include <stddef.h>
 
-struct srn_compiler_configuration_t {
-  uint32_t fiber_stack_size;
-} srn_compiler_configuration_t;
+// -----------------------------------------------------------------------------
+// Defaults
+// -----------------------------------------------------------------------------
+// One source for every default. `SRN_CONFIG_DEFAULTS` below builds a fully
+// populated configuration from these.
+
+/**
+ * Size of one memory-manager block, in bytes.
+ */
+#define SRN_CONFIG_DEFAULT_BLOCK_SIZE (128U * 1024U)
+
+/**
+ * Size of every fiber stack, in bytes. All fiber stacks share one size.
+ */
+#define SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE (128U * 1024U)
+
+/**
+ * Worker count a run uses when the caller does not specify one.
+ */
+#define SRN_CONFIG_DEFAULT_WORKERS 1U
+
+/**
+ * Upper bound a requested worker count is clamped to.
+ */
+#define SRN_CONFIG_DEFAULT_MAX_WORKERS 256U
+
+/**
+ * Magnitude of each reactor channel's SQ/CQ rings: capacity is `1 << magnitude`
+ * slots, which also bounds a channel's in-flight operations.
+ */
+#define SRN_CONFIG_DEFAULT_REACTOR_RING_MAGNITUDE 8U
+
+/**
+ * Most completions a worker drains from a channel in one pass.
+ */
+#define SRN_CONFIG_DEFAULT_REACTOR_REAP_BATCH 64U
+
+/**
+ * Largest string the runtime accepts, in bytes.
+ */
+#define SRN_CONFIG_DEFAULT_STRING_MAX_LEN (1U << 20U)
+
+/**
+ * Longest namespace name the runtime accepts, in bytes.
+ */
+#define SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN 4096U
+
+// -----------------------------------------------------------------------------
+// Subsystem configuration
+// -----------------------------------------------------------------------------
+
+/**
+ * Memory-manager knobs.
+ */
+typedef struct srn_mm_config_t {
+  /// Size of one block the arena hands out from, in bytes. Read at MM init.
+  size_t block_size;
+} srn_mm_config_t;
+
+/**
+ * Fiber and scheduler knobs.
+ */
+typedef struct srn_fiber_config_t {
+  /// Size of every fiber stack, in bytes. A per-fiber size of 0 falls back to
+  /// this.
+  size_t stack_size;
+
+  /// Worker count used when a run does not specify one.
+  size_t workers;
+
+  /// Hard ceiling a requested worker count is clamped to.
+  size_t max_workers;
+} srn_fiber_config_t;
+
+/**
+ * Reactor knobs.
+ */
+typedef struct srn_reactor_config_t {
+  /// Magnitude of each channel's SQ/CQ rings: capacity is `1 << magnitude`.
+  /// This also bounds the operations a channel can have in flight, so the
+  /// armed-operation table is sized from it rather than grown.
+  size_t ring_magnitude;
+
+  /// Most completions a worker drains from its channel in a single pass.
+  size_t reap_batch;
+} srn_reactor_config_t;
+
+/**
+ * Size and length limits the runtime enforces.
+ */
+typedef struct srn_limits_config_t {
+  /// Largest string accepted, in bytes.
+  size_t string_max_len;
+
+  /// Longest namespace name accepted, in bytes.
+  size_t ns_name_max_len;
+} srn_limits_config_t;
+
+// -----------------------------------------------------------------------------
+// The configuration
+// -----------------------------------------------------------------------------
+
+/**
+ * Every runtime knob, in one place. Constructed before the memory manager and
+ * read-only thereafter.
+ */
+typedef struct srn_configuration_t {
+  srn_mm_config_t mm;
+  srn_fiber_config_t fiber;
+  srn_reactor_config_t reactor;
+  srn_limits_config_t limits;
+} srn_configuration_t;
+
+/**
+ * A configuration with every field set to its default. Use as an initializer:
+ * `srn_configuration_t cfg = SRN_CONFIG_DEFAULTS;`.
+ */
+#define SRN_CONFIG_DEFAULTS                                                    \
+  ((srn_configuration_t){                                                      \
+      .mm      = {.block_size = SRN_CONFIG_DEFAULT_BLOCK_SIZE},                \
+      .fiber   = {.stack_size  = SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE,          \
+                  .workers     = SRN_CONFIG_DEFAULT_WORKERS,                   \
+                  .max_workers = SRN_CONFIG_DEFAULT_MAX_WORKERS},              \
+      .reactor = {.ring_magnitude = SRN_CONFIG_DEFAULT_REACTOR_RING_MAGNITUDE, \
+                  .reap_batch     = SRN_CONFIG_DEFAULT_REACTOR_REAP_BATCH},    \
+      .limits  = {.string_max_len  = SRN_CONFIG_DEFAULT_STRING_MAX_LEN,        \
+                  .ns_name_max_len = SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN}})

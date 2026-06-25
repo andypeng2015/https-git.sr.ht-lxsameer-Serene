@@ -90,13 +90,18 @@ static inline srn_seed_t srn_generate_seed() {
   return s;
 }
 
-srn_engine_t *srn_engine_make(srn_mm_t *mm) {
+srn_engine_t *srn_engine_make(srn_mm_t *mm, const srn_configuration_t *config) {
   PANIC_IF_NULL(mm);
   srn_engine_t *engine = srn_mm_immortal_allocate(mm, srn_engine_t);
 
   if (engine == nullptr) {
     return nullptr;
   }
+
+  // A null `config` means "use the defaults"; otherwise copy the caller's knobs.
+  // Either way the engine owns its copy, so the caller's `config` need not
+  // outlive this call.
+  engine->config = (config != nullptr) ? *config : SRN_CONFIG_DEFAULTS;
 
   engine->seed = srn_generate_seed();
   // Just reserving 0..100 for any unpredicted needs

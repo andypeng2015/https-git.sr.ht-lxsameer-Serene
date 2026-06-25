@@ -21,6 +21,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "serene/rt/configuration.h"
 #include "serene/rt/impl/hashmap.h"
 #include "serene/utils.h"
 
@@ -54,6 +55,11 @@ typedef struct srn_engine_t {
   /// connect different pieces of information related to the same object
   /// together. ONLY INTERACT WITH THIS VIA `allocate_object_id`.
   _Atomic srn_object_id_t object_id_counter;
+
+  /// The runtime's tunable knobs, the single source for every configurable
+  /// value (see configuration.h). Held by value, read-only once the engine is
+  /// up.
+  srn_configuration_t config;
 
   /// Memory manager
   srn_mm_t *mm;
@@ -98,7 +104,11 @@ typedef struct srn_engine_t {
 // -----------------------------------------------------------------------------
 // Engine's LifeCycle
 // -----------------------------------------------------------------------------
-[[gnu::nonnull(1)]] srn_engine_t *srn_engine_make(srn_mm_t *mm);
+/// Create the engine over `mm`, copying `config` (the runtime's knobs) into it.
+/// Pass `nullptr` for `config` to use the defaults. `config` is read only
+/// during the call, so the caller may pass a stack value.
+[[gnu::nonnull(1)]] srn_engine_t *
+srn_engine_make(srn_mm_t *mm, const srn_configuration_t *config);
 [[gnu::nonnull(1)]] void srn_engine_shutdown(srn_engine_t *engine);
 
 // -----------------------------------------------------------------------------

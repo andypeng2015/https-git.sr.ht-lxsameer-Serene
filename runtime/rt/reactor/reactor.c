@@ -25,8 +25,6 @@
 #include "serene/utils.h"
 
 // A magnitude of 8 corresponds to 256 slot on the ring
-#define REACTOR_RING_MAG 8
-
 // -----------------------------------------------------------------------------
 // Lifecycle
 // -----------------------------------------------------------------------------
@@ -160,19 +158,22 @@ void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_
   reactor->notify = notify;
   reactor->nchannels = nchannels;
 
+  // The ring size is a runtime knob; both rings of every channel use it.
+  const size_t ring_mag = reactor->ctx->engine->config.reactor.ring_magnitude;
+
   reactor->channels = ALLOCN(reactor->ctx, srn_reactor_io_channel_t, nchannels);
   PANIC_IF_NULL(reactor->channels);
 
   for (size_t c = 0; c < nchannels; c++) {
     // Setup the SQ of the channel
     reactor->channels[c].sq =
-        srn_spsc_ring_make(reactor->ctx, REACTOR_RING_MAG, sizeof(srn_reactor_io_request_t));
+        srn_spsc_ring_make(reactor->ctx, ring_mag, sizeof(srn_reactor_io_request_t));
     PANIC_IF_NULL(reactor->channels[c].sq);
     PANIC_IF(HAS_ERROR(*reactor->channels[c].sq), reactor->channels[c].sq->maybe_error->msg);
 
     // Setup the CQ of the channel
     reactor->channels[c].cq =
-        srn_spsc_ring_make(reactor->ctx, REACTOR_RING_MAG, sizeof(srn_reactor_io_completion_t));
+        srn_spsc_ring_make(reactor->ctx, ring_mag, sizeof(srn_reactor_io_completion_t));
     PANIC_IF_NULL(reactor->channels[c].cq);
     PANIC_IF(HAS_ERROR(*reactor->channels[c].cq), reactor->channels[c].cq->maybe_error->msg);
   }

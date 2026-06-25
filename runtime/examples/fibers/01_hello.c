@@ -44,7 +44,7 @@ static srn_fiber_result_t say_hello(srn_context_t *ctx, void *arg) {
 
 int main(void) {
   srn_mm_t *mm = srn_mm_init();
-  srn_engine_t *engine = srn_engine_make(mm);
+  srn_engine_t *engine = srn_engine_make(mm, nullptr);
   srn_context_t *ctx = srn_context_make(engine);
 
   // The engine creates one scheduler at startup and keeps it on `scheduler`.
