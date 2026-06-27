@@ -68,6 +68,34 @@ typedef enum srn_reactor_io_op_t {
   SRN_REACTOR_IO_WRITE,
   /// Cancel one inflight operation, named by its `fiber_data`.
   SRN_REACTOR_IO_CANCEL,
+  /// Accept a pending connection on the listening socket `fd`, with `flags`
+  /// (the `accept4` flags). The peer address is written to `addr`/`addrlen`
+  /// when `addr` is non-null. The completion's `result` is the accepted
+  /// descriptor, or a negative errno.
+  SRN_REACTOR_IO_ACCEPT,
+  /// Connect `fd` to the address in `addr`/`addrlen`. The connect is started at
+  /// submit time and completes once the socket is writable. `result` is 0 on
+  /// success or a negative errno.
+  SRN_REACTOR_IO_CONNECT,
+  /// Receive a datagram from `fd` into `buf`/`len` with `flags`. The sender
+  /// address is written to `addr`/`addrlen` when `addr` is non-null. `result`
+  /// is bytes received or a negative errno.
+  SRN_REACTOR_IO_RECVFROM,
+  /// Send `buf`/`len` on `fd` to the address in `addr`/`addrlen` with `flags`.
+  /// `result` is bytes sent or a negative errno.
+  SRN_REACTOR_IO_SENDTO,
+  /// Receive into the `struct msghdr` that `buf` points at, on `fd`, with
+  /// `flags` (scatter/gather and ancillary data). `result` is bytes received or
+  /// a negative errno.
+  SRN_REACTOR_IO_RECVMSG,
+  /// Send the `struct msghdr` that `buf` points at, on `fd`, with `flags`.
+  /// `result` is bytes sent or a negative errno.
+  SRN_REACTOR_IO_SENDMSG,
+  /// Wait until `fd` is ready for the events requested in `flags`
+  /// (`EPOLLIN`/`EPOLLOUT`) without performing any transfer. `result` is the
+  /// ready-events bitmask. The gateway for timerfd, signalfd, eventfd, inotify
+  /// and pidfd.
+  SRN_REACTOR_IO_POLL,
 } srn_reactor_io_op_t;
 
 /**
@@ -96,6 +124,20 @@ typedef struct srn_reactor_io_request_t {
   /// workers or the scheduler set their data here and expect it back on the
   /// completion counterpart
   void *fiber_data;
+  /// Socket address. Input for SRN_REACTOR_IO_CONNECT and SRN_REACTOR_IO_SENDTO
+  /// (the peer to use); output for SRN_REACTOR_IO_ACCEPT and
+  /// SRN_REACTOR_IO_RECVFROM (the peer that connected or sent), or null to
+  /// ignore. A `struct sockaddr *`, kept as `void *` so this header stays free
+  /// of socket headers.
+  void *addr;
+  /// Length of `addr`: the exact address length for SRN_REACTOR_IO_CONNECT and
+  /// SRN_REACTOR_IO_SENDTO, the buffer capacity for SRN_REACTOR_IO_ACCEPT and
+  /// SRN_REACTOR_IO_RECVFROM.
+  uint32_t addrlen;
+  /// Operation flags: the `MSG_*` flags for the datagram and message ops, the
+  /// `accept4` flags for SRN_REACTOR_IO_ACCEPT, and the requested readiness
+  /// (`EPOLLIN`/`EPOLLOUT`) for SRN_REACTOR_IO_POLL.
+  int flags;
 } srn_reactor_io_request_t;
 
 /**
@@ -104,8 +146,17 @@ typedef struct srn_reactor_io_request_t {
 typedef struct srn_reactor_io_completion_t {
   /// The `fiber_data` of the submission this completes.
   void *fiber_data;
-  /// Bytes transferred, a negative errno on failure. We will use
+  /// The result of the operation: bytes transferred for the transfers, the
+  /// accepted descriptor for SRN_REACTOR_IO_ACCEPT, the ready-events bitmask
+  /// for SRN_REACTOR_IO_POLL, 0 for SRN_REACTOR_IO_CONNECT and
+  /// SRN_REACTOR_IO_NOP on success; a negative errno on failure.
   int64_t result;
+  /// For SRN_REACTOR_IO_ACCEPT and SRN_REACTOR_IO_RECVFROM, the actual length
+  /// of the address written into the request's `addr` (the kernel's
+  /// value-result `addrlen`). This is what lets a caller interpret a variable
+  /// or mixed-family address (IPv6, Unix-domain, a dual-stack listener) rather
+  /// than assuming one family. Zero for every other op.
+  uint32_t addrlen;
 } srn_reactor_io_completion_t;
 
 /**
