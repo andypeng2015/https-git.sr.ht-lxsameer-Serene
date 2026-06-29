@@ -32,14 +32,12 @@
 
 #include "serene/rt/fiber/io.h"
 
+#include "rt/reactor/internal.h"
 #include "serene/rt/context.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/fiber.h"
 #include "serene/rt/reactor.h"
 #include "serene/utils.h"
-
-// TODO(lxsameer): Make this SRN_MAX_IO_EVENT_PROCESS configurable
-#define SRN_MAX_IO_EVENT_PROCESS 64
 
 /**
  * Lives on the suspended fiber's stack. The worker fills `result` and the
@@ -80,11 +78,13 @@ static bool reactor_submit_commit(srn_fiber_t *fiber, void *arg) {
  * keeping the woken fiber local.
  */
 void srn_reactor_consume(srn_reactor_t *reactor, size_t channel) {
-  // TODO(lxsameer): Make this SRN_MAX_IO_EVENT_PROCESS configurable
-  srn_reactor_io_completion_t comps[SRN_MAX_IO_EVENT_PROCESS];
+  // The drain batch is the configured reap batch -- "most completions a worker
+  // drains from its channel in a single pass", which is exactly this loop.
+  size_t batch = reactor->ctx->engine->config.reactor.reap_batch;
+  srn_reactor_io_completion_t comps[batch];
   size_t n;
 
-  while ((n = srn_reactor_reap(reactor, channel, comps, SRN_MAX_IO_EVENT_PROCESS)) > 0) {
+  while ((n = srn_reactor_reap(reactor, channel, comps, batch)) > 0) {
     for (size_t i = 0; i < n; i++) {
       io_waiter_t *w = (io_waiter_t *)comps[i].fiber_data;
       w->result = comps[i].result;
