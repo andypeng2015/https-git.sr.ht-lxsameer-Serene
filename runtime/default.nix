@@ -20,11 +20,11 @@ let
   };
 in
 toolchain // {
-  runtime-only = callPackage ./nix/derivations/serene.nix {
+  runtime-only.${system} = callPackage ./nix/derivations/serene.nix {
     inherit version;
     buildSerene = false;
   };
-  packages.api-docs = callPackage ./nix/doxygen.nix {
+  api-docs = callPackage ./nix/doxygen.nix {
     inherit version;
   };
 

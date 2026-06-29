@@ -16,6 +16,7 @@
 { lib
 , stdenv
 , llvmPackages_latest
+, gcc
 , meson
 , ninja
 , valgrind
@@ -55,6 +56,22 @@ let
       c_ld = 'lld'
       cpp = ['ccache', 'clang++']
       cpp_ld = 'lld'
+      ar = 'llvm-ar'
+      strip = 'llvm-strip'
+      llvm-config = '${llvmPackages_latest.libllvm.dev}/bin/llvm-config'
+    '';
+  };
+
+  # Same as nativeFile but builds with GCC instead of clang, to keep the runtime
+  # compiling cleanly under both toolchains. GCC is referenced by absolute path
+  # so it works even though the dev shell's stdenv is clang. llvm-ar/llvm-strip
+  # handle GCC's ELF output fine.
+  gccNativeFile = writeTextFile {
+    name = "native-gcc.ini";
+    text = ''
+      [binaries]
+      c = ['ccache', '${gcc}/bin/gcc']
+      cpp = ['ccache', '${gcc}/bin/g++']
       ar = 'llvm-ar'
       strip = 'llvm-strip'
       llvm-config = '${llvmPackages_latest.libllvm.dev}/bin/llvm-config'
@@ -113,6 +130,17 @@ let
     set -ex
 
     ${meson}/bin/meson compile -C build "$@"
+  '';
+
+  # Build the runtime with GCC in a separate build-gcc/ dir, leaving the
+  # canonical clang `build` untouched. Configures once, then just recompiles.
+  gcc-build = writeScriptBin "gcc-build" ''
+    #! ${stdenv.shell}
+    set -ex
+
+    [ -f build-gcc/build.ninja ] || \
+      ${meson}/bin/meson setup --native-file ${gccNativeFile} build-gcc
+    ${meson}/bin/meson compile -C build-gcc "$@"
   '';
 
   setup-release = writeScriptBin "setup-release" ''
@@ -191,6 +219,7 @@ let
     setup-release
     setup-debug
     compile
+    gcc-build
     ccache
     pkg-config
     rlwrap

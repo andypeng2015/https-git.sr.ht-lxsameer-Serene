@@ -18,6 +18,7 @@
 
 #pragma once
 
+#include <sched.h>
 #include <stdint.h>
 
 #include <serene/rt/engine.h>
@@ -46,7 +47,9 @@
 static void reactor_test_submit(srn_reactor_t *r, size_t channel,
                                 const srn_reactor_io_request_t *req) {
   while (!srn_spsc_ring_push(r->channels[channel].sq, req)) {
-    // SQ full: the reactor thread will drain it; retry.
+    // SQ full: the reactor thread will drain it; retry. Yield so valgrind's
+    // serial scheduler can run the reactor thread rather than spin here.
+    sched_yield();
   }
   r->backend->wake(r); // the reactor waits indefinitely; nudge it to drain
 }
@@ -56,7 +59,10 @@ static srn_reactor_io_completion_t reactor_test_await(srn_reactor_t *r,
                                                       size_t channel) {
   srn_reactor_io_completion_t c;
   while (srn_reactor_reap(r, channel, &c, 1) == 0) {
-    // Wait for the reactor thread to post the completion.
+    // Wait for the reactor thread to post the completion. Yield so valgrind's
+    // serial scheduler runs the reactor thread instead of spinning here (with
+    // the reactor's indefinite wait, nothing else hands it the CPU).
+    sched_yield();
   }
   return c;
 }
