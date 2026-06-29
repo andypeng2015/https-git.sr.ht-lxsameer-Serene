@@ -137,32 +137,46 @@ typedef struct srn_mm_t {
   srn_block_t *immortal_block;
 } srn_mm_t;
 
-/// Retutrns the OS page size
+/**
+ * Retutrns the OS page size
+ */
 size_t srn_mm_get_os_page_size(void);
-/// Calculates and return the block size based on our desired size
-/// and the OS page size. Basically the ruturn value will be a number
-/// multiple of the OS page size and close or equal to our desired size
+/**
+ * Calculates and return the block size based on our desired size
+ * and the OS page size. Basically the ruturn value will be a number
+ * multiple of the OS page size and close or equal to our desired size
+ */
 size_t srn_mm_get_block_size(void);
 
-/// Allocate a new block in the memory manager and return its ID.
-/// The client code can use the ID to allocate memory on the block
-/// and when it's done, just use the same ID to release the block
+/**
+ * Allocate a new block in the memory manager and return its ID.
+ * The client code can use the ID to allocate memory on the block
+ * and when it's done, just use the same ID to release the block
+ */
 [[nodiscard]] [[gnu::nonnull(1)]] srn_block_id_t
 srn_mm_allocate_block(srn_mm_t *mm);
 
-/// Release the given block id and free the memory for later allocations.
+/**
+ * Release the given block id and free the memory for later allocations.
+ */
 [[gnu::nonnull(1)]] void srn_mm_release_block(srn_mm_t *mm, srn_block_id_t id);
 
-/// Return the block object associated by the given `block_id`
+/**
+ * Return the block object associated by the given `block_id`
+ */
 [[gnu::nonnull(1)]] srn_block_t *srn_mm_get_block(srn_mm_t *mm,
                                                   srn_block_id_t block_id);
 
-/// Allocate memory on a block with the given `block_id`.
+/**
+ * Allocate memory on a block with the given `block_id`.
+ */
 [[nodiscard]] [[gnu::nonnull(1)]] void *
 srn_mm_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id,
                                  size_t size, size_t alignment);
 
-/// Allocate memory on the importal block which will never gets freed.
+/**
+ * Allocate memory on the importal block which will never gets freed.
+ */
 [[nodiscard]] [[gnu::nonnull(1)]] void *
 srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignment);
 
@@ -172,40 +186,52 @@ srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignment);
 #define srn_mm_immortal_allocate(mm, T) \
   (T *)srn_mm_immortal_allocate_aligned(mm, sizeof(T), alignof(T))
 
-/// Initialize the memory manager, this function will panic on error
+/**
+ * Initialize the memory manager, this function will panic on error
+ */
 srn_mm_t *srn_mm_init(void);
 
-/// Shut down the memory manager and release the resources. Will panic on error.
-/// Technically it should be the final piece of clean up that we call.
-/// Note: Shutdown is not thread safe at has to execute on the main thread.
+/**
+ * Shut down the memory manager and release the resources. Will panic on error.
+ * Technically it should be the final piece of clean up that we call.
+ * Note: Shutdown is not thread safe at has to execute on the main thread.
+ */
 [[gnu::nonnull(1)]] void srn_mm_shutdown(srn_mm_t *mm);
 
-/// Unocks the memory manager.
+/**
+ * Unocks the memory manager.
+ */
 [[gnu::nonnull(1)]] void srn_unlock_memory_manager(srn_mm_t *mm);
 
-/// Locks the memory manager. We have to lock the memory manager when allocating
-/// blocks.
-/// TODO(lxsameer): Do we need to support thread local blocks?
+/**
+ * Locks the memory manager. We have to lock the memory manager when allocating
+ * blocks.
+ * TODO(lxsameer): Do we need to support thread local blocks?
+ */
 [[gnu::nonnull(1)]] void srn_lock_memory_manager(srn_mm_t *mm);
 
 // ---------------------------------------------------------------------------
 // Manual allocation
 // ---------------------------------------------------------------------------
 
-/// Generic allocations that do not participate in the block based pools.
-/// Equivalent to malloc/realloc/free. Routed through the memory
-/// manager so the backend can later be swapped without touching callers.
-/// `mm` is reserved for future per manager routing and is currently
-/// unused inside the implementation.
+/**
+ * Generic allocations that do not participate in the block based pools.
+ * Equivalent to malloc/realloc/free. Routed through the memory
+ * manager so the backend can later be swapped without touching callers.
+ * `mm` is reserved for future per manager routing and is currently
+ * unused inside the implementation.
+ */
 [[nodiscard]] [[gnu::nonnull(1)]] void *srn_mm_malloc(srn_mm_t *mm,
                                                       size_t size);
 
 [[nodiscard]] [[gnu::nonnull(1)]] void *
 srn_mm_reallocate(srn_mm_t *mm, void *ptr, size_t new_size);
 
-/// Release a pointer previously returned by srn_mm_malloc or
-/// srn_mm_reallocate. `ptr` may be nullptr, in which case the call is a
-/// no-op.
+/**
+ * Release a pointer previously returned by srn_mm_malloc or
+ * srn_mm_reallocate. `ptr` may be nullptr, in which case the call is a
+ * no-op.
+ */
 [[gnu::nonnull(1)]] void srn_mm_free(srn_mm_t *mm, void *ptr);
 
 #if SERENE_DEBUG
