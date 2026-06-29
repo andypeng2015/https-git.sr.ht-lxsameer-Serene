@@ -169,6 +169,7 @@ runtime_files = files(
   'rt/impl/seq.c',
   'rt/impl/hashmap.c',
   'rt/impl/spsc_ring.c',
+  'rt/impl/pqmh.c',
   'rt/mm/default.c',
   'rt/fiber/fiber.c',
   'rt/fiber/scheduler.c',

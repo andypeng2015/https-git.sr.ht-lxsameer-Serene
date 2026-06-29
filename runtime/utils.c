@@ -20,19 +20,22 @@
 
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 
 #include "config.h"
 #include "serene/rt/context.h"
 #include "serene/rt/mm/interface.h"
-
-#include <string.h>
 
 /// TODO(lxsameer): unwind the stack
 void srn_panic(const char *msg, const char *file, size_t line, const char *fn) {
   (void)fprintf(stderr, "PANIC: %s %s:%zu (%s)\n", msg, file, line, fn);
   (void)fflush(nullptr);
 #if SERENE_DEBUG
+#if defined(__has_builtin) && __has_builtin(__builtin_debugtrap)
   __builtin_debugtrap();
+#else
+  __builtin_trap(); // gcc: SIGILL into the debugger; no resumable trap
+#endif
   __builtin_unreachable();
 #else
   abort();

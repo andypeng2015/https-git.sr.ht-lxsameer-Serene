@@ -23,7 +23,6 @@
     pre-commit-hooks.url = "github:cachix/git-hooks.nix";
     lscz.url = ./lscz;
     lscz2.url = ./lscz2;
-    runtime.url = ./runtime;
   };
 
   outputs = inputs:
@@ -40,6 +39,11 @@
             api-docs = inputs.runtime.outputs.packages.${system}.api-docs;
             idris-docs = inputs.lscz2.outputs.packages.${system}.api-docs;
           };
+
+          runtime = pkgs.callPackage ./runtime {
+            inherit version system;
+          };
+
 
           pre-commit-check = inputs.pre-commit-hooks.lib.${system}.run {
             src = ./.;
@@ -69,13 +73,14 @@
         {
           devShells.default = pkgs.mkShell {
             shellHook = ''
+              export CC=clang
               ${pre-commit-check.shellHook}
             '';
 
             packages = pre-commit-check.enabledPackages;
             inputsFrom = [
               inputs.lscz.outputs.devShells.${system}.default
-              inputs.runtime.outputs.devShells.${system}.default
+              runtime.devShells.clang
               inputs.lscz2.outputs.devShells.${system}.default
             ];
           };

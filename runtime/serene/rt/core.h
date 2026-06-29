@@ -62,8 +62,8 @@ typedef struct srn_metadata_t {
   srn_expr_t *raw_expr;
 } srn_metadata_t;
 
-/// We use this for testing
-static srn_metadata_t absurd_metadata = {nullptr, nullptr};
+/// We use this for testing. Defined once in core.c.
+extern srn_metadata_t absurd_metadata;
 
 // -----------------------------------------------------------------------------
 // Syntaces
@@ -153,9 +153,13 @@ typedef struct srn_value_t {
 _Static_assert(sizeof(((srn_value_t *)0)->as) == SIZE_OF_VALUE_PALYLOAD,
                "srn_value_t's union has the wrong size");
 
-static srn_value_t nil_v   = {.type = VNil};
-static srn_value_t true_v  = {.type = VTrue};
-static srn_value_t false_v = {.type = VFalse};
+// Shared tag-only sentinels, defined once in core.c. Declared extern (rather
+// than defined here) so every TU shares one instance with a stable address --
+// these are compared by address (e.g. `x == &false_v`), which per-TU copies
+// would break.
+extern srn_value_t nil_v;
+extern srn_value_t true_v;
+extern srn_value_t false_v;
 
 #define TYPE(value_ref)        ((value_ref)->type)
 #define METADATA(value_ref)    ((value_ref)->metadata)
