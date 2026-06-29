@@ -14,17 +14,18 @@ The runtime builds with [Meson](https://mesonbuild.com) and a C23 compiler
 (Clang or GCC). A Nix flake pins every dependency, so the easiest path is:
 
 ```sh
-nix build '.#runtime'          # To build the stand alone runtime
-# or
-nix develop ./runtime          # drops you into a shell with the toolchain + deps
-meson setup build runtime
+# Run these from the repository root.
+nix build '.#runtime'          # build the standalone runtime as a Nix package
+# or, to hack on it:
+nix develop                    # a shell with the toolchain + deps
+meson setup build runtime      # build dir 'build', source dir 'runtime'
 meson compile -C build
 ```
 
 Without Nix you need, a C23 toolchain with the following dependencies:
 
 - pthreads (on Posix)
-- LLVM 20 (if you DO NOT want the standalone build)
+- LLVM 22 (if you DO NOT want the standalone build)
 
 
 ### Serene build vs Standalone build
@@ -144,6 +145,25 @@ v3**. Each file states its license in its header; the full texts are in
 - The M:N, work-stealing scheduler lives in `rt/fiber/scheduler.c`, with the
   per-OS-thread worker in `fiber/thread.h` and the context switch under
   `rt/fiber/arch/`.
+
+## Asynchronous IO: the reactor
+
+- `reactor.h` — the IO reactor: one completion-based engine (an io_uring-style
+  submit/complete contract) running on its own dedicated OS thread. Each worker
+  talks to it over a channel -- a submission/completion SPSC ring pair -- and the
+  reactor owns the rings. Platform backends realise the contract: **epoll** on
+  Linux today, with io_uring/kqueue/IOCP planned.
+- `fiber/io.h` — the fiber-facing IO calls (`srn_fiber_read`, `srn_fiber_write`).
+  They read like blocking calls but suspend only the calling fiber; its worker
+  keeps running other fibers, and the fiber resumes with the result once the
+  reactor finishes the operation. The `fd` must be non-blocking and pollable
+  (sockets, pipes, eventfd, ...).
+- Internals: the backend vtable in `rt/reactor/backend.h` and the epoll backend
+  in `rt/reactor/backend/epoll.c`; the reactor core (channels, the reactor
+  thread, the dispatch loop) in `rt/reactor/reactor.c`; and the fiber-to-reactor
+  bridge (submit-on-park, completion -> wake) in `rt/fiber/io.c`.
+- In progress: a timer subsystem (`srn_fiber_sleep`) and a thread-pool offload
+  for regular-file IO, which epoll cannot poll.
 
 ## Memory, FFI, and JIT
 

@@ -161,16 +161,30 @@ let
     ./build/tests/runtime/runtime-tests "$@"
   '';
 
-  # Run the test binary under valgrind's memcheck.
+  # Run the test binary under valgrind's memcheck. Quiet on success: valgrind
+  # runs with -q (only error reports, no banner/summary), and the configure/
+  # build and the test output are captured and printed only if something fails.
   valgrind-tests = writeScriptBin "valgrind-tests" ''
     #! ${stdenv.shell}
+    set -u
     BUILD="''${1:-build}"
     BIN="$BUILD/tests/runtime/runtime-tests"
+    LOG="$(mktemp)"
+    trap 'rm -f "$LOG"' EXIT
 
-    meson setup --wipe -Db_sanitize=none $BUILD
-    meson compile -C $BUILD
+    # valgrind and ASan are mutually exclusive, so build with sanitizers off.
+    # Show the build log only if configure/compile fails.
+    if ! { ${meson}/bin/meson setup --wipe -Db_sanitize=none "$BUILD" \
+           && ${meson}/bin/meson compile -C "$BUILD"; } >"$LOG" 2>&1; then
+      cat "$LOG"
+      exit 1
+    fi
 
-    exec ${valgrind}/bin/valgrind \
+    # The test output streams to the terminal as usual; -q keeps valgrind itself
+    # quiet except for error reports, and --error-exitcode=1 makes any of them
+    # fail the run. The script's exit status is valgrind's.
+    ${valgrind}/bin/valgrind \
+      -q \
       --leak-check=full \
       --show-leak-kinds=definite,indirect \
       --track-origins=yes \

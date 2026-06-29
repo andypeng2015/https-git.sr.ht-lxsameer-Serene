@@ -20,7 +20,7 @@ let
   };
 in
 toolchain // {
-  runtime-only.${system} = callPackage ./nix/derivations/serene.nix {
+  runtime.${system} = callPackage ./nix/derivations/serene.nix {
     inherit version;
     buildSerene = false;
   };
