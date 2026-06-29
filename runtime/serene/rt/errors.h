@@ -85,7 +85,6 @@ typedef enum srn_error_tag_t {
   EPOLL_INIT_FAILED,
   EPOLL_EVENT_FD_FAILED,
   EPOLL_FAILED_TO_ADD_FD,
-  EPOLL_FULL_OP_BUFFER,
 } srn_error_tag_t;
 
 /**

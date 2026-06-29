@@ -34,6 +34,7 @@
 #endif
 
 #include <assert.h>
+#include <signal.h>
 #include <string.h>
 
 #define XXH_INLINE_ALL
@@ -98,14 +99,26 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm, const srn_configuration_t *config) {
     return nullptr;
   }
 
-  // A null `config` means "use the defaults"; otherwise copy the caller's knobs.
-  // Either way the engine owns its copy, so the caller's `config` need not
-  // outlive this call.
+  // A null `config` means "use the defaults"; otherwise copy the caller's
+  // knobs. Either way the engine owns its copy, so the caller's `config` need
+  // not outlive this call.
   engine->config = (config != nullptr) ? *config : SRN_CONFIG_DEFAULTS;
 
   engine->seed = srn_generate_seed();
   // Just reserving 0..100 for any unpredicted needs
   engine->mm = mm;
+
+#if !defined(_WIN32)
+  // A fiber writing to a peer that has closed its end would otherwise raise
+  // SIGPIPE and take the whole process down. The reactor's WRITE path uses
+  // write(), which cannot pass MSG_NOSIGNAL, so suppress SIGPIPE process-wide
+  // and let the operation fail with -EPIPE instead. Idempotent across engines.
+  // Something to have a look at:
+  // https://stackoverflow.com/questions/8369506/why-does-sigpipe-exist
+  // Also since we're ignoring sigpipe here permanently, we can safely ignore
+  // the returning previous signal handler by the signal function call
+  UNUSED(signal(SIGPIPE, SIG_IGN));
+#endif
 
 #ifdef SRN_WITH_SERENE
   engine->jit = srn_jit_make(mm);

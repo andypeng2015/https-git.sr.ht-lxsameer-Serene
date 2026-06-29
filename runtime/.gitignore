@@ -2,3 +2,8 @@
 # (supplied by the Nix build; see docs/default.nix).
 /doxy-out/
 /doxygen-awesome-css/
+
+# Editor backups, autosaves, and lock files (Emacs and friends).
+*~
+\#*\#
+.\#*

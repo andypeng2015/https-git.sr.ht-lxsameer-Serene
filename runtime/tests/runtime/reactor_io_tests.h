@@ -29,7 +29,6 @@
 #  include <errno.h>
 #  include <fcntl.h>
 #  include <netinet/in.h>
-#  include <signal.h>
 #  include <stdint.h>
 #  include <string.h>
 #  include <sys/epoll.h>
@@ -678,10 +677,10 @@ static void test_io_eof() {
   SHUTDOWN_ENGINE(mm, engine);
 }
 
-// Writing to a closed peer completes with -EPIPE (SIGPIPE suppressed).
+// Writing to a closed peer completes with -EPIPE. SIGPIPE is suppressed by the
+// runtime (srn_engine_make), so the write fails rather than killing the
+// process.
 static void test_io_epipe() {
-  signal(SIGPIPE, SIG_IGN);
-
   MAKE_ENGINE(mm, engine);
   srn_reactor_t *r = engine->reactor;
   reactor_test_start(r, 1);
