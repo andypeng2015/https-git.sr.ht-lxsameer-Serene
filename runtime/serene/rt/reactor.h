@@ -238,10 +238,3 @@ srn_reactor_submit(srn_reactor_t *reactor, size_t channel,
  */
 [[nodiscard]] [[gnu::nonnull(1)]] bool
 srn_reactor_channel_has_completions(srn_reactor_t *reactor, size_t channel);
-
-/**
- * Activate the reactor for a run with `nworkers` channels and wire its notify
- * seam to the scheduler. Called by srn_sched_run.
- */
-[[gnu::nonnull(1)]] void srn_reactor_controller_start(srn_reactor_t *reactor,
-                                                      int nworkers);

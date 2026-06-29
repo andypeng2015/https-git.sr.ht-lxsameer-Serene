@@ -29,6 +29,7 @@
 #include "fiber_tests.h"
 #include "hashmap_tests.h"
 #include "mm_tests.h"
+#include "reactor_io_tests.h"
 #include "reactor_tests.h"
 #include "seq_tests.h"
 #include "spsc_ring_tests.h"
@@ -62,6 +63,9 @@ TEST_LIST = {
     HMAP_TESTS(ENTRY),
     SPSC_RING_TESTS(ENTRY),
     REACTOR_TESTS(ENTRY),
+#ifdef __linux__
+    REACTOR_IO_TESTS(ENTRY),
+#endif
 
 #ifdef SRN_WITH_SERENE
     CTX_TESTS(ENTRY),

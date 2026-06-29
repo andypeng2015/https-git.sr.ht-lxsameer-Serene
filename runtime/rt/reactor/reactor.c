@@ -39,7 +39,14 @@ srn_reactor_t *srn_reactor_init(srn_engine_t *engine) {
   reactor->ctx = srn_context_make(engine);
   PANIC_IF_NULL(reactor->ctx);
 
-  reactor->backend = nullptr;
+  switch (reactor->ctx->engine->config.reactor.backend) {
+  case SRN_REACTOR_EPOLL:
+    reactor->backend = &srn_reactor_backend_epoll;
+    break;
+  default:
+    PANIC("IO backend is not implemented yet");
+  }
+
   reactor->backend_state = nullptr;
   reactor->channels = nullptr;
   reactor->nchannels = 0;
@@ -59,9 +66,12 @@ void srn_reactor_shutdown(srn_reactor_t *reactor) {
   }
 
   atomic_store_explicit(&reactor->running, false, memory_order_release);
+  // Break the reactor out of its wait so it observes
+  // `running == false` and exits, rather than blocking until some descriptor
+  // happens to fire.
+  reactor->backend->wake(reactor);
   srn_thread_join(&reactor->thread);
-
-  // reactor->backend->shutdown(reactor);
+  reactor->backend->shutdown(reactor);
 }
 
 // -----------------------------------------------------------------------------
@@ -91,6 +101,31 @@ void srn_reactor_op_done(srn_reactor_t *reactor) {
 bool srn_reactor_idle(srn_reactor_t *reactor) {
   PANIC_IF_NULL(reactor);
   return atomic_load(&reactor->inflight) == 0;
+}
+
+void srn_reactor_submit(srn_reactor_t *reactor, size_t channel,
+                        const srn_reactor_io_request_t *request) {
+  PANIC_IF_NULL(reactor);
+  PANIC_IF_NULL(request);
+  PANIC_IF(channel >= reactor->nchannels, "reactor: channel id out of range");
+
+  // Count the op as in flight BEFORE the request becomes visible to the reactor
+  // thread. If the bump came after the push, the reactor could complete the op
+  // and the consumer could call srn_reactor_op_done before the bump ran --
+  // underflowing the counter and breaking quiescence.
+  atomic_fetch_add(&reactor->inflight, 1);
+
+  // The SQ is single-producer: the worker that owns this channel. Spin if it is
+  // momentarily full; the reactor thread is the sole consumer and will drain
+  // it.
+  srn_reactor_io_channel_t *ch = &reactor->channels[channel];
+  while (!srn_spsc_ring_push(ch->sq, request)) {
+    // SQ full; the reactor will drain it. Retry.
+  }
+
+  // Rouse the reactor so it drains the new request at once instead of waiting
+  // out its idle timeout.
+  reactor->backend->wake(reactor);
 }
 
 size_t srn_reactor_reap(srn_reactor_t *reactor, size_t channel, srn_reactor_io_completion_t *out,
@@ -124,8 +159,26 @@ static void process_request(srn_reactor_t *r, size_t channel, const srn_reactor_
     srn_reactor_post_completion(
         r, channel, (srn_reactor_io_completion_t){.fiber_data = req->fiber_data, .result = 0});
     break;
-  default:
-    PANIC("Not implemented yet");
+  case SRN_REACTOR_IO_READ:
+  case SRN_REACTOR_IO_WRITE:
+  case SRN_REACTOR_IO_ACCEPT:
+  case SRN_REACTOR_IO_CONNECT:
+  case SRN_REACTOR_IO_RECVFROM:
+  case SRN_REACTOR_IO_SENDTO:
+  case SRN_REACTOR_IO_RECVMSG:
+  case SRN_REACTOR_IO_SENDMSG:
+  case SRN_REACTOR_IO_POLL:
+    // Descriptor ops go to the backend: it arms the fd and posts the completion
+    // when it is ready. The backend reports its own failures through a
+    // completion, so there is nothing to check here.
+    r->backend->submit(r, channel, req);
+    break;
+
+  case SRN_REACTOR_IO_SLEEP:
+    PANIC("reactor: SLEEP is not implemented yet");
+
+  case SRN_REACTOR_IO_CANCEL:
+    PANIC("reactor: CANCEL is not implemented yet");
   }
 }
 
@@ -144,9 +197,13 @@ static void reactor_thread_main(void *arg) {
   srn_reactor_t *r = (srn_reactor_t *)arg;
   while (atomic_load_explicit(&r->running, memory_order_acquire)) {
     drain_submissions(r);
-    /* int64_t timeout = timer_next_timeout(r); */
-    /* r->backend->wait(r, timeout); */
-    /* timer_fire_expired(r); */
+    // Block until something happens. Three things wake the reactor: a kernel
+    // event (descriptor readiness), a submission nudge (srn_reactor_submit
+    // wakes us after queuing), and shutdown (also a nudge). There is nothing to
+    // poll for, so the wait is indefinite.
+    // TODO(lxsameer): once the timer subsystem lands, bound this by the next
+    // timer deadline instead of -1 (timer_next_timeout / timer_fire_expired).
+    r->backend->wait(r, -1);
   }
 }
 
@@ -178,16 +235,10 @@ void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_
     PANIC_IF(HAS_ERROR(*reactor->channels[c].cq), reactor->channels[c].cq->maybe_error->msg);
   }
 
-  // Selecting the backend.
-  // TODO(lxsameer): On platfroms that we support multiple backends like linux
-  // we should expose the choice to user via a CLI arg
-  /* #if defined(__linux__) */
-  /*   PANIC_IF(!srn_reactor_backend_epoll.init(reactor), */
-  /*            "reactor: the epoll backend failed to initialise"); */
-  /*   reactor->backend = &srn_reactor_backend_epoll; */
-  /* #else */
-  /*   PANIC("reactor: no backend is available for this platform"); */
-  /* #endif */
+  // Bring the backend up now that nchannels is known: its op pool is sized from
+  // the channel count, so it cannot be initialized before activation.
+  srn_error_t *err = reactor->backend->init(reactor);
+  PANIC_IF(err != nullptr, err->msg);
 
   atomic_store_explicit(&reactor->running, true, memory_order_release);
   PANIC_IF(srn_thread_spawn(&reactor->thread, reactor_thread_main, reactor) != SRN_THREAD_OK,

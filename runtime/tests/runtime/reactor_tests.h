@@ -21,6 +21,7 @@
 #include <stdint.h>
 
 #include <serene/rt/engine.h>
+#include <serene/rt/fiber.h>
 #include <serene/rt/reactor.h>
 
 // White-box: these tests reach into the channel rings directly to stand in for
@@ -28,6 +29,7 @@
 // become plain public-API tests.
 #include "acutest.h"
 #include "base.h"
+#include "rt/reactor/backend.h"
 #include "rt/reactor/internal.h"
 #include "serene/rt/impl/spsc_ring.h"
 
@@ -46,6 +48,7 @@ static void reactor_test_submit(srn_reactor_t *r, size_t channel,
   while (!srn_spsc_ring_push(r->channels[channel].sq, req)) {
     // SQ full: the reactor thread will drain it; retry.
   }
+  r->backend->wake(r); // the reactor waits indefinitely; nudge it to drain
 }
 
 // Spin on reap until one completion arrives on `channel`.
@@ -56,6 +59,12 @@ static srn_reactor_io_completion_t reactor_test_await(srn_reactor_t *r,
     // Wait for the reactor thread to post the completion.
   }
   return c;
+}
+
+// Activate the reactor with one channel per worker, wiring the scheduler's wake
+// seam -- the same activation srn_sched_run does for a real run.
+static void reactor_test_start(srn_reactor_t *r, size_t nworkers) {
+  srn_reactor_activate(r, nworkers, srn_sched_wake_worker);
 }
 
 // ---------------------------------------------------------------------------
@@ -74,7 +83,7 @@ static void test_reactor_lifecycle() {
 // engine shutdown stops and joins it cleanly.
 static void test_reactor_activate_shutdown() {
   MAKE_ENGINE(mm, engine);
-  srn_reactor_controller_start(engine->reactor, 4);
+  reactor_test_start(engine->reactor, 4);
   TEST_CHECK(engine->reactor->nchannels == 4);
   SHUTDOWN_ENGINE(mm, engine); // joins the reactor thread
 }
@@ -83,7 +92,7 @@ static void test_reactor_activate_shutdown() {
 static void test_reactor_fresh_state() {
   MAKE_ENGINE(mm, engine);
   srn_reactor_t *r = engine->reactor;
-  srn_reactor_controller_start(r, 2);
+  reactor_test_start(r, 2);
 
   TEST_CHECK(srn_reactor_idle(r));
   TEST_CHECK(!srn_reactor_channel_has_completions(r, 0));
@@ -104,7 +113,7 @@ static void test_reactor_fresh_state() {
 static void test_reactor_nop_roundtrip() {
   MAKE_ENGINE(mm, engine);
   srn_reactor_t *r = engine->reactor;
-  srn_reactor_controller_start(r, 1);
+  reactor_test_start(r, 1);
 
   int marker                   = 0;
   srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_NOP,
@@ -122,7 +131,7 @@ static void test_reactor_nop_roundtrip() {
 static void test_reactor_channel_routing() {
   MAKE_ENGINE(mm, engine);
   srn_reactor_t *r = engine->reactor;
-  srn_reactor_controller_start(r, 2);
+  reactor_test_start(r, 2);
 
   int marker                   = 0;
   srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_NOP,
@@ -143,7 +152,7 @@ static void test_reactor_channel_routing() {
 static void test_reactor_cq_spsc_stress() {
   MAKE_ENGINE(mm, engine);
   srn_reactor_t *r = engine->reactor;
-  srn_reactor_controller_start(r, 1);
+  reactor_test_start(r, 1);
 
   enum { N = 100000 };
   size_t sent = 0, got = 0;
@@ -159,6 +168,8 @@ static void test_reactor_cq_spsc_stress() {
       }
       sent++;
     }
+    r->backend->wake(
+        r); // nudge the reactor to drain this batch (waits forever)
     srn_reactor_io_completion_t c;
     while (srn_reactor_reap(r, 0, &c, 1) == 1) {
       if ((uintptr_t)c.fiber_data != got || c.result != 0) {

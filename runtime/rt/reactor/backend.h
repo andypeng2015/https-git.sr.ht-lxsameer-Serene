@@ -29,6 +29,7 @@
 
 #include <stdbool.h>
 
+#include "serene/rt/errors.h"
 #include "serene/rt/reactor.h"
 
 /** One async system behind the reactor contract. The reactor core drives
@@ -38,11 +39,28 @@ typedef struct srn_reactor_backend_t {
   /// A short name for diagnostics, for example "epoll".
   const char *name;
 
-  /// Initialize the backend in the given `reactor`. Returns false when it is
-  /// unavailable on this platform or kernel, so the core can try other
-  /// backends.
-  bool (*init)(srn_reactor_t *reactor);
+  /// Initialize the backend in the given `reactor`.
+  srn_error_t *(*init)(srn_reactor_t *reactor);
 
   /// Clean up after the backend.
   void (*shutdown)(srn_reactor_t *reactor);
+
+  /// Submit a new request to the backend. Failures are reported to the waiting
+  /// fiber by posting a completion, not returned, so there is nothing to check.
+  void (*submit)(srn_reactor_t *reactor, size_t channel,
+                 const srn_reactor_io_request_t *req);
+
+  /// Wait for readiness and complete any ready operations. Errors here are
+  /// either benign (EINTR) or setup bugs, so nothing is returned.
+  void (*wait)(srn_reactor_t *reactor, int timeout_ms);
+
+  void (*wake)(srn_reactor_t *reactor);
+
+  // TODO(lxsameer): Do we need a bitmask to proivde the features that a backend
+  // support? Specially around the thread-pool behaviour. Since epoll needs to
+  // offload the regular file operations to a thread pool since they are not
+  // pollable but something like io_uring does not need that
+
 } srn_reactor_backend_t;
+
+extern const srn_reactor_backend_t srn_reactor_backend_epoll;

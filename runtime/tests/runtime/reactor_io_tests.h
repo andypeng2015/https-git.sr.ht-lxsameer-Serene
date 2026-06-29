@@ -1,0 +1,800 @@
+/* -*- C -*-
+ * Serene programming language
+ * Copyright (C) 2019-2026 Sameer Rahmani <lxsameer@lxsameer.com>
+ *
+ * This program is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This program is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU General Public License for more details.
+ *
+ * You should have received a copy of the GNU General Public License
+ * along with this program.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#pragma once
+
+// The epoll backend is Linux-only, so are these tests. They drive real pollable
+// descriptors (socketpairs, loopback TCP/UDP, eventfd) end to end: submit an
+// op, let the reactor thread arm it and perform the transfer on readiness, then
+// reap the completion. Regular files are deliberately absent -- epoll cannot
+// poll them.
+#ifdef __linux__
+
+#  include <arpa/inet.h>
+#  include <errno.h>
+#  include <fcntl.h>
+#  include <netinet/in.h>
+#  include <signal.h>
+#  include <stdint.h>
+#  include <string.h>
+#  include <sys/epoll.h>
+#  include <sys/eventfd.h>
+#  include <sys/socket.h>
+#  include <unistd.h>
+
+#  include "acutest.h"
+#  include "base.h"
+// reactor_tests.h brings in rt/reactor/internal.h and the white-box
+// reactor_test_submit / reactor_test_await helpers; backend.h completes the
+// vtable type so the nudge (`backend->wake`) can be called.
+#  include "reactor_tests.h"
+#  include "rt/reactor/backend.h"
+#  include "serene/rt/fiber/io.h"
+
+#  define REACTOR_IO_TESTS(X)                                                  \
+    X("io::read", test_io_read), X("io::write", test_io_write),                \
+        X("io::poll", test_io_poll), X("io::accept", test_io_accept),          \
+        X("io::connect_success", test_io_connect),                             \
+        X("io::connect_refused", test_io_refused),                             \
+        X("io::recvfrom", test_io_recvfrom), X("io::sendto", test_io_sendto),  \
+        X("io::recvmsg", test_io_recvmsg), X("io::sendmsg", test_io_sendmsg),  \
+        X("io::shared_fd", test_io_shared_fd),                                 \
+        X("io::accept_fanout", test_io_fanout),                                \
+        X("io::tombstone_reuse", test_io_reuse),                               \
+        X("io::bad_fd", test_io_bad_fd), X("io::peer_close_eof", test_io_eof), \
+        X("io::write_epipe", test_io_epipe),                                   \
+        X("io::fiber_read", test_io_fiber_read),                               \
+        X("io::fiber_write", test_io_fiber_write)
+
+// ---------------------------------------------------------------------------
+// helpers
+// ---------------------------------------------------------------------------
+
+static void io_nonblock(int fd) {
+  int fl = fcntl(fd, F_GETFL, 0);
+  TEST_ASSERT(fl >= 0);
+  TEST_ASSERT(fcntl(fd, F_SETFL, fl | O_NONBLOCK) == 0);
+}
+
+// Push a request and nudge the reactor, so it drains the SQ at once instead of
+// waiting out the reactor loop's idle timeout.
+static void io_submit(srn_reactor_t *r, size_t channel,
+                      const srn_reactor_io_request_t *req) {
+  reactor_test_submit(r, channel, req);
+  r->backend->wake(r);
+}
+
+static srn_reactor_io_completion_t io_await(srn_reactor_t *r, size_t channel) {
+  return reactor_test_await(r, channel);
+}
+
+// A connected stream pair, both ends non-blocking.
+static void io_socketpair(int sv[2]) {
+  TEST_ASSERT(socketpair(AF_UNIX, SOCK_STREAM, 0, sv) == 0);
+  io_nonblock(sv[0]);
+  io_nonblock(sv[1]);
+}
+
+// A non-blocking loopback TCP listener; its bound port (network order) is
+// returned through `port`.
+static int io_tcp_listener(uint16_t *port) {
+  int s = socket(AF_INET, SOCK_STREAM, 0);
+  TEST_ASSERT(s >= 0);
+  io_nonblock(s);
+  struct sockaddr_in a = {.sin_family = AF_INET};
+  a.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+  TEST_ASSERT(bind(s, (struct sockaddr *)&a, sizeof(a)) == 0);
+  TEST_ASSERT(listen(s, 16) == 0);
+  socklen_t al = sizeof(a);
+  TEST_ASSERT(getsockname(s, (struct sockaddr *)&a, &al) == 0);
+  *port = a.sin_port;
+  return s;
+}
+
+// A blocking connect to a loopback port; returns the client fd. Loopback
+// completes the handshake at once, so this does not stall.
+static int io_tcp_connect(uint16_t port) {
+  int c = socket(AF_INET, SOCK_STREAM, 0);
+  TEST_ASSERT(c >= 0);
+  struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = port};
+  a.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+  TEST_ASSERT(connect(c, (struct sockaddr *)&a, sizeof(a)) == 0);
+  return c;
+}
+
+// A non-blocking UDP socket bound to a loopback ephemeral port (returned via
+// `port`).
+static int io_udp_bound(uint16_t *port) {
+  int s = socket(AF_INET, SOCK_DGRAM, 0);
+  TEST_ASSERT(s >= 0);
+  io_nonblock(s);
+  struct sockaddr_in a = {.sin_family = AF_INET};
+  a.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+  TEST_ASSERT(bind(s, (struct sockaddr *)&a, sizeof(a)) == 0);
+  socklen_t al = sizeof(a);
+  TEST_ASSERT(getsockname(s, (struct sockaddr *)&a, &al) == 0);
+  *port = a.sin_port;
+  return s;
+}
+
+// ---------------------------------------------------------------------------
+// per-op happy paths
+// ---------------------------------------------------------------------------
+
+// READ pulls bytes already waiting on the descriptor.
+static void test_io_read() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int sv[2];
+  io_socketpair(sv);
+  TEST_ASSERT(write(sv[1], "hello", 5) == 5);
+
+  char buf[16]                 = {0};
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_READ,
+                                  .fd         = sv[0],
+                                  .buf        = buf,
+                                  .len        = sizeof(buf),
+                                  .offset     = -1,
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.fiber_data == &marker);
+  TEST_CHECK(c.result == 5);
+  TEST_CHECK(memcmp(buf, "hello", 5) == 0);
+
+  close(sv[0]);
+  close(sv[1]);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// WRITE pushes bytes the peer can then read.
+static void test_io_write() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int sv[2];
+  io_socketpair(sv);
+
+  char out[]                   = "world";
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_WRITE,
+                                  .fd         = sv[0],
+                                  .buf        = out,
+                                  .len        = 5,
+                                  .offset     = -1,
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == 5);
+
+  char buf[16] = {0};
+  TEST_CHECK(read(sv[1], buf, sizeof(buf)) == 5);
+  TEST_CHECK(memcmp(buf, "world", 5) == 0);
+
+  close(sv[0]);
+  close(sv[1]);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// POLL reports readiness without transferring anything; `result` is the mask.
+static void test_io_poll() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int efd = eventfd(0, EFD_NONBLOCK);
+  TEST_ASSERT(efd >= 0);
+  uint64_t one = 1;
+  TEST_ASSERT(write(efd, &one, sizeof(one)) == (ssize_t)sizeof(one));
+
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_POLL,
+                                  .fd         = efd,
+                                  .flags      = EPOLLIN,
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK((c.result & EPOLLIN) != 0);
+
+  close(efd);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// ACCEPT yields a new descriptor and fills the peer address (family-agnostic;
+// here IPv4), reporting its length on the completion.
+static void test_io_accept() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  uint16_t port;
+  int lst = io_tcp_listener(&port);
+
+  struct sockaddr_storage ss;
+  memset(&ss, 0, sizeof(ss));
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_ACCEPT,
+                                  .fd         = lst,
+                                  .addr       = &ss,
+                                  .addrlen    = sizeof(ss),
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  int cli = io_tcp_connect(port);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result >= 0); // the accepted fd
+  TEST_CHECK(c.addrlen >= sizeof(struct sockaddr_in));
+  TEST_CHECK(((struct sockaddr_in *)&ss)->sin_family == AF_INET);
+
+  if (c.result >= 0) {
+    close((int)c.result);
+  }
+  close(cli);
+  close(lst);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// CONNECT to a live listener succeeds with a zero result.
+static void test_io_connect() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  uint16_t port;
+  int lst = io_tcp_listener(&port);
+
+  int s = socket(AF_INET, SOCK_STREAM, 0);
+  TEST_ASSERT(s >= 0);
+  io_nonblock(s); // non-blocking so connect returns EINPROGRESS, never blocks
+                  // the reactor thread
+  struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = port};
+  a.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_CONNECT,
+                                  .fd         = s,
+                                  .addr       = &a,
+                                  .addrlen    = sizeof(a),
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == 0);
+
+  close(s);
+  close(lst);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// CONNECT to a dead port fails with -ECONNREFUSED (whether the kernel refuses
+// at submit time or via SO_ERROR on the EPOLLOUT path).
+static void test_io_refused() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  uint16_t port;
+  int lst = io_tcp_listener(&port);
+  close(lst); // free the port so nothing is listening
+
+  int s = socket(AF_INET, SOCK_STREAM, 0);
+  TEST_ASSERT(s >= 0);
+  io_nonblock(s);
+  struct sockaddr_in a = {.sin_family = AF_INET, .sin_port = port};
+  a.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_CONNECT,
+                                  .fd         = s,
+                                  .addr       = &a,
+                                  .addrlen    = sizeof(a),
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == -ECONNREFUSED);
+
+  close(s);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// RECVFROM receives a datagram and records the sender's address and its length.
+static void test_io_recvfrom() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  uint16_t port;
+  int rcv = io_udp_bound(&port);
+  int snd = socket(AF_INET, SOCK_DGRAM, 0);
+  TEST_ASSERT(snd >= 0);
+
+  struct sockaddr_storage ss;
+  memset(&ss, 0, sizeof(ss));
+  char buf[32]                 = {0};
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_RECVFROM,
+                                  .fd         = rcv,
+                                  .buf        = buf,
+                                  .len        = sizeof(buf),
+                                  .addr       = &ss,
+                                  .addrlen    = sizeof(ss),
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = port};
+  to.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+  char msg[]            = "ping";
+  TEST_ASSERT(sendto(snd, msg, 4, 0, (struct sockaddr *)&to, sizeof(to)) == 4);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == 4);
+  TEST_CHECK(memcmp(buf, "ping", 4) == 0);
+  TEST_CHECK(c.addrlen >= sizeof(struct sockaddr_in));
+  TEST_CHECK(((struct sockaddr_in *)&ss)->sin_family == AF_INET);
+
+  close(snd);
+  close(rcv);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// SENDTO delivers a datagram to a named peer.
+static void test_io_sendto() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  uint16_t port;
+  int rcv = io_udp_bound(&port);
+  int snd = socket(AF_INET, SOCK_DGRAM, 0);
+  TEST_ASSERT(snd >= 0);
+  io_nonblock(snd);
+
+  struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = port};
+  to.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+  char msg[]            = "pong";
+  int marker            = 0;
+
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_SENDTO,
+                                  .fd         = snd,
+                                  .buf        = msg,
+                                  .len        = 4,
+                                  .addr       = &to,
+                                  .addrlen    = sizeof(to),
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == 4);
+
+  char buf[32] = {0};
+  TEST_CHECK(recvfrom(rcv, buf, sizeof(buf), 0, nullptr, nullptr) == 4);
+  TEST_CHECK(memcmp(buf, "pong", 4) == 0);
+
+  close(snd);
+  close(rcv);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// RECVMSG scatters a single read across multiple iovec segments.
+static void test_io_recvmsg() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int sv[2];
+  io_socketpair(sv);
+  TEST_ASSERT(write(sv[1], "foobar", 6) == 6);
+
+  char p1[3]          = {0};
+  char p2[3]          = {0};
+  struct iovec iov[2] = {{.iov_base = p1, .iov_len = 3},
+                         {.iov_base = p2, .iov_len = 3}};
+  struct msghdr mh;
+  memset(&mh, 0, sizeof(mh));
+  mh.msg_iov    = iov;
+  mh.msg_iovlen = 2;
+
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_RECVMSG,
+                                  .fd         = sv[0],
+                                  .buf        = &mh,
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == 6);
+  TEST_CHECK(memcmp(p1, "foo", 3) == 0);
+  TEST_CHECK(memcmp(p2, "bar", 3) == 0);
+
+  close(sv[0]);
+  close(sv[1]);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// SENDMSG gathers multiple iovec segments into a single write.
+static void test_io_sendmsg() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int sv[2];
+  io_socketpair(sv);
+
+  char a[]            = "foo";
+  char b[]            = "bar";
+  struct iovec iov[2] = {{.iov_base = a, .iov_len = 3},
+                         {.iov_base = b, .iov_len = 3}};
+  struct msghdr mh;
+  memset(&mh, 0, sizeof(mh));
+  mh.msg_iov    = iov;
+  mh.msg_iovlen = 2;
+
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_SENDMSG,
+                                  .fd         = sv[0],
+                                  .buf        = &mh,
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == 6);
+
+  char buf[16] = {0};
+  TEST_CHECK(read(sv[1], buf, sizeof(buf)) == 6);
+  TEST_CHECK(memcmp(buf, "foobar", 6) == 0);
+
+  close(sv[0]);
+  close(sv[1]);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// ---------------------------------------------------------------------------
+// shared descriptors -- the reason the backend groups ops per fd
+// ---------------------------------------------------------------------------
+
+// A READ and a WRITE on one descriptor at once: the fd is armed for the union
+// EPOLLIN|EPOLLOUT and both complete. Both requests are queued before the nudge
+// so the reactor arms them together.
+static void test_io_shared_fd() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int sv[2];
+  io_socketpair(sv);
+  TEST_ASSERT(write(sv[1], "in", 2) == 2); // make the read side ready
+
+  char rbuf[8]                = {0};
+  char wbuf[]                 = "out";
+  int m_read                  = 0;
+  int m_write                 = 0;
+  srn_reactor_io_request_t rd = {.op         = SRN_REACTOR_IO_READ,
+                                 .fd         = sv[0],
+                                 .buf        = rbuf,
+                                 .len        = sizeof(rbuf),
+                                 .offset     = -1,
+                                 .fiber_data = &m_read};
+  srn_reactor_io_request_t wr = {.op         = SRN_REACTOR_IO_WRITE,
+                                 .fd         = sv[0],
+                                 .buf        = wbuf,
+                                 .len        = 3,
+                                 .offset     = -1,
+                                 .fiber_data = &m_write};
+  reactor_test_submit(r, 0, &rd);
+  reactor_test_submit(r, 0, &wr);
+  r->backend->wake(r);
+
+  bool got_read  = false;
+  bool got_write = false;
+  for (int i = 0; i < 2; i++) {
+    srn_reactor_io_completion_t c = io_await(r, 0);
+    if (c.fiber_data == &m_read) {
+      got_read = true;
+      TEST_CHECK(c.result == 2);
+      TEST_CHECK(memcmp(rbuf, "in", 2) == 0);
+    } else if (c.fiber_data == &m_write) {
+      got_write = true;
+      TEST_CHECK(c.result == 3);
+    } else {
+      TEST_CHECK(false); // unexpected completion
+    }
+  }
+  TEST_CHECK(got_read && got_write);
+
+  char buf[8] = {0};
+  TEST_CHECK(read(sv[1], buf, sizeof(buf)) == 3);
+  TEST_CHECK(memcmp(buf, "out", 3) == 0);
+
+  close(sv[0]);
+  close(sv[1]);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// Many ACCEPTs queued on one listener all complete -- fan-out on a single fd.
+static void test_io_fanout() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  uint16_t port;
+  int lst = io_tcp_listener(&port);
+
+  enum { K = 3 };
+  int markers[K];
+  struct sockaddr_storage ss[K];
+  for (int i = 0; i < K; i++) {
+    memset(&ss[i], 0, sizeof(ss[i]));
+    srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_ACCEPT,
+                                    .fd         = lst,
+                                    .addr       = &ss[i],
+                                    .addrlen    = sizeof(ss[i]),
+                                    .fiber_data = &markers[i]};
+    reactor_test_submit(r, 0, &req);
+  }
+  r->backend->wake(r);
+
+  int clients[K];
+  for (int i = 0; i < K; i++) {
+    clients[i] = io_tcp_connect(port);
+  }
+
+  int accepted = 0;
+  for (int i = 0; i < K; i++) {
+    srn_reactor_io_completion_t c = io_await(r, 0);
+    if (c.result >= 0) {
+      accepted++;
+      close((int)c.result);
+    }
+  }
+  TEST_CHECK(accepted == K);
+
+  for (int i = 0; i < K; i++) {
+    close(clients[i]);
+  }
+  close(lst);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// ---------------------------------------------------------------------------
+// lifecycle and errors
+// ---------------------------------------------------------------------------
+
+// After an fd's op completes its list goes dormant; a later op on the same fd
+// integer revives it (the tombstone reuse path).
+static void test_io_reuse() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int sv[2];
+  io_socketpair(sv);
+
+  TEST_ASSERT(write(sv[1], "a", 1) == 1);
+  char b1[4]                   = {0};
+  int m1                       = 0;
+  srn_reactor_io_request_t rq1 = {.op         = SRN_REACTOR_IO_READ,
+                                  .fd         = sv[0],
+                                  .buf        = b1,
+                                  .len        = sizeof(b1),
+                                  .offset     = -1,
+                                  .fiber_data = &m1};
+  io_submit(r, 0, &rq1);
+  srn_reactor_io_completion_t c1 = io_await(r, 0);
+  TEST_CHECK(c1.result == 1 && b1[0] == 'a');
+
+  // Same fd again: its list was tombstoned, so this must re-arm it.
+  TEST_ASSERT(write(sv[1], "b", 1) == 1);
+  char b2[4]                   = {0};
+  int m2                       = 0;
+  srn_reactor_io_request_t rq2 = {.op         = SRN_REACTOR_IO_READ,
+                                  .fd         = sv[0],
+                                  .buf        = b2,
+                                  .len        = sizeof(b2),
+                                  .offset     = -1,
+                                  .fiber_data = &m2};
+  io_submit(r, 0, &rq2);
+  srn_reactor_io_completion_t c2 = io_await(r, 0);
+  TEST_CHECK(c2.result == 1 && b2[0] == 'b');
+
+  close(sv[0]);
+  close(sv[1]);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// Arming a closed descriptor fails the op back with -EBADF rather than hanging.
+static void test_io_bad_fd() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int fd = dup(0);
+  TEST_ASSERT(fd >= 0);
+  close(fd); // fd is now an invalid descriptor number
+
+  char buf[4]                  = {0};
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_READ,
+                                  .fd         = fd,
+                                  .buf        = buf,
+                                  .len        = sizeof(buf),
+                                  .offset     = -1,
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == -EBADF);
+
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// A closed peer makes the descriptor readable at EOF: READ completes with 0.
+static void test_io_eof() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int sv[2];
+  io_socketpair(sv);
+  close(sv[1]); // peer gone
+
+  char buf[8]                  = {0};
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_READ,
+                                  .fd         = sv[0],
+                                  .buf        = buf,
+                                  .len        = sizeof(buf),
+                                  .offset     = -1,
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == 0);
+
+  close(sv[0]);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// Writing to a closed peer completes with -EPIPE (SIGPIPE suppressed).
+static void test_io_epipe() {
+  signal(SIGPIPE, SIG_IGN);
+
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  int sv[2];
+  io_socketpair(sv);
+  close(sv[1]);
+
+  char out[]                   = "x";
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_WRITE,
+                                  .fd         = sv[0],
+                                  .buf        = out,
+                                  .len        = 1,
+                                  .offset     = -1,
+                                  .fiber_data = &marker};
+  io_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = io_await(r, 0);
+  TEST_CHECK(c.result == -EPIPE);
+
+  close(sv[0]);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// ---------------------------------------------------------------------------
+// through a real fiber -- the full path: srn_fiber_read/write suspends the
+// fiber, the reactor performs the transfer, the worker resumes the fiber with
+// the result. Driven by srn_sched_run (which activates the reactor itself), not
+// the white-box helpers above.
+// ---------------------------------------------------------------------------
+
+typedef struct fiber_io_args_t {
+  int fd;
+  void *buf;
+  size_t len;
+  int64_t result;
+} fiber_io_args_t;
+
+// A fiber entry must return a non-null result (the launcher panics on null), so
+// the IO fibers return this once they have stored their result in the args.
+static int fiber_io_done;
+
+static srn_fiber_result_t fiber_read_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  fiber_io_args_t *a = (fiber_io_args_t *)arg;
+  a->result          = srn_fiber_read(a->fd, a->buf, a->len, -1);
+  return &fiber_io_done;
+}
+
+static srn_fiber_result_t fiber_write_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  fiber_io_args_t *a = (fiber_io_args_t *)arg;
+  a->result          = srn_fiber_write(a->fd, a->buf, a->len, -1);
+  return &fiber_io_done;
+}
+
+// A fiber reads a socketpair via srn_fiber_read: it suspends, the reactor
+// reads, the worker resumes it with the byte count. The run only returns once
+// the reactor is idle too, so reaching here means the whole loop closed.
+static void test_io_fiber_read() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  int sv[2];
+  io_socketpair(sv);
+  TEST_ASSERT(write(sv[1], "hello", 5) == 5);
+
+  char buf[16]      = {0};
+  fiber_io_args_t a = {
+      .fd = sv[0], .buf = buf, .len = sizeof(buf), .result = -1};
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &a, 0));
+
+  srn_sched_run(sched, 1);
+
+  TEST_CHECK(a.result == 5);
+  TEST_CHECK(memcmp(buf, "hello", 5) == 0);
+  TEST_CHECK(srn_reactor_idle(engine->reactor));
+
+  close(sv[0]);
+  close(sv[1]);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// A fiber writes a socketpair via srn_fiber_write; the peer end then has the
+// bytes.
+static void test_io_fiber_write() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  int sv[2];
+  io_socketpair(sv);
+
+  char out[]        = "world";
+  fiber_io_args_t a = {.fd = sv[0], .buf = out, .len = 5, .result = -1};
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_write_entry, &a, 0));
+
+  srn_sched_run(sched, 1);
+
+  TEST_CHECK(a.result == 5);
+  char buf[16] = {0};
+  TEST_CHECK(read(sv[1], buf, sizeof(buf)) == 5);
+  TEST_CHECK(memcmp(buf, "world", 5) == 0);
+
+  close(sv[0]);
+  close(sv[1]);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+#endif // __linux__

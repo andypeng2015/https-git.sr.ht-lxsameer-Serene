@@ -172,9 +172,10 @@ runtime_files = files(
   'rt/mm/default.c',
   'rt/fiber/fiber.c',
   'rt/fiber/scheduler.c',
+  'rt/fiber/io.c',
   'rt/fiber/platform/stack_posix.c',
   'rt/reactor/reactor.c',
-  'rt/reactor/control.c',
+  'rt/reactor/backend/epoll.c',
   'utils.c',
 )
 

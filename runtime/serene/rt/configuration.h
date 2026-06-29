@@ -88,20 +88,16 @@
 #define SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN 4096U
 
 // -----------------------------------------------------------------------------
-// Subsystem configuration
+// Memory-manager knobs
 // -----------------------------------------------------------------------------
-
-/**
- * Memory-manager knobs.
- */
 typedef struct srn_mm_config_t {
   /// Size of one block the arena hands out from, in bytes. Read at MM init.
   size_t block_size;
 } srn_mm_config_t;
 
-/**
- * Fiber and scheduler knobs.
- */
+// -----------------------------------------------------------------------------
+// Fiber and scheduler knobs
+// -----------------------------------------------------------------------------
 typedef struct srn_fiber_config_t {
   /// Size of every fiber stack, in bytes. A per-fiber size of 0 falls back to
   /// this.
@@ -114,9 +110,16 @@ typedef struct srn_fiber_config_t {
   size_t max_workers;
 } srn_fiber_config_t;
 
-/**
- * Reactor knobs.
- */
+// -----------------------------------------------------------------------------
+// Reactor knobs
+// -----------------------------------------------------------------------------
+typedef enum srn_reactor_backend_e {
+  SRN_REACTOR_EPOLL,
+  SRN_REACTOR_IO_URING,
+  SRN_REACTOR_KQUEUE,
+  SRN_REACTOR_IOCP,
+} srn_reactor_backend_e;
+
 typedef struct srn_reactor_config_t {
   /// Magnitude of each channel's SQ/CQ rings: capacity is `1 << magnitude`.
   /// This also bounds the operations a channel can have in flight, so the
@@ -125,6 +128,8 @@ typedef struct srn_reactor_config_t {
 
   /// Most completions a worker drains from its channel in a single pass.
   size_t reap_batch;
+  /// What IO backend to use
+  srn_reactor_backend_e backend;
 } srn_reactor_config_t;
 
 /**
@@ -153,17 +158,33 @@ typedef struct srn_configuration_t {
   srn_limits_config_t limits;
 } srn_configuration_t;
 
+#ifdef __linux__
+#  define SRN_CHOOSE_BACKEND SRN_REACTOR_EPOLL
+#endif
+
+#ifdef __APPLE__
+#  define SRN_CHOOSE_BACKEND SRN_REACTOR_KQUEUE
+#endif
+
+#ifdef _WIN32
+#  define SRN_CHOOSE_BACKEND SRN_REACTOR_IOCP
+#endif
+
 /**
  * A configuration with every field set to its default. Use as an initializer:
  * `srn_configuration_t cfg = SRN_CONFIG_DEFAULTS;`.
  */
-#define SRN_CONFIG_DEFAULTS                                                    \
-  ((srn_configuration_t){                                                      \
-      .mm      = {.block_size = SRN_CONFIG_DEFAULT_BLOCK_SIZE},                \
-      .fiber   = {.stack_size  = SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE,          \
-                  .workers     = SRN_CONFIG_DEFAULT_WORKERS,                   \
-                  .max_workers = SRN_CONFIG_DEFAULT_MAX_WORKERS},              \
-      .reactor = {.ring_magnitude = SRN_CONFIG_DEFAULT_REACTOR_RING_MAGNITUDE, \
-                  .reap_batch     = SRN_CONFIG_DEFAULT_REACTOR_REAP_BATCH},    \
-      .limits  = {.string_max_len  = SRN_CONFIG_DEFAULT_STRING_MAX_LEN,        \
-                  .ns_name_max_len = SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN}})
+#define SRN_CONFIG_DEFAULTS                                                \
+  ((srn_configuration_t){                                                  \
+      .mm    = {.block_size = SRN_CONFIG_DEFAULT_BLOCK_SIZE},              \
+      .fiber = {.stack_size  = SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE,        \
+                .workers     = SRN_CONFIG_DEFAULT_WORKERS,                 \
+                .max_workers = SRN_CONFIG_DEFAULT_MAX_WORKERS},            \
+      .reactor =                                                           \
+          {                                                                \
+              .ring_magnitude = SRN_CONFIG_DEFAULT_REACTOR_RING_MAGNITUDE, \
+              .reap_batch     = SRN_CONFIG_DEFAULT_REACTOR_REAP_BATCH,     \
+              .backend        = SRN_CHOOSE_BACKEND,                        \
+          },                                                               \
+      .limits = {.string_max_len  = SRN_CONFIG_DEFAULT_STRING_MAX_LEN,     \
+                 .ns_name_max_len = SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN}})

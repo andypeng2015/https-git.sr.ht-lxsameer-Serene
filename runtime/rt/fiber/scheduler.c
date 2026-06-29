@@ -840,8 +840,9 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers) {
   atomic_store(&sched->run_active, true);
 
   // Bring the reactor up with one channel per worker before any worker starts,
-  // so a fiber's first IO has a channel to submit on.
-  srn_reactor_controller_start(sched->engine->reactor, (int)nworkers);
+  // so a fiber's first IO has a channel to submit on. The notify seam wakes the
+  // worker that owns the channel a completion lands on.
+  srn_reactor_activate(sched->engine->reactor, nworkers, srn_sched_wake_worker);
 
   // Spawn nworkers - 1 os threads. The calling os thread runs worker 0 inline.
   // A spawn failure at startup is fatal, a partial pool would never reach `idle
