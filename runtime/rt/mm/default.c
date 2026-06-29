@@ -138,7 +138,7 @@ static srn_memory_provider_t stdlib_provider = {
 // that need a plain "give me N bytes, here you go" allocator.
 // ---------------------------------------------------------------------------
 
-void *srn_mm_allocate(srn_mm_t *mm, size_t size) {
+void *srn_mm_malloc(srn_mm_t *mm, size_t size) {
   UNUSED(mm);
   return malloc(size);
 }

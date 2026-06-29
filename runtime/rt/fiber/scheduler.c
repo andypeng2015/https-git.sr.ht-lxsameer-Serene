@@ -812,10 +812,10 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers) {
   // slot 0 left empty because the caller runs worker 0 inline (see the struct
   // comment). `runnable` is left alone, it already counts the fibers queued
   // before the run.
-  sched->workers = srn_mm_allocate(sched->engine->mm, nworkers * sizeof(srn_worker_t));
+  sched->workers = srn_mm_malloc(sched->engine->mm, nworkers * sizeof(srn_worker_t));
   PANIC_IF_NULL(sched->workers);
 
-  sched->os_threads = srn_mm_allocate(sched->engine->mm, nworkers * sizeof(srn_thread_t));
+  sched->os_threads = srn_mm_malloc(sched->engine->mm, nworkers * sizeof(srn_thread_t));
   PANIC_IF_NULL(sched->os_threads);
 
   for (size_t i = 0; i < nworkers; i++) {

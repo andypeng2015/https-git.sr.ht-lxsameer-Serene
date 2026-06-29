@@ -57,7 +57,7 @@ char *srn_dup_str(srn_mm_t *mm, const char *s) {
   PANIC_IF_NULL(mm);
   PANIC_IF_NULL(s);
   size_t n = strlen(s);
-  char *copy = srn_mm_allocate(mm, n + 1);
+  char *copy = srn_mm_malloc(mm, n + 1);
   if (copy == nullptr) {
     return nullptr;
   }

@@ -197,13 +197,13 @@ srn_mm_t *srn_mm_init(void);
 /// manager so the backend can later be swapped without touching callers.
 /// `mm` is reserved for future per manager routing and is currently
 /// unused inside the implementation.
-[[nodiscard]] [[gnu::nonnull(1)]] void *srn_mm_allocate(srn_mm_t *mm,
-                                                        size_t size);
+[[nodiscard]] [[gnu::nonnull(1)]] void *srn_mm_malloc(srn_mm_t *mm,
+                                                      size_t size);
 
 [[nodiscard]] [[gnu::nonnull(1)]] void *
 srn_mm_reallocate(srn_mm_t *mm, void *ptr, size_t new_size);
 
-/// Release a pointer previously returned by srn_mm_allocate or
+/// Release a pointer previously returned by srn_mm_malloc or
 /// srn_mm_reallocate. `ptr` may be nullptr, in which case the call is a
 /// no-op.
 [[gnu::nonnull(1)]] void srn_mm_free(srn_mm_t *mm, void *ptr);
