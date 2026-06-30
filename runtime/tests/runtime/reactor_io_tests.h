@@ -30,6 +30,7 @@
 #  include <fcntl.h>
 #  include <netinet/in.h>
 #  include <stdint.h>
+#  include <stdlib.h>
 #  include <string.h>
 #  include <sys/epoll.h>
 #  include <sys/eventfd.h>
@@ -61,7 +62,8 @@
         X("io::fiber_write", test_io_fiber_write),                             \
         X("io::fiber_sleep", test_io_fiber_sleep),                             \
         X("io::fiber_pipe", test_io_fiber_pipe),                               \
-        X("io::fiber_drain", test_io_fiber_drain)
+        X("io::fiber_drain", test_io_fiber_drain),                             \
+        X("io::fiber_file", test_io_fiber_file)
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -927,6 +929,37 @@ static void test_io_fiber_drain() {
   TEST_CHECK(starter.result == -ECANCELED);      // post-drain submit fenced
   TEST_CHECK(srn_reactor_idle(engine->reactor)); // converged to quiescence
 
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// A regular file is not pollable, so srn_fiber_read on it cannot go through the
+// epoll reactor; it is served by a synchronous read on the worker instead. The
+// fiber still gets its bytes, and the reactor is never touched (stays idle).
+static void test_io_fiber_file() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  char path[] = "/tmp/serene_fiber_file_XXXXXX";
+  int fd      = mkstemp(path);
+  TEST_ASSERT(fd >= 0);
+  unlink(path); // anonymous; the open fd keeps it alive
+  TEST_ASSERT(write(fd, "diskdata", 8) == 8);
+  TEST_ASSERT(lseek(fd, 0, SEEK_SET) == 0);
+
+  char buf[16]      = {0};
+  fiber_io_args_t a = {.fd = fd, .buf = buf, .len = sizeof(buf), .result = -1};
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &a, 0));
+
+  srn_sched_run(sched, 1);
+
+  TEST_CHECK(a.result == 8);
+  TEST_CHECK(memcmp(buf, "diskdata", 8) == 0);
+  TEST_CHECK(srn_reactor_idle(engine->reactor)); // never reached the reactor
+
+  close(fd);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }

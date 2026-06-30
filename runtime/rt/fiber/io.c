@@ -32,8 +32,12 @@
 
 #include "serene/rt/fiber/io.h"
 
+#include <assert.h>
 #include <errno.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
+#include "rt/reactor/backend.h"
 #include "rt/reactor/internal.h"
 #include "serene/rt/context.h"
 #include "serene/rt/engine.h"
@@ -113,6 +117,51 @@ void srn_reactor_consume(srn_reactor_t *reactor, size_t channel) {
 }
 
 /**
+ * Whether `fd` must be served by a synchronous syscall on the calling worker
+ * rather than the reactor. A readiness backend (e.g. epoll, kqueue) cannot wait
+ * on a regular file, block device, or directory -- they are never "not ready"
+ * -- so a backend that declares SRN_REACTOR_BACKEND_FEAT_FILE_OFFLOAD has those
+ * fds served inline here instead. A backend without the flag (io_uring) handles
+ * every fd type itself, so this is always false for it. A failed fstat (such as
+ * a bad descriptor) returns false, leaving the reactor path to report the
+ * error.
+ */
+static bool fd_needs_blocking(srn_reactor_t *reactor, int fd) {
+  assert(reactor != nullptr);
+  if ((reactor->backend->features & SRN_REACTOR_BACKEND_FEAT_FILE_OFFLOAD) == 0) {
+    return false;
+  }
+
+  struct stat st;
+  if (fstat(fd, &st) != 0) {
+    return false;
+  }
+  return S_ISREG(st.st_mode) || S_ISBLK(st.st_mode) || S_ISDIR(st.st_mode);
+}
+
+/**
+ * Perform a READ or WRITE synchronously on the calling worker, returning the
+ * byte count or a negative errno. This blocks the worker os thread for the
+ * duration of the syscall; with a single worker it blocks the whole pool. That
+ * is trade off for regular file IO until a blocking IO thread pool
+ * lands (if ever, checkout the TODO in `fiber.h`). An `offset` of -1 reads or
+ * writes at the descriptor's current position.
+ */
+static int64_t blocking_io(const srn_reactor_io_request_t *req) {
+  assert(req != nullptr);
+  ssize_t n;
+
+  if (req->op == SRN_REACTOR_IO_READ) {
+    n = req->offset < 0 ? read(req->fd, req->buf, req->len)
+                        : pread(req->fd, req->buf, req->len, (off_t)req->offset);
+  } else {
+    n = req->offset < 0 ? write(req->fd, req->buf, req->len)
+                        : pwrite(req->fd, req->buf, req->len, (off_t)req->offset);
+  }
+  return n < 0 ? -errno : (int64_t)n;
+}
+
+/**
  * Build the request on the calling fiber's stack, submit it as the fiber
  * parks,and return the result once the worker consumes the completion and wakes
  * it.
@@ -120,6 +169,17 @@ void srn_reactor_consume(srn_reactor_t *reactor, size_t channel) {
 static int64_t submit_and_wait(srn_reactor_io_request_t request) {
   srn_fiber_t *self = srn_fiber_current();
   PANIC_IF_NULL(self);
+
+  srn_reactor_t *reactor = self->ctx->engine->reactor;
+
+  // A READ or WRITE on an fd the backend cannot poll (a regular file on a
+  // readiness backend) runs synchronously on this worker. It never reaches the
+  // reactor, so it neither suspends nor touches the in-flight count -- the
+  // worker is simply busy in the syscall, like a comput bound fiber.
+  if ((request.op == SRN_REACTOR_IO_READ || request.op == SRN_REACTOR_IO_WRITE) &&
+      (int)fd_needs_blocking(reactor, request.fd)) {
+    return blocking_io(&request);
+  }
 
   srn_worker_id_t wid = srn_sched_current_worker_id();
   PANIC_IF(wid == (srn_worker_id_t)-1, "reactor IO requested outside a worker");
@@ -131,7 +191,7 @@ static int64_t submit_and_wait(srn_reactor_io_request_t request) {
   request.fiber_data = &waiter;
 
   submit_ctx_t s = {
-      .reactor   = self->ctx->engine->reactor,
+      .reactor   = reactor,
       .scheduler = self->ctx->engine->scheduler,
       .waiter    = &waiter,
       .channel   = (size_t)wid,
@@ -143,22 +203,16 @@ static int64_t submit_and_wait(srn_reactor_io_request_t request) {
 
 int srn_fiber_sleep(uint64_t duration_ns) {
   uint64_t now = srn_now_ns();
-  return (int)submit_and_wait((srn_reactor_io_request_t){
-      .op = SRN_REACTOR_IO_SLEEP, .deadline_ns = now + duration_ns});
+  return (int)submit_and_wait(
+      (srn_reactor_io_request_t){.op = SRN_REACTOR_IO_SLEEP, .deadline_ns = now + duration_ns});
 }
 
 int64_t srn_fiber_read(int fd, void *buf, size_t len, int64_t offset) {
-  return submit_and_wait((srn_reactor_io_request_t){.op  = SRN_REACTOR_IO_READ,
-                                                    .fd  = fd,
-                                                    .buf = buf,
-                                                    .len = len,
-                                                    .offset = offset});
+  return submit_and_wait((srn_reactor_io_request_t){
+      .op = SRN_REACTOR_IO_READ, .fd = fd, .buf = buf, .len = len, .offset = offset});
 }
 
 int64_t srn_fiber_write(int fd, const void *buf, size_t len, int64_t offset) {
-  return submit_and_wait((srn_reactor_io_request_t){.op  = SRN_REACTOR_IO_WRITE,
-                                                    .fd  = fd,
-                                                    .buf = (void *)buf,
-                                                    .len = len,
-                                                    .offset = offset});
+  return submit_and_wait((srn_reactor_io_request_t){
+      .op = SRN_REACTOR_IO_WRITE, .fd = fd, .buf = (void *)buf, .len = len, .offset = offset});
 }

@@ -347,7 +347,7 @@ static bool perform_op(epoll_op_t *op, uint32_t ready,
     // capacity in, report the actual peer length back (valid when n >= 0).
     socklen_t al = (socklen_t)op->addrlen;
     n            = accept4(op->fd, (struct sockaddr *)op->addr,
-                           (op->addr != nullptr) ? &al : nullptr, op->flags);
+                (op->addr != nullptr) ? &al : nullptr, op->flags);
     out->addrlen = (uint32_t)al;
     break;
   }
@@ -369,7 +369,7 @@ static bool perform_op(epoll_op_t *op, uint32_t ready,
     socklen_t al = (socklen_t)op->addrlen;
     n            = recvfrom(op->fd, op->buf, op->len, op->flags,
                             (struct sockaddr *)op->addr,
-                            (op->addr != nullptr) ? &al : nullptr);
+                 (op->addr != nullptr) ? &al : nullptr);
     out->addrlen = (uint32_t)al;
     break;
   }
@@ -701,6 +701,7 @@ const srn_reactor_backend_t srn_reactor_backend_epoll = {
     .submit   = epoll_backend_submit,
     .wait     = epoll_backend_wait,
     .wake     = epoll_backend_wake,
+    .features = SRN_REACTOR_BACKEND_FEAT_FILE_OFFLOAD,
 };
 
 #endif

@@ -3,6 +3,7 @@ IndentWidth: 2
 ColumnLimit: 100
 ---
 Language: Cpp
+ColumnLimit: 100
 BasedOnStyle: LLVM
 AllowShortIfStatementsOnASingleLine: false
 AllowShortLoopsOnASingleLine: false
@@ -28,6 +29,7 @@ IndentPPDirectives: AfterHash
 # need their own section -- keep it in sync with the Cpp one above (minus the
 # C++-only options).
 Language: C
+ColumnLimit: 100
 BasedOnStyle: LLVM
 AllowShortIfStatementsOnASingleLine: false
 AllowShortLoopsOnASingleLine: false

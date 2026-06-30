@@ -28,16 +28,35 @@
 #pragma once
 
 #include <stdbool.h>
+#include <stdint.h>
 
 #include "serene/rt/errors.h"
 #include "serene/rt/reactor.h"
 
-/** One async system behind the reactor contract. The reactor core drives
-these on the reactor thread.
+/**
+ * No declared capabilities.
+ */
+#define SRN_REACTOR_BACKEND_FEAT_NONE 0
+
+/**
+ * The backend cannot wait on regular file readiness, so the core must offload
+ * regular file READ and WRITE to the blocking thread pool. Readiness backends
+ * (likes of epoll, kqueue) set this; completion backends (likes of io_uring,
+ * IOCP) submit file IO natively and leave it clear.
+ */
+#define SRN_REACTOR_BACKEND_FEAT_FILE_OFFLOAD 1U
+
+/**
+ * One async system behind the reactor contract. The reactor core drives these
+ * on the reactor thread.
  */
 typedef struct srn_reactor_backend_t {
   /// A short name for diagnostics, for example "epoll".
   const char *name;
+
+  /// Bitmap of SRN_REACTOR_BACKEND_FEAT_* flags this backend requires from the
+  /// reactor.
+  uint32_t features;
 
   /// Initialize the backend in the given `reactor`.
   srn_error_t *(*init)(srn_reactor_t *reactor);
@@ -55,11 +74,6 @@ typedef struct srn_reactor_backend_t {
   void (*wait)(srn_reactor_t *reactor, int timeout_ms);
 
   void (*wake)(srn_reactor_t *reactor);
-
-  // TODO(lxsameer): Do we need a bitmask to proivde the features that a backend
-  // support? Specially around the thread-pool behaviour. Since epoll needs to
-  // offload the regular file operations to a thread pool since they are not
-  // pollable but something like io_uring does not need that
 
 } srn_reactor_backend_t;
 

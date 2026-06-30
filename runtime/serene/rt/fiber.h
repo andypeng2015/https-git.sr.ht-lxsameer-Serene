@@ -16,6 +16,28 @@
  * along with this library.  If not, see <https://www.gnu.org/licenses/>.
  */
 
+// TODO(lxsameer): A bocking IO thread poool:
+// The current implementation has a big weakness. Depending on the backend it
+// might to NOT support async operations on regular files (Likes of epoll,
+// kqueue backend; while io_uring and IOCP do). That means that we are facing
+// with a tricky situation.
+//
+// We can never block the reactor since it is single threaded. We need to either
+// offload the blocking IO operation to a threadpool dedicated for such
+// operations or just do the blocking IO in the fibers themselves.
+// Right now we went with the later option since it is much, much simpler to
+// implement, and we didn't want to overengineer. But the better choice seem to
+// be the thread pool option.
+//
+// That being said, it has it's own problems as well. For example:
+// - We need more parked threads that might not be optimal
+// - We can't post completion from the threadpool since SQs/CQs are single
+// producer/consumer and we need to have Multi producer signle user queues.
+// - The current model would be ok for the majority of use cases.
+//
+// So I guess the point of this todo is to investigate the IO threadpool idea,
+// and implement it if makes sense.
+
 /** @file
  AI Generated (🤦)
  Fiber subsystem overview
