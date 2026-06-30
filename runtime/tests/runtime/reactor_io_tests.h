@@ -58,7 +58,9 @@
         X("io::bad_fd", test_io_bad_fd), X("io::peer_close_eof", test_io_eof), \
         X("io::write_epipe", test_io_epipe),                                   \
         X("io::fiber_read", test_io_fiber_read),                               \
-        X("io::fiber_write", test_io_fiber_write)
+        X("io::fiber_write", test_io_fiber_write),                             \
+        X("io::fiber_sleep", test_io_fiber_sleep),                             \
+        X("io::fiber_pipe", test_io_fiber_pipe)
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -792,6 +794,84 @@ static void test_io_fiber_write() {
 
   close(sv[0]);
   close(sv[1]);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+typedef struct fiber_sleep_args_t {
+  uint64_t duration_ns;
+  int result;
+} fiber_sleep_args_t;
+
+static srn_fiber_result_t fiber_sleep_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  fiber_sleep_args_t *a = (fiber_sleep_args_t *)arg;
+  a->result             = srn_fiber_sleep(a->duration_ns);
+  return &fiber_io_done;
+}
+
+// A fiber sleeps via srn_fiber_sleep: it suspends, the reactor's timer keeps
+// the worker alive past the point where no fibers are runnable, and the worker
+// resumes the fiber once the deadline passes. The run only returns after the
+// reactor goes idle, so the wall clock has advanced at least the requested
+// span.
+static void test_io_fiber_sleep() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  uint64_t delay       = 50ULL * SRN_NS_PER_MS; // 50ms
+  fiber_sleep_args_t a = {.duration_ns = delay, .result = -1};
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_sleep_entry, &a, 0));
+
+  uint64_t before = srn_now_ns();
+  srn_sched_run(sched, 1);
+  uint64_t elapsed = srn_now_ns() - before;
+
+  TEST_CHECK(a.result == 0);
+  TEST_CHECK(elapsed >= delay); // resumed no earlier than the deadline
+  TEST_CHECK(srn_reactor_idle(engine->reactor));
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// Two fibers over one pipe: a writer pushes bytes with srn_fiber_write and a
+// reader pulls them with srn_fiber_read, both suspending through the reactor on
+// a single worker. Whichever runs first suspends and yields the worker to the
+// other, so the transfer closes the loop -- the reader sees exactly what the
+// writer sent.
+static void test_io_fiber_pipe() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  int fds[2];
+  TEST_ASSERT(pipe(fds) == 0);
+  io_nonblock(fds[0]);
+  io_nonblock(fds[1]);
+
+  char out[]         = "ping-pong";
+  size_t n           = sizeof(out) - 1;
+  char in[16]        = {0};
+  fiber_io_args_t w  = {.fd = fds[1], .buf = out, .len = n, .result = -1};
+  fiber_io_args_t rd = {
+      .fd = fds[0], .buf = in, .len = sizeof(in), .result = -1};
+
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_write_entry, &w, 0));
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &rd, 0));
+
+  srn_sched_run(sched, 1);
+
+  TEST_CHECK(w.result == (int64_t)n);
+  TEST_CHECK(rd.result == (int64_t)n);
+  TEST_CHECK(memcmp(in, out, n) == 0);
+  TEST_CHECK(srn_reactor_idle(engine->reactor));
+
+  close(fds[0]);
+  close(fds[1]);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }
