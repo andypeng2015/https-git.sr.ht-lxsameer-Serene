@@ -22,6 +22,7 @@
 
 #include "serene/rt/context.h"
 #include "serene/rt/fiber/thread.h"
+#include "serene/rt/impl/pqmh.h"
 #include "serene/rt/impl/spsc_ring.h"
 #include "serene/rt/reactor.h"
 
@@ -56,6 +57,12 @@ struct srn_reactor_t {
   /// Operations submitted but not yet completed. Quiescence needs this to reach
   /// zero. Bumped on submit, dropped when a completion is posted.
   _Atomic size_t inflight;
+
+  /// Pending timers (like SLEEP, and IO deadlines) as a min-heap keyed by
+  /// absolute monotonic deadline. Created at activation, owned and touched only
+  /// by the reactor thread (THIS IS NOT THREAD SAFE, so only the reactor should
+  /// manage it). See the timer helpers in reactor.c.
+  pqmh_t timers;
 };
 
 /**

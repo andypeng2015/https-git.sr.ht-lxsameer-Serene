@@ -21,6 +21,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "config.h"
 #include "serene/rt/context.h"
@@ -40,6 +41,16 @@ void srn_panic(const char *msg, const char *file, size_t line, const char *fn) {
 #else
   abort();
 #endif
+}
+
+uint64_t srn_now_ns(void) {
+  struct timespec ts;
+  // CLOCK_MONOTONIC with a valid buffer can only fail EINVAL (clock
+  // unsupported) or EFAULT (bad pointer), neither possible here -- so a failure
+  // should never happen.
+  int rc = clock_gettime(CLOCK_MONOTONIC, &ts);
+  PANIC_IF(rc != 0, "clock_gettime(CLOCK_MONOTONIC) failed");
+  return ((uint64_t)ts.tv_sec * SRN_NS_PER_SEC) + (uint64_t)ts.tv_nsec;
 }
 
 char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len, size_t alignment) {

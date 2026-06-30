@@ -51,3 +51,10 @@ int64_t srn_fiber_read(int fd, void *buf, size_t len, int64_t offset);
  * number of bytes written, or a negative errno on failure.
  */
 int64_t srn_fiber_write(int fd, const void *buf, size_t len, int64_t offset);
+
+/**
+ * Suspend the calling fiber for at least `duration_ns` nanoseconds, letting its
+ * worker run other fibers meanwhile. Returns 0 on a normal wake (and, once
+ * cancellation exists, a negative errno such as -ECANCELED if cut short).
+ */
+int srn_fiber_sleep(uint64_t duration_ns);

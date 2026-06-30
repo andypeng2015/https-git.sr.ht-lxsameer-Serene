@@ -40,7 +40,8 @@
       X("reactor::fresh_state", test_reactor_fresh_state),             \
       X("reactor::nop_roundtrip", test_reactor_nop_roundtrip),         \
       X("reactor::channel_routing", test_reactor_channel_routing),     \
-      X("reactor::cq_spsc_stress", test_reactor_cq_spsc_stress)
+      X("reactor::cq_spsc_stress", test_reactor_cq_spsc_stress),       \
+      X("reactor::sleep", test_reactor_sleep)
 
 // Push a request straight onto a channel's SQ, the way srn_reactor_submit will.
 // Spins if the SQ is momentarily full (the reactor thread is the consumer).
@@ -147,6 +148,31 @@ static void test_reactor_channel_routing() {
   srn_reactor_io_completion_t c = reactor_test_await(r, 1);
   TEST_CHECK(c.fiber_data == &marker);
   TEST_CHECK(!srn_reactor_channel_has_completions(r, 0)); // channel 0 untouched
+
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// A SLEEP completes no earlier than its deadline: the reactor registers a timer
+// and posts the completion once the monotonic clock reaches it.
+static void test_reactor_sleep() {
+  MAKE_ENGINE(mm, engine);
+  srn_reactor_t *r = engine->reactor;
+  reactor_test_start(r, 1);
+
+  uint64_t before = srn_now_ns();
+  uint64_t delay  = 50ULL * SRN_NS_PER_MS; // 50ms
+
+  int marker                   = 0;
+  srn_reactor_io_request_t req = {.op          = SRN_REACTOR_IO_SLEEP,
+                                  .deadline_ns = before + delay,
+                                  .fiber_data  = &marker};
+  reactor_test_submit(r, 0, &req);
+
+  srn_reactor_io_completion_t c = reactor_test_await(r, 0);
+  TEST_CHECK(c.fiber_data == &marker);
+  TEST_CHECK(c.result == 0);
+
+  TEST_CHECK(srn_now_ns() - before >= delay); // fired no earlier than deadline
 
   SHUTDOWN_ENGINE(mm, engine);
 }

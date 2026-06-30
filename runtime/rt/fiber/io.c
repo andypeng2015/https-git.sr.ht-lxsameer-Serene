@@ -121,15 +121,11 @@ static int64_t submit_and_wait(srn_reactor_io_request_t request) {
   return waiter.result;
 }
 
-/* void srn_fiber_sleep(uint64_t duration_ns) { */
-/*   struct timespec ts; */
-/*   clock_gettime(CLOCK_MONOTONIC, &ts); */
-/*   uint64_t now = (uint64_t)ts.tv_sec * 1000000000ULL + (uint64_t)ts.tv_nsec;
- */
-/*   submit_and_wait((srn_reactor_io_request_t){.op          = SRN_IO_SLEEP, */
-/*                                              .deadline_ns = now +
- * duration_ns}); */
-/* } */
+int srn_fiber_sleep(uint64_t duration_ns) {
+  uint64_t now = srn_now_ns();
+  return (int)submit_and_wait(
+      (srn_reactor_io_request_t){.op = SRN_REACTOR_IO_SLEEP, .deadline_ns = now + duration_ns});
+}
 
 int64_t srn_fiber_read(int fd, void *buf, size_t len, int64_t offset) {
   return submit_and_wait((srn_reactor_io_request_t){

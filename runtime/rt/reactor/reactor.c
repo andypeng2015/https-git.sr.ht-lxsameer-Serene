@@ -17,6 +17,9 @@
  */
 #include "serene/rt/reactor.h"
 
+#include <assert.h>
+#include <limits.h>
+
 #include "backend.h"
 #include "internal.h"
 #include "serene/rt/engine.h"
@@ -72,6 +75,15 @@ void srn_reactor_shutdown(srn_reactor_t *reactor) {
   reactor->backend->wake(reactor);
   srn_thread_join(&reactor->thread);
   reactor->backend->shutdown(reactor);
+
+  // The reactor thread is joined, so the timer heap is ours now. Free any
+  // timers that never fired (their fibers are reaped by the scheduler), then
+  // the heap.
+  void *out = nullptr;
+  while (pqmh_pop(reactor->ctx, &reactor->timers, &out)) {
+    srn_mm_free(reactor->ctx->engine->mm, out);
+  }
+  pqmh_free(reactor->ctx, &reactor->timers);
 }
 
 // -----------------------------------------------------------------------------
@@ -153,6 +165,95 @@ bool srn_reactor_channel_has_completions(srn_reactor_t *reactor, size_t channel)
 // -----------------------------------------------------------------------------
 // The reactor thread
 // -----------------------------------------------------------------------------
+// Timers
+// -----------------------------------------------------------------------------
+// A min-heap of pending timers keyed by absolute monotonic deadline. The heap
+// stores pointers, so each entry is its own srn_mm_malloc allocation, owned by
+// the reactor and freed when the timer fires (or at shutdown). Touched only on
+// the reactor thread, so no locking.
+typedef struct srn_timer_t {
+  /// Absolute CLOCK_MONOTONIC deadline
+  uint64_t deadline_ns;
+  /// Channel the completion is posted to
+  size_t channel;
+  /// Round tripped to the waiting fiber
+  void *fiber_data;
+} srn_timer_t;
+
+/**
+ * Order timers by deadline so the soonest sits at the heap root.
+ */
+static bool timer_less(srn_context_t *ctx, const void *a, const void *b) {
+  UNUSED(ctx);
+  return ((const srn_timer_t *)a)->deadline_ns < ((const srn_timer_t *)b)->deadline_ns;
+}
+
+static const pqmh_control_t timer_ctl = {.less = timer_less};
+
+/**
+ * Register a SLEEP: allocate a timer entry and push it onto the heap.
+ */
+static void timer_add(srn_reactor_t *r, size_t channel, const srn_reactor_io_request_t *req) {
+  assert(r != nullptr);
+
+  srn_timer_t *t = srn_mm_malloc(r->ctx->engine->mm, sizeof(srn_timer_t));
+  PANIC_IF_NULL(t);
+
+  t->deadline_ns = req->deadline_ns;
+  t->channel = channel;
+  t->fiber_data = req->fiber_data;
+  pqmh_push(r->ctx, &r->timers, t);
+}
+
+/**
+ * Milliseconds until the soonest deadline (rounded up), clamped to a valid
+ * `epoll_wait` timeout, 0 if a timer is already due, INT_MAX for a far-off
+ * deadline, and -1 (block indefinitely) when no timers are pending.
+ */
+static int timer_next_timeout(srn_reactor_t *r) {
+  assert(r != nullptr);
+
+  const srn_timer_t *t = pqmh_peek(&r->timers);
+
+  if (t == nullptr) {
+    return -1;
+  }
+
+  uint64_t now = srn_now_ns();
+  if (t->deadline_ns <= now) {
+    return 0;
+  }
+
+  // Convert the ns remaining to the ms epoll_wait timeout, rounding UP (add
+  // NS_PER_MS-1) so a sub-millisecond remainder waits 1ms rather than 0 -- we
+  // must never wake early and busy-spin firing nothing.
+  uint64_t ms = ((t->deadline_ns - now) + (SRN_NS_PER_MS - 1)) / SRN_NS_PER_MS;
+  return (ms > (uint64_t)INT_MAX) ? INT_MAX : (int)ms;
+}
+
+/**
+ * Fire every timer whose deadline has passed: pop it (in deadline order), post
+ * a zero result completion to its channel, and free the entry.
+ */
+static void timer_fire_expired(srn_reactor_t *r) {
+  assert(r != nullptr);
+
+  uint64_t now = srn_now_ns();
+  const srn_timer_t *top;
+
+  while ((top = pqmh_peek(&r->timers)) != nullptr && top->deadline_ns <= now) {
+    void *out = nullptr;
+    UNUSED(pqmh_pop(r->ctx, &r->timers, &out));
+
+    srn_timer_t *t = (srn_timer_t *)out;
+
+    srn_reactor_post_completion(
+        r, t->channel, (srn_reactor_io_completion_t){.fiber_data = t->fiber_data, .result = 0});
+    srn_mm_free(r->ctx->engine->mm, t);
+  }
+}
+
+// -----------------------------------------------------------------------------
 static void process_request(srn_reactor_t *r, size_t channel, const srn_reactor_io_request_t *req) {
   switch (req->op) {
   case SRN_REACTOR_IO_NOP:
@@ -175,7 +276,8 @@ static void process_request(srn_reactor_t *r, size_t channel, const srn_reactor_
     break;
 
   case SRN_REACTOR_IO_SLEEP:
-    PANIC("reactor: SLEEP is not implemented yet");
+    timer_add(r, channel, req);
+    break;
 
   case SRN_REACTOR_IO_CANCEL:
     PANIC("reactor: CANCEL is not implemented yet");
@@ -197,13 +299,11 @@ static void reactor_thread_main(void *arg) {
   srn_reactor_t *r = (srn_reactor_t *)arg;
   while (atomic_load_explicit(&r->running, memory_order_acquire)) {
     drain_submissions(r);
-    // Block until something happens. Three things wake the reactor: a kernel
-    // event (descriptor readiness), a submission nudge (srn_reactor_submit
-    // wakes us after queuing), and shutdown (also a nudge). There is nothing to
-    // poll for, so the wait is indefinite.
-    // TODO(lxsameer): once the timer subsystem lands, bound this by the next
-    // timer deadline instead of -1 (timer_next_timeout / timer_fire_expired).
-    r->backend->wait(r, -1);
+    // Wait until the soonest timer deadline (or indefinitely if none), unless a
+    // kernel event, a submission nudge, or shutdown breaks us out sooner. Then
+    // fire whatever timers came due.
+    r->backend->wait(r, timer_next_timeout(r));
+    timer_fire_expired(r);
   }
 }
 
@@ -234,6 +334,10 @@ void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_
     PANIC_IF_NULL(reactor->channels[c].cq);
     PANIC_IF(HAS_ERROR(*reactor->channels[c].cq), reactor->channels[c].cq->maybe_error->msg);
   }
+
+  // The timer heap is reactor thread private. Create it before the thread
+  // spawns.
+  reactor->timers = pqmh_make(reactor->ctx, &timer_ctl, 0);
 
   // Bring the backend up now that nchannels is known: its op pool is sized from
   // the channel count, so it cannot be initialized before activation.

@@ -307,6 +307,19 @@ char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len,
 [[gnu::nonnull(1, 2)]] char *srn_dup_str(srn_mm_t *mm, const char *s);
 
 // -----------------------------------------------------------------------------
+// Time helpers
+// -----------------------------------------------------------------------------
+/// nanoseconds in one second
+#define SRN_NS_PER_SEC 1000000000ULL
+/// nanoseconds in one millisecond
+#define SRN_NS_PER_MS 1000000ULL
+
+/// The current time on the monotonic clock, in nanoseconds. Panics if the clock
+/// read fails -- `CLOCK_MONOTONIC` with a valid buffer cannot fail on supported
+/// targets, so a failure means something is deeply wrong.
+uint64_t srn_now_ns(void);
+
+// -----------------------------------------------------------------------------
 // Limit finder helpers
 // -----------------------------------------------------------------------------
 
