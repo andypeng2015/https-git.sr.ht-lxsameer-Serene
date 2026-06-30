@@ -60,7 +60,8 @@
         X("io::fiber_read", test_io_fiber_read),                               \
         X("io::fiber_write", test_io_fiber_write),                             \
         X("io::fiber_sleep", test_io_fiber_sleep),                             \
-        X("io::fiber_pipe", test_io_fiber_pipe)
+        X("io::fiber_pipe", test_io_fiber_pipe),                               \
+        X("io::fiber_drain", test_io_fiber_drain)
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -872,6 +873,60 @@ static void test_io_fiber_pipe() {
 
   close(fds[0]);
   close(fds[1]);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+typedef struct fiber_drain_args_t {
+  srn_scheduler_t *sched;
+  uint64_t duration_ns;
+  int result;
+} fiber_drain_args_t;
+
+// Submits a real sleep and parks on it. The op is in flight when the drain
+// begins, so it must finish normally (result 0), not be abandoned.
+static srn_fiber_result_t fiber_drain_sleeper(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  fiber_drain_args_t *a = (fiber_drain_args_t *)arg;
+  a->result             = srn_fiber_sleep(a->duration_ns);
+  return &fiber_io_done;
+}
+
+// Begins the drain, then attempts another sleep. That submission is fenced, so
+// it comes back -ECANCELED without ever parking and the fiber unwinds.
+static srn_fiber_result_t fiber_drain_starter(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  fiber_drain_args_t *a = (fiber_drain_args_t *)arg;
+  srn_sched_drain(a->sched);
+  a->result = srn_fiber_sleep(a->duration_ns);
+  return &fiber_io_done;
+}
+
+// srn_sched_drain winds the pool down gracefully: an op already in flight when
+// the drain starts still completes, while a submission attempted after the
+// drain is fenced into -ECANCELED. On one worker the sleeper runs first and
+// parks, then the starter drains while that op is in flight, so the order is
+// deterministic. The run returns once both fibers have unwound and the reactor
+// is idle -- the drain converges to the same quiescence as a natural finish.
+static void test_io_fiber_drain() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  fiber_drain_args_t sleeper = {
+      .sched = sched, .duration_ns = 30ULL * SRN_NS_PER_MS, .result = -1};
+  fiber_drain_args_t starter = {
+      .sched = sched, .duration_ns = 30ULL * SRN_NS_PER_MS, .result = 1};
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_drain_sleeper, &sleeper, 0));
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_drain_starter, &starter, 0));
+
+  srn_sched_run(sched, 1);
+
+  TEST_CHECK(sleeper.result == 0);               // in-flight op finished
+  TEST_CHECK(starter.result == -ECANCELED);      // post-drain submit fenced
+  TEST_CHECK(srn_reactor_idle(engine->reactor)); // converged to quiescence
+
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }

@@ -32,6 +32,8 @@
 
 #include "serene/rt/fiber/io.h"
 
+#include <errno.h>
+
 #include "rt/reactor/internal.h"
 #include "serene/rt/context.h"
 #include "serene/rt/engine.h"
@@ -53,6 +55,8 @@ typedef struct io_waiter_t {
  */
 typedef struct submit_ctx_t {
   srn_reactor_t *reactor;
+  srn_scheduler_t *scheduler;
+  io_waiter_t *waiter;
   size_t channel;
   srn_reactor_io_request_t request;
 } submit_ctx_t;
@@ -61,10 +65,24 @@ typedef struct submit_ctx_t {
  * Runs on the worker's loop once the fiber has switched out -- the race free
  * point to hand the request to the reactor. Returns true to stay suspended; the
  * worker readies the fiber when it consumes the completion.
+ *
+ * If the scheduler is winding down (`srn_sched_drain`/`srn_sched_stop`), the
+ * submission is fenced, the request is never handed to the reactor, the waiter
+ * is set to a cancelled result, and the commit returns false so the worker
+ * readies the fiber at once. The fiber then sees `-ECANCELED` from its IO call
+ * and unwinds, instead of parking on an op the wind-down would have to wait
+ * out.
  */
 static bool reactor_submit_commit(srn_fiber_t *fiber, void *arg) {
   UNUSED(fiber);
   submit_ctx_t *s = (submit_ctx_t *)arg;
+
+  if (!srn_sched_accepting_submissions(s->scheduler)) {
+    s->waiter->result = -ECANCELED;
+    // decline the park; the worker readies us with the result
+    return false;
+  }
+
   srn_reactor_submit(s->reactor, s->channel, &s->request);
   return true; // stay parked; the worker wakes us on the completion
 }
@@ -113,9 +131,11 @@ static int64_t submit_and_wait(srn_reactor_io_request_t request) {
   request.fiber_data = &waiter;
 
   submit_ctx_t s = {
-      .reactor = self->ctx->engine->reactor,
-      .channel = (size_t)wid,
-      .request = request,
+      .reactor   = self->ctx->engine->reactor,
+      .scheduler = self->ctx->engine->scheduler,
+      .waiter    = &waiter,
+      .channel   = (size_t)wid,
+      .request   = request,
   };
   srn_fiber_suspend(reactor_submit_commit, &s);
   return waiter.result;

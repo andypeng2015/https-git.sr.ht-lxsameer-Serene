@@ -192,19 +192,23 @@ typedef enum srn_fiber_state_e : uint8_t {
   SRN_FIBER_DONE,
 } srn_fiber_state_t;
 
-/// The function a fiber runs. Allocations made through `ctx` land in the
-/// context's block.
-/// TODO(lxsameer): The shape is generic until code generation produces
-/// fibers, at which point it adopts the Serene ABI.
-/// TODO(lxsameer): Should we support two types of entry functions? one
-/// for C calling convention and one for FastC?
+/**
+ * The function a fiber runs. Allocations made through `ctx` land in the
+ * context's block.
+ * TODO(lxsameer): The shape is generic until code generation produces
+ * fibers, at which point it adopts the Serene ABI.
+ * TODO(lxsameer): Should we support two types of entry functions? one
+ * for C calling convention and one for FastC?
+ */
 typedef srn_fiber_result_t (*srn_fiber_entry_t)(srn_context_t *ctx, void *arg);
 
-/// Suspend commit callback. The worker routine runs it on its own side once the
-/// fiber has switched out. It registers `self` with whatever will wake it and
-/// re-checks the awaited condition. It returns true to stay suspended, or false
-/// to resume `self` at once because the condition already holds. It must not
-/// switch fibers.
+/**
+ * Suspend commit callback. The worker routine runs it on its own side once the
+ * fiber has switched out. It registers `self` with whatever will wake it and
+ * re-checks the awaited condition. It returns true to stay suspended, or false
+ * to resume `self` at once because the condition already holds. It must not
+ * switch fibers.
+ */
 typedef bool (*srn_fiber_park_fn)(srn_fiber_t *self, void *arg);
 
 struct srn_fiber_t {
@@ -278,157 +282,210 @@ struct srn_fiber_t {
 [[nodiscard]] [[gnu::nonnull(1)]] srn_scheduler_t *
 srn_sched_init(srn_engine_t *engine);
 
-/// The one stop tear down of the fiber subsystem, should be called once
-/// `srn_sched_run` has returned. It joins the os threads, then releases the
-/// stack of every fiber still registered (any left unreaped, such as one
-/// suspended with no party to wake it, or one left queued when the run stopped
-/// early), and frees the scheduler's own resources. The fiber structs
-/// themselves live in context blocks and are reclaimed with those blocks, not
-/// here.
-///
-/// The scheduler is NOT usable after this. A later `srn_sched_run` panics, and
-/// a repeated `srn_sched_shutdown` is a no-op (so the engine can call it
-/// unconditionally even after a caller already did).
-///
-/// Must be called from outside the pool, never from an os thread that is
-/// running a worker nor from a fiber, and only after `srn_sched_run` has
-/// returned. Calling it on a live pool panics -- stop the pool with
-/// `srn_sched_stop`, let `srn_sched_run` return, then shut down.
+/**
+ * The one stop tear down of the fiber subsystem, should be called once
+ * `srn_sched_run` has returned. It joins the os threads, then releases the
+ * stack of every fiber still registered (any left unreaped, such as one
+ * suspended with no party to wake it, or one left queued when the run stopped
+ * early), and frees the scheduler's own resources. The fiber structs
+ * themselves live in context blocks and are reclaimed with those blocks, not
+ * here.
+ *
+ * The scheduler is NOT usable after this. A later `srn_sched_run` panics, and
+ * a repeated `srn_sched_shutdown` is a no-op (so the engine can call it
+ * unconditionally even after a caller already did).
+ *
+ * Must be called from outside the pool, never from an os thread that is
+ * running a worker nor from a fiber, and only after `srn_sched_run` has
+ * returned. Calling it on a live pool panics -- stop the pool with
+ * `srn_sched_stop`, let `srn_sched_run` return, then shut down.
+ */
 [[gnu::nonnull(1)]] void srn_sched_shutdown(srn_scheduler_t *sched);
 
-/// Run the scheduler with `nworkers` os threads draining it, returning once the
-/// pool goes quiescent (every os thread parked on an empty queue) or a stop is
-/// requested with `srn_sched_stop`. The calling os thread becomes worker 0, so
-/// it does not return until then. `nworkers` is clamped to at least 1; with 1
-/// it is the calling os thread alone, which keeps execution single-threaded and
-/// cooperatively ordered. The spawned os threads are not joined here --
-/// `srn_sched_shutdown` joins them as part of tearing the subsystem down.
+/**
+ * Run the scheduler with `nworkers` os threads draining it, returning once the
+ * pool goes quiescent (every os thread parked on an empty queue) or a stop is
+ * requested with `srn_sched_stop`. The calling os thread becomes worker 0, so
+ * it does not return until then. `nworkers` is clamped to at least 1; with 1
+ * it is the calling os thread alone, which keeps execution single-threaded and
+ * cooperatively ordered. The spawned os threads are not joined here --
+ * `srn_sched_shutdown` joins them as part of tearing the subsystem down.
+ */
 [[gnu::nonnull(1)]] void srn_sched_run(srn_scheduler_t *sched, size_t nworkers);
 
-/// Ask a running scheduler to stop. Each worker routine checks the request at
-/// the top of each turn and stops once the fiber it is running yields or
-/// finishes, so a slice in flight is never cut mid-execution. `srn_sched_run`
-/// then returns. Fibers left queued stay unrun and are reclaimed by
-/// `srn_sched_shutdown`. Does not wait. Safe to call from any os thread,
-/// including a signal-driven context or a fiber. A no-op if the scheduler is
-/// not running.
+/**
+ * Ask a running scheduler to stop. Each worker routine checks the request at
+ * the top of each turn and stops once the fiber it is running yields or
+ * finishes, so a slice in flight is never cut mid-execution. `srn_sched_run`
+ * then returns. Fibers left queued stay unrun and are reclaimed by
+ * `srn_sched_shutdown`. Does not wait. Safe to call from any os thread,
+ * including a signal-driven context or a fiber. A no-op if the scheduler is
+ * not running.
+ */
 [[gnu::nonnull(1)]] void srn_sched_stop(srn_scheduler_t *sched);
 
-/// Record a fiber in the scheduler's registry of live fibers, where it stays
-/// until it is reaped.
+/**
+ * Ask a running scheduler to wind down gracefully. Unlike `srn_sched_stop`,
+ * the workers keep running every runnable fiber and let in-flight IO complete;
+ * only new IO submissions are fenced, so a fiber's next IO call returns
+ * `-ECANCELED` and the fiber unwinds rather than parking on a fresh op. The
+ * pool then reaches the same quiescence as a natural finish and
+ * `srn_sched_run` returns. An in-flight op that never completes (an idle recv,
+ * a long sleep) stalls the wind-down until it finishes; bounding that needs op
+ * cancellation and is not provided yet. Does not wait. Safe to call from any
+ * os thread or a fiber. A no-op if the scheduler is not running.
+ */
+[[gnu::nonnull(1)]] void srn_sched_drain(srn_scheduler_t *sched);
+
+/**
+ * Record a fiber in the scheduler's registry of live fibers, where it stays
+ * until it is reaped.
+ */
 [[gnu::nonnull(1, 2)]] void srn_sched_register(srn_scheduler_t *sched,
                                                srn_fiber_t *fiber);
 
-/// Place a fiber on a scheduler's ready queue, making it eligible to run.
+/**
+ * Place a fiber on a scheduler's ready queue, making it eligible to run.
+ */
 [[gnu::nonnull(1, 2)]] void srn_sched_enqueue(srn_scheduler_t *sched,
                                               srn_fiber_t *fiber);
 
 // -----------------------------------------------------------------------------
 // Fibers
 // -----------------------------------------------------------------------------
-/// Create a fiber that will run entry(ctx, arg). The fiber
-/// allocates into its block and never releases it. A `stack_size` of 0 selects
-/// SRN_FIBER_DEFAULT_STACK_SIZE.
+/**
+ * Create a fiber that will run entry(ctx, arg). The fiber
+ * allocates into its block and never releases it. A `stack_size` of 0 selects
+ * SRN_FIBER_DEFAULT_STACK_SIZE.
+ */
 [[nodiscard]] [[gnu::nonnull(1, 2, 3)]] srn_fiber_t *
 srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched,
                srn_fiber_entry_t entry, void *arg, size_t stack_size);
 
-/// Yield cooperatively: re-enqueue the running fiber and run the next ready
-/// one. Acts on the fiber currently running on this thread.
+/**
+ * Yield cooperatively: re-enqueue the running fiber and run the next ready
+ * one. Acts on the fiber currently running on this thread.
+ */
 void srn_fiber_yield(void);
 
-/// Park the running fiber until a party calls srn_fiber_ready. The fiber
-/// switches out first. Only then does the scheduler run `commit` (see
-/// srn_fiber_park_fn) to register it and confirm it should stay parked.
-/// Registering only after the park completes is what makes it race free -- a
-/// waker can never observe a half parked fiber. Acts on the fiber currently
-/// running on this thread.
+/**
+ * Park the running fiber until a party calls srn_fiber_ready. The fiber
+ * switches out first. Only then does the scheduler run `commit` (see
+ * srn_fiber_park_fn) to register it and confirm it should stay parked.
+ * Registering only after the park completes is what makes it race free -- a
+ * waker can never observe a half parked fiber. Acts on the fiber currently
+ * running on this thread.
+ */
 [[gnu::nonnull(1)]] void srn_fiber_suspend(srn_fiber_park_fn commit, void *arg);
 
-/// Mark a suspended fiber runnable again. This is the seam an IO reactor,
-/// timer, or peer fiber uses to wake a fiber when the event it awaited occurs.
+/**
+ * Mark a suspended fiber runnable again. This is the seam an IO reactor,
+ * timer, or peer fiber uses to wake a fiber when the event it awaited occurs.
+ */
 [[gnu::nonnull(1)]] void srn_fiber_ready(srn_fiber_t *fiber);
 
-/// Block the calling fiber until `target` finishes, then return its result.
+/**
+ * Block the calling fiber until `target` finishes, then return its result.
+ */
 [[gnu::nonnull(1)]] srn_fiber_result_t srn_fiber_wait_for(srn_fiber_t *target);
 
-/// The fiber currently running on this os thread (the bootstrap fiber if none).
+/**
+ * The fiber currently running on this os thread (the bootstrap fiber if none).
+ */
 srn_fiber_t *srn_fiber_current(void);
 
-/// The worker's loop of the worker running on the calling os thread. The fiber
-/// that resumes when the current fiber yields, suspends, or finishes, the
-/// resumer a fiber's launcher hands control back to. Each worker has its own,
-/// so this is valid only on an os thread that is currently running the worker
-/// routine.
+/**
+ * The worker's loop of the worker running on the calling os thread. The fiber
+ * that resumes when the current fiber yields, suspends, or finishes, the
+ * resumer a fiber's launcher hands control back to. Each worker has its own,
+ * so this is valid only on an os thread that is currently running the worker
+ * routine.
+ */
 [[gnu::returns_nonnull]] srn_fiber_t *srn_fiber_worker_loop(void);
 
 // -----------------------------------------------------------------------------
 // Context switch
 // -----------------------------------------------------------------------------
-/// Save the current execution context into `from`, restore `to`, and resume on
-/// `to`'s stack. Returns, on `from`'s stack, when a fiber later switches back
-/// into `from`.
+/**
+ * Save the current execution context into `from`, restore `to`, and resume on
+ * `to`'s stack. Returns, on `from`'s stack, when a fiber later switches back
+ * into `from`.
+ */
 [[gnu::nonnull(1, 2)]] void srn_fiber_swap(srn_fiber_ctx_t *from,
                                            srn_fiber_ctx_t *to);
 
-/// Initialise a fresh fiber context so the first srn_fiber_swap into it begins
-/// executing fn(arg) on `stack`.
-///
-/// `fn` is the fiber's entry: a `void (*)(void *)` that runs on the new stack
-/// and receives `arg`. It must NEVER return -- there is no frame beneath it, so
-/// a return traps in the trampoline. Instead it transfers control away with
-/// srn_fiber_switch (to yield) or srn_fiber_switch_final (when finished), and
-/// as its first action it calls srn_fiber_on_entry(). Typical shape:
-///
-///   static void worker(void *arg) {
-///     srn_fiber_on_entry(&scheduler);        // hand the switch to the
-///     sanitizer
-///     ... do the fiber's work using arg ...
-///     srn_fiber_switch_final(&scheduler);    // finished, never returns
-///   }
+/**
+ * Initialise a fresh fiber context so the first srn_fiber_swap into it begins
+ * executing fn(arg) on `stack`.
+ *
+ * `fn` is the fiber's entry: a `void (*)(void *)` that runs on the new stack
+ * and receives `arg`. It must NEVER return -- there is no frame beneath it, so
+ * a return traps in the trampoline. Instead it transfers control away with
+ * srn_fiber_switch (to yield) or srn_fiber_switch_final (when finished), and
+ * as its first action it calls srn_fiber_on_entry(). Typical shape:
+ *
+ *   static void worker(void *arg) {
+ *     srn_fiber_on_entry(&scheduler);        // hand the switch to the
+ *     sanitizer
+ *     ... do the fiber's work using arg ...
+ *     srn_fiber_switch_final(&scheduler);    // finished, never returns
+ *   }
+ */
 [[gnu::nonnull(1, 3)]] void srn_fiber_ctx_make(srn_fiber_ctx_t *fiber_ctx,
                                                srn_fiber_stack_t stack,
                                                void (*fn)(void *), void *arg);
 
-/// Switch from `from` to `to`, both live fibers, telling AddressSanitizer about
-/// the stack change. `from` resumes where it left off when something later
-/// switches back into it.
+/**
+ * Switch from `from` to `to`, both live fibers, telling AddressSanitizer about
+ * the stack change. `from` resumes where it left off when something later
+ * switches back into it.
+ */
 [[gnu::nonnull(1, 2)]] void srn_fiber_switch(srn_fiber_t *from,
                                              srn_fiber_t *to);
 
-/// Like srn_fiber_switch, but for a fiber that has finished and must not be
-/// resumed: control transfers to `to` and never comes back. The fiber's entry
-/// function therefore ends at this call -- any code after it is unreachable,
-/// which is why this is [[noreturn]]. Nothing is freed here. The spent fiber's
-/// stack is left frozen and reclaimed later by its owner (the scheduler reaps a
-/// finished fiber and frees its stack via srn_fiber_stack_free).
+/**
+ * Like srn_fiber_switch, but for a fiber that has finished and must not be
+ * resumed: control transfers to `to` and never comes back. The fiber's entry
+ * function therefore ends at this call -- any code after it is unreachable,
+ * which is why this is [[noreturn]]. Nothing is freed here. The spent fiber's
+ * stack is left frozen and reclaimed later by its owner (the scheduler reaps a
+ * finished fiber and frees its stack via srn_fiber_stack_free).
+ */
 [[noreturn]] [[gnu::nonnull(1)]] void srn_fiber_switch_final(srn_fiber_t *to);
 
-/// Call as the first action inside a fresh fiber's entry. `from` is the fiber
-/// that started this one (the scheduler, or the bootstrap thread fiber). It
-/// completes the switch for AddressSanitizer and, since `from`'s stack bounds
-/// only become discoverable here, records them into `from` so a later switch
-/// back is tracked. `from` may be null. A no-op when the sanitizer is not in
-/// use.
+/**
+ * Call as the first action inside a fresh fiber's entry. `from` is the fiber
+ * that started this one (the scheduler, or the bootstrap thread fiber). It
+ * completes the switch for AddressSanitizer and, since `from`'s stack bounds
+ * only become discoverable here, records them into `from` so a later switch
+ * back is tracked. `from` may be null. A no-op when the sanitizer is not in
+ * use.
+ */
 void srn_fiber_on_entry(srn_fiber_t *from);
 
-/// Call when a finished fiber is reaped, after it has switched away for the
-/// last time. Releases the fiber's ThreadSanitizer handle. A no-op when the
-/// sanitizer is not in use.
+/**
+ * Call when a finished fiber is reaped, after it has switched away for the
+ * last time. Releases the fiber's ThreadSanitizer handle. A no-op when the
+ * sanitizer is not in use.
+ */
 [[gnu::nonnull(1)]] void srn_fiber_on_reap(srn_fiber_t *fiber);
 
-/// Represent the calling OS thread as the running fiber ("#0"), so the
-/// scheduler or a test can switch away from it and back. The thread's stack
-/// bounds are not queried here (there is no portable way). Under the sanitizer
-/// they are recorded by the first fiber's srn_fiber_on_entry. The saved context
-/// is written by the first switch away.
+/**
+ * Represent the calling OS thread as the running fiber ("#0"), so the
+ * scheduler or a test can switch away from it and back. The thread's stack
+ * bounds are not queried here (there is no portable way). Under the sanitizer
+ * they are recorded by the first fiber's srn_fiber_on_entry. The saved context
+ * is written by the first switch away.
+ */
 [[gnu::nonnull(1)]] void srn_fiber_init_thread(srn_fiber_t *f);
 
 // -----------------------------------------------------------------------------
 // Stack provider (rt/fiber/stack_*.c)
 // -----------------------------------------------------------------------------
-/// Allocate a stack of at least `size` usable bytes plus a guard page, or
-/// SRN_FIBER_DEFAULT_STACK_SIZE when `size` is 0. Platform specific.
+/**
+ * Allocate a stack of at least `size` usable bytes plus a guard page, or
+ * SRN_FIBER_DEFAULT_STACK_SIZE when `size` is 0. Platform specific.
+ */
 [[nodiscard]] srn_fiber_stack_t srn_fiber_stack_alloc(size_t size);
 
 void srn_fiber_stack_free(srn_fiber_stack_t stack);
@@ -445,6 +502,16 @@ static inline size_t srn_fiber_stack_size(srn_fiber_stack_t s) {
  * pointer means a non-working thread.
  */
 srn_worker_id_t srn_sched_current_worker_id(void);
+
+/**
+ * Whether the scheduler still accepts new IO submissions. True only while
+ * RUNNING; false once `srn_sched_drain` or `srn_sched_stop` has begun winding
+ * the pool down. The IO bridge reads this to fence submissions during a
+ * wind-down, so a fiber's IO call comes back cancelled instead of parking on an
+ * op the wind-down would have to wait out.
+ */
+[[gnu::nonnull(1)]] bool
+srn_sched_accepting_submissions(srn_scheduler_t *sched);
 
 /**
  * Wake the worker that owns `channel`. The reactor's notify seam; `arg` is the

@@ -120,12 +120,21 @@
 typedef struct srn_worker_t srn_worker_t;
 
 /// The scheduler's lifecycle as one atomic value. `RUNNING` means a run is
-/// draining the queues. `STOPPING` tells the workers to wind down, set at
-/// natural quiescence or by `srn_sched_stop`. `IDLE` is the resting state
-/// before a run starts. Workers read it without the lock, so it is atomic.
+/// servicing the queues. `DRAINING` is the graceful wind down set by
+/// `srn_sched_drain`: workers keep running every runnable fiber and let
+/// in-flight IO finish, but new IO submissions are fenced (see
+/// `srn_sched_accepting_submissions`) so fibers unwind instead of parking on
+/// fresh ops, and the pool converges to quiescence. `STOPPING` tells the
+/// workers to wind down at once, set at natural quiescence or abruptly by
+/// `srn_sched_stop`. `IDLE` is the resting state before a run starts. Workers
+/// read it without the lock, so it is atomic.
+///
+/// The order matters: a state at or past `DRAINING` no longer accepts new IO,
+/// which `srn_sched_accepting_submissions` relies on.
 typedef enum srn_sched_state_t {
   SRN_SCHED_IDLE,
   SRN_SCHED_RUNNING,
+  SRN_SCHED_DRAINING,
   SRN_SCHED_STOPPING,
 } srn_sched_state_t;
 
@@ -704,11 +713,12 @@ static void worker_run(srn_worker_t *worker) {
       }
 
       while (atomic_load(&sched->runnable) == 0 &&
-             atomic_load(&sched->state) == SRN_SCHED_RUNNING &&
+             atomic_load(&sched->state) != SRN_SCHED_STOPPING &&
              !srn_reactor_channel_has_completions(sched->engine->reactor,
                                                   worker->id)) {
-        // No runnable fiber around, and the scheduler still running. Going to
-        // sleep.
+        // No runnable fiber around and we are not stopping. A draining pool
+        // parks here too, waiting for its in-flight ops to complete and ready
+        // their fibers, so they can unwind. Only STOPPING ends the park.
         srn_cond_wait(&sched->work, &sched->lock);
       }
 
@@ -901,6 +911,36 @@ void srn_sched_stop(srn_scheduler_t *sched) {
   SCHED_LOG("stop requested");
 }
 
+void srn_sched_drain(srn_scheduler_t *sched) {
+  PANIC_IF_NULL(sched);
+  // Begin a graceful winddown: only a RUNNING scheduler can enter DRAINING.
+  // Already draining or stopping, or not running at all, leaves the state as
+  // is.
+  srn_sched_state_t expected = SRN_SCHED_RUNNING;
+
+  if (!atomic_compare_exchange_strong(&sched->state, &expected,
+                                      SRN_SCHED_DRAINING)) {
+    return;
+  }
+
+  // From here `srn_sched_accepting_submissions` returns false, so the next IO a
+  // fiber attempts is fenced into a cancelled completion and the fiber unwinds
+  // rather than parking on a fresh op. Workers do NOT break on DRAINING, so
+  // every runnable fiber still runs and every in-flight op still completes; the
+  // pool converges to the same quiescence as a natural finish, which then moves
+  // the state to STOPPING. A never-completing in-flight op (an idle recv, a
+  // long sleep) stalls this until it finishes -- bounding that needs op CANCEL
+  // (E1) and is out of scope here.
+  //
+  // The notify wakes any os thread already parked so it re-checks state. A
+  // worker parked on outstanding IO simply re-parks (DRAINING keeps it
+  // parking), which is harmless.
+  srn_mutex_lock(&sched->lock);
+  srn_cond_notify_all(&sched->work);
+  srn_mutex_unlock(&sched->lock);
+  SCHED_LOG("drain requested");
+}
+
 // -----------------------------------------------------------------------------
 // Fiber-facing operations
 // -----------------------------------------------------------------------------
@@ -1013,6 +1053,14 @@ srn_worker_id_t srn_sched_current_worker_id() {
   // We use the SIZE_MAX as an idicator that there is no current
   // worker for the running os thread. (size_t)-1 == SIZE_MAX
   return current_worker == nullptr ? (srn_worker_id_t)-1 : current_worker->id;
+}
+
+bool srn_sched_accepting_submissions(srn_scheduler_t *sched) {
+  PANIC_IF_NULL(sched);
+  // Only a RUNNING scheduler takes new IO. Once DRAINING or STOPPING, the IO
+  // bridge fences submissions so fibers unwind instead of parking on ops the
+  // wind-down would have to wait out.
+  return atomic_load(&sched->state) == SRN_SCHED_RUNNING;
 }
 
 void srn_sched_wake_worker(srn_scheduler_t *sched, size_t channel) {
