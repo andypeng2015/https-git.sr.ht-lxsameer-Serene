@@ -25,9 +25,10 @@
 #include "serene/rt/protocols.h"
 #include "serene/utils.h"
 
-static bool srn_vmap_cmp(srn_context_t *ctx, const hmap_key_t *a, const hmap_key_t *b) {
-  srn_value_t *va = (srn_value_t *)a->data;
-  srn_value_t *vb = (srn_value_t *)b->data;
+static bool srn_vmap_cmp(srn_context_t *ctx, const hmap_key_t *a,
+                         const hmap_key_t *b) {
+  srn_value_t *va  = (srn_value_t *)a->data;
+  srn_value_t *vb  = (srn_value_t *)b->data;
   srn_value_t *res = srn_value_eq(ctx, va, vb);
   switch (TYPE(res)) {
   case VFalse:
@@ -50,8 +51,8 @@ static hmap_hash_t srn_vmap_hash(srn_context_t *ctx, const hmap_key_t *k) {
 }
 
 static const hmap_control_t value_map = {
-    .cmp = &srn_vmap_cmp,
-    .hash = &srn_vmap_hash,
+    .cmp    = &srn_vmap_cmp,
+    .hash   = &srn_vmap_hash,
     .insert = hmap_insert_ctl,
     .lookup = hmap_lookup_ctl,
 };
@@ -59,12 +60,13 @@ static const hmap_control_t value_map = {
 srn_value_t *srn_map_empty(srn_context_t *ctx, srn_metadata_t *metadata) {
   PANIC_IF_NULL(ctx);
   srn_map_t *m = ALLOC(ctx, srn_map_t);
-  m->inner = hmap_empty(ctx);
+  m->inner     = hmap_empty(ctx);
   return srn_value_make(ctx, VMap, metadata, (void *)m);
 }
 
-srn_value_t *srn_map_assoc(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *map,
-                           srn_value_t *key, srn_value_t *value) {
+srn_value_t *srn_map_assoc(srn_context_t *ctx, srn_metadata_t *metadata,
+                           srn_value_t *map, srn_value_t *key,
+                           srn_value_t *value) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(map);
   PANIC_IF_NULL(key);

@@ -14,6 +14,8 @@
  */
 #include "serene/rt/print.h"
 
+#include <inttypes.h>
+
 #include "serene/rt/context.h"
 #include "serene/rt/core.h"
 #include "serene/rt/errors.h"
@@ -26,8 +28,6 @@
 #include "serene/rt/strings.h"
 #include "serene/rt/symbols.h"
 #include "serene/utils.h"
-
-#include <inttypes.h>
 
 static void print_string_payload(FILE *out, const srn_string_t *s) {
   fputc('"', out);
@@ -66,7 +66,7 @@ static inline void write_bytes(FILE *out, const uint8_t *buf, size_t len) {
 static void print_list(FILE *out, srn_context_t *ctx, const srn_value_t *v) {
   fputc('(', out);
   srn_list_t *l = AS_LIST(v);
-  bool first = true;
+  bool first    = true;
   for (srn_list_node_t *n = l->head; n != nullptr; n = n->next) {
     if (!first) {
       fputc(' ', out);
@@ -221,8 +221,8 @@ static void print_quoted_string(FILE *out, const char *s) {
 
 // Walk `body` and print each element with the given open/close brackets.
 // Elements are separated by a single space.
-static void print_seq_body(FILE *out, srn_context_t *ctx, const seq_t *body, char open,
-                           char close) {
+static void print_seq_body(FILE *out, srn_context_t *ctx, const seq_t *body,
+                           char open, char close) {
   fputc(open, out);
   for (size_t i = 0; i < body->len; i++) {
     if (i > 0) {

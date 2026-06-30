@@ -25,13 +25,12 @@
 #include <llvm-c/Target.h>
 
 #include <stdio.h>
+#include <string.h>
 
 #include "serene/rt/context.h"
 #include "serene/rt/engine.h"
 #include "serene/rt/mm/interface.h"
 #include "serene/utils.h"
-
-#include <string.h>
 
 static inline int handle_error(LLVMErrorRef err) {
   // TODO(lxsameer): Use the runtime diagnostic system here.
@@ -45,7 +44,7 @@ srn_jit_t *srn_jit_make(srn_mm_t *mm) {
   PANIC_IF_NULL(mm);
   srn_jit_t *jit = srn_mm_immortal_allocate(mm, srn_jit_t);
   PANIC_IF_NULL(jit);
-  jit->builder = nullptr;
+  jit->builder  = nullptr;
   jit->llvm_jit = nullptr;
   return jit;
 }
@@ -63,7 +62,7 @@ int srn_jit_make_and_initialize(srn_jit_t *result) {
   LLVMInitializeNativeAsmPrinter();
 
   LLVMErrorRef err = nullptr;
-  err = LLVMOrcCreateLLJIT(&result->llvm_jit, result->builder);
+  err              = LLVMOrcCreateLLJIT(&result->llvm_jit, result->builder);
   if (err) {
     error = handle_error(err);
     LLVMShutdown();
@@ -87,8 +86,8 @@ srn_error_t *srn_jit_add_module(srn_context_t *ctx, srn_jit_module_t *module) {
   LLVMOrcLLJITRef j = ctx->engine->jit->llvm_jit;
 
   LLVMOrcJITDylibRef jd = LLVMOrcLLJITGetMainJITDylib(j);
-  LLVMErrorRef err = LLVMOrcLLJITAddLLVMIRModule(j, jd, module->tsm);
-  srn_error_t *srn_err = nullptr;
+  LLVMErrorRef err      = LLVMOrcLLJITAddLLVMIRModule(j, jd, module->tsm);
+  srn_error_t *srn_err  = nullptr;
 
   if (err != nullptr) {
     // If adding the ThreadSafeModule fails then we need to clean it up
@@ -97,7 +96,8 @@ srn_error_t *srn_jit_add_module(srn_context_t *ctx, srn_jit_module_t *module) {
 
     // LLVM owns the string message, but we want to own it
     char *jit_err_msg = LLVMGetErrorMessage(err);
-    char *msg = srn_copy_bytes(ctx, jit_err_msg, strlen(jit_err_msg), alignof(char));
+    char *msg =
+        srn_copy_bytes(ctx, jit_err_msg, strlen(jit_err_msg), alignof(char));
     srn_err = srn_errors_make(ctx, FAILED_TO_ADD_MODULE, msg);
     LLVMDisposeErrorMessage(jit_err_msg);
   }

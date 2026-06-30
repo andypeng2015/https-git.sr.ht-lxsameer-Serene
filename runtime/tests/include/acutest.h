@@ -324,11 +324,10 @@ void acutest_abort_(void) ACUTEST_ATTRIBUTE_(noreturn);
 
 #ifndef TEST_NO_MAIN
 
-#  include <stdarg.h>
-#  include <stdio.h>
-
 #  include <ctype.h>
 #  include <setjmp.h>
+#  include <stdarg.h>
+#  include <stdio.h>
 #  include <string.h>
 
 #  if defined(unix) || defined(__unix__) || defined(__unix) || \
@@ -361,9 +360,8 @@ void acutest_abort_(void) ACUTEST_ATTRIBUTE_(noreturn);
 
 #  if defined(__APPLE__)
 #    define ACUTEST_MACOS_
-#    include <stdbool.h>
-
 #    include <assert.h>
+#    include <stdbool.h>
 #    include <sys/sysctl.h>
 #    include <sys/types.h>
 #    include <unistd.h>

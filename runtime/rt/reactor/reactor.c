@@ -34,8 +34,8 @@
 srn_reactor_t *srn_reactor_init(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
 
-  srn_reactor_t *reactor =
-      srn_mm_immortal_allocate_aligned(engine->mm, sizeof(srn_reactor_t), alignof(srn_reactor_t));
+  srn_reactor_t *reactor = srn_mm_immortal_allocate_aligned(
+      engine->mm, sizeof(srn_reactor_t), alignof(srn_reactor_t));
   PANIC_IF_NULL(reactor);
 
   // This will allocate a root context which will have its own block of memory
@@ -51,9 +51,9 @@ srn_reactor_t *srn_reactor_init(srn_engine_t *engine) {
   }
 
   reactor->backend_state = nullptr;
-  reactor->channels = nullptr;
-  reactor->nchannels = 0;
-  reactor->notify = nullptr;
+  reactor->channels      = nullptr;
+  reactor->nchannels     = 0;
+  reactor->notify        = nullptr;
 
   atomic_init(&reactor->running, false);
   atomic_init(&reactor->inflight, 0);
@@ -140,14 +140,14 @@ void srn_reactor_submit(srn_reactor_t *reactor, size_t channel,
   reactor->backend->wake(reactor);
 }
 
-size_t srn_reactor_reap(srn_reactor_t *reactor, size_t channel, srn_reactor_io_completion_t *out,
-                        size_t max) {
+size_t srn_reactor_reap(srn_reactor_t *reactor, size_t channel,
+                        srn_reactor_io_completion_t *out, size_t max) {
   PANIC_IF_NULL(reactor);
   PANIC_IF_NULL(out);
   PANIC_IF(channel >= reactor->nchannels, "reactor: channel id out of range");
 
   srn_reactor_io_channel_t *ch = &reactor->channels[channel];
-  size_t n = 0;
+  size_t n                     = 0;
 
   while (n < max && (int)srn_spsc_ring_pop(ch->cq, &out[n])) {
     n++;
@@ -156,7 +156,8 @@ size_t srn_reactor_reap(srn_reactor_t *reactor, size_t channel, srn_reactor_io_c
   return n;
 }
 
-bool srn_reactor_channel_has_completions(srn_reactor_t *reactor, size_t channel) {
+bool srn_reactor_channel_has_completions(srn_reactor_t *reactor,
+                                         size_t channel) {
   PANIC_IF_NULL(reactor);
   PANIC_IF(channel >= reactor->nchannels, "reactor: channel id out of range");
   return (!srn_spsc_ring_empty(reactor->channels[channel].cq)) != 0;
@@ -185,7 +186,8 @@ typedef struct srn_timer_t {
  */
 static bool timer_less(srn_context_t *ctx, const void *a, const void *b) {
   UNUSED(ctx);
-  return ((const srn_timer_t *)a)->deadline_ns < ((const srn_timer_t *)b)->deadline_ns;
+  return ((const srn_timer_t *)a)->deadline_ns <
+         ((const srn_timer_t *)b)->deadline_ns;
 }
 
 static const pqmh_control_t timer_ctl = {.less = timer_less};
@@ -193,15 +195,16 @@ static const pqmh_control_t timer_ctl = {.less = timer_less};
 /**
  * Register a SLEEP: allocate a timer entry and push it onto the heap.
  */
-static void timer_add(srn_reactor_t *r, size_t channel, const srn_reactor_io_request_t *req) {
+static void timer_add(srn_reactor_t *r, size_t channel,
+                      const srn_reactor_io_request_t *req) {
   assert(r != nullptr);
 
   srn_timer_t *t = srn_mm_malloc(r->ctx->engine->mm, sizeof(srn_timer_t));
   PANIC_IF_NULL(t);
 
   t->deadline_ns = req->deadline_ns;
-  t->channel = channel;
-  t->fiber_data = req->fiber_data;
+  t->channel     = channel;
+  t->fiber_data  = req->fiber_data;
   pqmh_push(r->ctx, &r->timers, t);
 }
 
@@ -247,18 +250,22 @@ static void timer_fire_expired(srn_reactor_t *r) {
 
     srn_timer_t *t = (srn_timer_t *)out;
 
-    srn_reactor_post_completion(
-        r, t->channel, (srn_reactor_io_completion_t){.fiber_data = t->fiber_data, .result = 0});
+    srn_reactor_post_completion(r, t->channel,
+                                (srn_reactor_io_completion_t){
+                                    .fiber_data = t->fiber_data, .result = 0});
     srn_mm_free(r->ctx->engine->mm, t);
   }
 }
 
 // -----------------------------------------------------------------------------
-static void process_request(srn_reactor_t *r, size_t channel, const srn_reactor_io_request_t *req) {
+static void process_request(srn_reactor_t *r, size_t channel,
+                            const srn_reactor_io_request_t *req) {
   switch (req->op) {
   case SRN_REACTOR_IO_NOP:
     srn_reactor_post_completion(
-        r, channel, (srn_reactor_io_completion_t){.fiber_data = req->fiber_data, .result = 0});
+        r, channel,
+        (srn_reactor_io_completion_t){.fiber_data = req->fiber_data,
+                                      .result     = 0});
     break;
   case SRN_REACTOR_IO_READ:
   case SRN_REACTOR_IO_WRITE:
@@ -307,12 +314,13 @@ static void reactor_thread_main(void *arg) {
   }
 }
 
-void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_notify_fn notify) {
+void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels,
+                          srn_reactor_notify_fn notify) {
 
   PANIC_IF_NULL(reactor);
   PANIC_IF(nchannels == 0, "reactor: at least one channel is required");
 
-  reactor->notify = notify;
+  reactor->notify    = notify;
   reactor->nchannels = nchannels;
 
   // The ring size is a runtime knob; both rings of every channel use it.
@@ -323,16 +331,18 @@ void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_
 
   for (size_t c = 0; c < nchannels; c++) {
     // Setup the SQ of the channel
-    reactor->channels[c].sq =
-        srn_spsc_ring_make(reactor->ctx, ring_mag, sizeof(srn_reactor_io_request_t));
+    reactor->channels[c].sq = srn_spsc_ring_make(
+        reactor->ctx, ring_mag, sizeof(srn_reactor_io_request_t));
     PANIC_IF_NULL(reactor->channels[c].sq);
-    PANIC_IF(HAS_ERROR(*reactor->channels[c].sq), reactor->channels[c].sq->maybe_error->msg);
+    PANIC_IF(HAS_ERROR(*reactor->channels[c].sq),
+             reactor->channels[c].sq->maybe_error->msg);
 
     // Setup the CQ of the channel
-    reactor->channels[c].cq =
-        srn_spsc_ring_make(reactor->ctx, ring_mag, sizeof(srn_reactor_io_completion_t));
+    reactor->channels[c].cq = srn_spsc_ring_make(
+        reactor->ctx, ring_mag, sizeof(srn_reactor_io_completion_t));
     PANIC_IF_NULL(reactor->channels[c].cq);
-    PANIC_IF(HAS_ERROR(*reactor->channels[c].cq), reactor->channels[c].cq->maybe_error->msg);
+    PANIC_IF(HAS_ERROR(*reactor->channels[c].cq),
+             reactor->channels[c].cq->maybe_error->msg);
   }
 
   // The timer heap is reactor thread private. Create it before the thread
@@ -345,6 +355,7 @@ void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_
   PANIC_IF(err != nullptr, err->msg);
 
   atomic_store_explicit(&reactor->running, true, memory_order_release);
-  PANIC_IF(srn_thread_spawn(&reactor->thread, reactor_thread_main, reactor) != SRN_THREAD_OK,
+  PANIC_IF(srn_thread_spawn(&reactor->thread, reactor_thread_main, reactor) !=
+               SRN_THREAD_OK,
            "reactor: failed to spawn the reactor thread");
 }

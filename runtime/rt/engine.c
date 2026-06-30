@@ -26,11 +26,11 @@
 #include "serene/utils.h"
 
 #ifdef SRN_WITH_SERENE
-#include "serene/jit/jit.h"
-#include "serene/rt/core.h"
-#include "serene/rt/errors.h"
-#include "serene/rt/keywords.h"
-#include "serene/rt/strings.h"
+#  include "serene/jit/jit.h"
+#  include "serene/rt/core.h"
+#  include "serene/rt/errors.h"
+#  include "serene/rt/keywords.h"
+#  include "serene/rt/strings.h"
 #endif
 
 #include <assert.h>
@@ -50,14 +50,14 @@
 #include "third_party/xxhash.h"
 
 #if defined(__linux__) || defined(__GLIBC__)
-#include <sys/random.h>
+#  include <sys/random.h>
 #elif defined(__APPLE__)
-#include <stdlib.h>
+#  include <stdlib.h>
 #elif defined(_WIN32)
-#define NOMINMAX
-#include <bcrypt.h>
-#include <windows.h>
-#pragma comment(lib, "bcrypt.lib")
+#  define NOMINMAX
+#  include <bcrypt.h>
+#  include <windows.h>
+#  pragma comment(lib, "bcrypt.lib")
 #endif
 
 // Allocate a random Seed. This function has to be run every
@@ -73,7 +73,8 @@ static inline srn_seed_t srn_generate_seed() {
 #elif defined(__APPLE__)
   arc4random_buf(&s, sizeof(s));
 #elif defined(_WIN32)
-  NTSTATUS st = BCryptGenRandom(nullptr, (PUCHAR)&s, sizeof(s), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+  NTSTATUS st = BCryptGenRandom(nullptr, (PUCHAR)&s, sizeof(s),
+                                BCRYPT_USE_SYSTEM_PREFERRED_RNG);
   if (st != 0) {
     PANIC("Couldn't allocate a seed");
   }
@@ -124,7 +125,7 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm, const srn_configuration_t *config) {
   engine->jit = srn_jit_make(mm);
 #endif
   engine->scheduler = srn_sched_init(engine);
-  engine->reactor = srn_reactor_init(engine);
+  engine->reactor   = srn_reactor_init(engine);
 
 #ifdef SRN_WITH_SERENE
   // Both registries start empty. An empty hmap_t is just {.len = 0,
@@ -159,17 +160,19 @@ srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len) {
 
 srn_object_id_t srn_allocate_object_id(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
-  return atomic_fetch_add_explicit(&engine->object_id_counter, 1, memory_order_relaxed);
+  return atomic_fetch_add_explicit(&engine->object_id_counter, 1,
+                                   memory_order_relaxed);
 }
 
 #ifdef SRN_WITH_SERENE
-srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata,
+srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx,
+                                       srn_metadata_t *metadata,
                                        const char *name) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(name);
 
   srn_engine_t *engine = ctx->engine;
-  srn_mm_t *mm = engine->mm;
+  srn_mm_t *mm         = engine->mm;
   // Cap the read at the documented string-length limit so a malformed
   // unbounded `name` does not produce an oversized allocation.
   size_t name_len = strnlen(name, SRN_STRING_MAX_LEN);
@@ -178,7 +181,7 @@ srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metad
 
   // Fast path: return any existing entry under the same name.
   hmap_key_t lookup = {.data = (void *)name, .len = name_len};
-  void *found = hmap_lookup(ctx, &engine->keywords, &lookup, nullptr);
+  void *found       = hmap_lookup(ctx, &engine->keywords, &lookup, nullptr);
   if (found != nullptr) {
     srn_spinlock_unlock(&engine->keywords_lock);
     return (srn_value_t *)found;
@@ -186,8 +189,9 @@ srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metad
 
   if (name_len == SRN_STRING_MAX_LEN) {
     srn_spinlock_unlock(&engine->keywords_lock);
-    return srn_errors_make_error(ctx, metadata, STRING_LENGTH_LIMIT_EXCEEDED,
-                                 "Keyword name exceeds the string length limit");
+    return srn_errors_make_error(
+        ctx, metadata, STRING_LENGTH_LIMIT_EXCEEDED,
+        "Keyword name exceeds the string length limit");
   }
 
   // Interned keywords must outlive any individual context, so every piece of
@@ -197,29 +201,29 @@ srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metad
 
   // Name string.
   size_t name_alloc_size = sizeof(srn_string_t) + name_len + 1;
-  srn_string_t *name_str =
-      srn_mm_immortal_allocate_aligned(mm, name_alloc_size, alignof(srn_string_t));
-  name_str->len = name_len;
+  srn_string_t *name_str = srn_mm_immortal_allocate_aligned(
+      mm, name_alloc_size, alignof(srn_string_t));
+  name_str->len  = name_len;
   name_str->size = name_len + 1;
   memcpy(name_str->buffer, name, name_len);
   name_str->buffer[name_len] = '\0';
 
   // Keyword payload.
   srn_keyword_t *kw = srn_mm_immortal_allocate(mm, srn_keyword_t);
-  kw->name = name_str;
+  kw->name          = name_str;
 
   // Value wrapper.
   srn_value_t *v = srn_mm_immortal_allocate(mm, srn_value_t);
-  v->type = VKeyword;
-  v->metadata = metadata;
-  v->as.keyword = kw;
+  v->type        = VKeyword;
+  v->metadata    = metadata;
+  v->as.keyword  = kw;
 
   // The hmap_key_t holds a pointer to the key bytes, not a copy of them.
   // Both the key struct and its bytes must outlive any context, so allocate
   // the key struct immortally and point it at the interned name buffer.
-  hmap_key_t *k = srn_mm_immortal_allocate(mm, hmap_key_t);
-  k->data = (void *)name_str->buffer;
-  k->len = name_str->len;
+  hmap_key_t *k    = srn_mm_immortal_allocate(mm, hmap_key_t);
+  k->data          = (void *)name_str->buffer;
+  k->len           = name_str->len;
   engine->keywords = hmap_insert(ctx, &engine->keywords, k, (void *)v);
 
   srn_spinlock_unlock(&engine->keywords_lock);

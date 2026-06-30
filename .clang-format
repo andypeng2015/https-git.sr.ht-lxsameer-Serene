@@ -23,3 +23,26 @@ IncludeCategories:
 SortIncludes: true
 SortUsingDeclarations: true
 IndentPPDirectives: AfterHash
+---
+# clang-format >= 19 treats .c/.h as Language: C, distinct from Cpp, so C files
+# need their own section -- keep it in sync with the Cpp one above (minus the
+# C++-only options).
+Language: C
+BasedOnStyle: LLVM
+AllowShortIfStatementsOnASingleLine: false
+AllowShortLoopsOnASingleLine: false
+AlignConsecutiveMacros: true
+ForEachMacros: []
+IndentWidth: 2
+AlignConsecutiveAssignments: Consecutive
+AlignConsecutiveBitFields: Consecutive
+AlignEscapedNewlines: Left
+IncludeBlocks: Regroup
+IncludeCategories:
+    - { Regex: '^<(llvm|llvm-c|clang|clang-c|mlir)/', Priority: 3, CaseSensitive: true }
+    - { Regex: '^<serene/', Priority: 6, CaseSensitive: true }   # external-to-me project headers (e.g. in examples)
+    - { Regex: '^<', Priority: 5 }                               # all other angle includes = system, incl. <sys/...>
+    - { Regex: '^"', Priority: 7, CaseSensitive: true }          # ships-with-me headers
+    - { Regex: '.*', Priority: 100 }
+SortIncludes: true
+IndentPPDirectives: AfterHash

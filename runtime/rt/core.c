@@ -24,16 +24,16 @@
 // The shared sentinels declared `extern` in core.h. One instance each, so their
 // addresses are stable across translation units.
 srn_metadata_t absurd_metadata = {nullptr, nullptr};
-srn_value_t nil_v = {.type = VNil};
-srn_value_t true_v = {.type = VTrue};
-srn_value_t false_v = {.type = VFalse};
+srn_value_t nil_v              = {.type = VNil};
+srn_value_t true_v             = {.type = VTrue};
+srn_value_t false_v            = {.type = VFalse};
 
 // TODO(lxsameer): the tag-only values handed back here (nil_v/true_v/false_v)
 // are shared sentinels that must never be mutated. Make srn_value_make -- and
 // the value API it feeds -- return `const srn_value_t *` so the compiler
 // enforces that, instead of relying on callers to leave them alone.
-srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag, srn_metadata_t *metadata,
-                            void *payload) {
+srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag,
+                            srn_metadata_t *metadata, void *payload) {
   PANIC_IF_NULL(ctx);
 
   switch (tag) {
@@ -48,8 +48,8 @@ srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag, srn_metadat
   }
 
   srn_value_t *v = ALLOC(ctx, srn_value_t);
-  v->type = tag;
-  v->metadata = metadata;
+  v->type        = tag;
+  v->metadata    = metadata;
 
   // At this point payload should not be null
   PANIC_IF_NULL(payload);

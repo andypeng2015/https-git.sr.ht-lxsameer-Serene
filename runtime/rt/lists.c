@@ -21,8 +21,8 @@
 #include "serene/rt/core.h"
 #include "serene/utils.h"
 
-srn_value_t *srn_list_make(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *const *items,
-                           size_t count) {
+srn_value_t *srn_list_make(srn_context_t *ctx, srn_metadata_t *metadata,
+                           srn_value_t *const *items, size_t count) {
   PANIC_IF_NULL(ctx);
   if (count == 0) {
     return &nil_v;
@@ -34,37 +34,37 @@ srn_value_t *srn_list_make(srn_context_t *ctx, srn_metadata_t *metadata, srn_val
   srn_list_node_t *head = nullptr;
   for (size_t i = count; i-- > 0;) {
     srn_list_node_t *node = ALLOC(ctx, srn_list_node_t);
-    node->value = items[i];
-    node->next = head;
-    head = node;
+    node->value           = items[i];
+    node->next            = head;
+    head                  = node;
   }
 
   srn_list_t *list = ALLOC(ctx, srn_list_t);
-  list->len = count;
-  list->head = head;
+  list->len        = count;
+  list->head       = head;
   return srn_value_make(ctx, VList, metadata, (void *)list);
 }
 
-srn_value_t *srn_list_cons(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *value,
-                           srn_value_t *list) {
+srn_value_t *srn_list_cons(srn_context_t *ctx, srn_metadata_t *metadata,
+                           srn_value_t *value, srn_value_t *list) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(value);
   PANIC_IF_NULL(list);
 
   srn_list_node_t *next_head = nullptr;
-  size_t next_len = 0;
+  size_t next_len            = 0;
   if (!IS_NIL(list)) {
     srn_list_t *l = AS_LIST(list);
-    next_head = l->head;
-    next_len = l->len;
+    next_head     = l->head;
+    next_len      = l->len;
   }
 
   srn_list_node_t *node = ALLOC(ctx, srn_list_node_t);
-  node->value = value;
-  node->next = next_head;
+  node->value           = value;
+  node->next            = next_head;
 
   srn_list_t *result = ALLOC(ctx, srn_list_t);
-  result->len = next_len + 1;
-  result->head = node;
+  result->len        = next_len + 1;
+  result->head       = node;
   return srn_value_make(ctx, VList, metadata, (void *)result);
 }

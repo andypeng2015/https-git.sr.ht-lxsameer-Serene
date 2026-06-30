@@ -20,9 +20,9 @@
 #define TEST_NO_FORK
 
 #if !defined(_WIN32)
-#ifndef _POSIX_C_SOURCE
-#define _POSIX_C_SOURCE 200809L
-#endif
+#  ifndef _POSIX_C_SOURCE
+#    define _POSIX_C_SOURCE 200809L
+#  endif
 #endif
 
 #include "base.h"
@@ -38,10 +38,10 @@
 // The value model and its dependents are only built with the Serene layer, so
 // their tests are too.
 #ifdef SRN_WITH_SERENE
-#include "context_tests.h"
-#include "ns_tests.h"
-#include "symbol_tests.h"
-#include "value_tests.h"
+#  include "context_tests.h"
+#  include "ns_tests.h"
+#  include "symbol_tests.h"
+#  include "value_tests.h"
 #endif
 
 #if defined(SERENE_TESTS)

@@ -24,7 +24,8 @@
 #include "serene/rt/symbols.h"
 #include "serene/utils.h"
 
-srn_value_t *srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata, srn_string_t *name) {
+srn_value_t *srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
+                                srn_string_t *name) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(name);
 
@@ -34,12 +35,12 @@ srn_value_t *srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata, sr
   };
 
   srn_namespace_t *ns = ALLOC(ctx, srn_namespace_t);
-  ns->name = srn_string_copy(ctx, name);
+  ns->name            = srn_string_copy(ctx, name);
 
-  ns->id = srn_allocate_object_id(ctx->engine);
+  ns->id           = srn_allocate_object_id(ctx->engine);
   ns->root_context = srn_context_make(ctx->engine);
-  ns->sym_table = hmap_empty(ctx);
-  ns->src_buffer = nullptr;
+  ns->sym_table    = hmap_empty(ctx);
+  ns->src_buffer   = nullptr;
 
   srn_spinlock_init(&ns->sym_table_lock);
   srn_spinlock_init(&ns->src_buffer_lock);

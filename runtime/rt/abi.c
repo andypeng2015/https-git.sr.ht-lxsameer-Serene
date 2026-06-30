@@ -23,7 +23,8 @@
 #include "serene/rt/core.h"
 #include "serene/utils.h"
 
-srn_value_t *srn_apply_c(srn_context_t *ctx, srn_value_t *fn, srn_value_t *argv, uint32_t argc) {
+srn_value_t *srn_apply_c(srn_context_t *ctx, srn_value_t *fn, srn_value_t *argv,
+                         uint32_t argc) {
   if (IS_A(fn, VClosure)) {
     PANIC_WITH_CTX(ctx, "apply: not a function");
   }
@@ -38,8 +39,8 @@ srn_value_t *srn_apply_c(srn_context_t *ctx, srn_value_t *fn, srn_value_t *argv,
   return fnptr(ctx, argv, argc);
 }
 
-srn_value_t *srn_call_cprimitive(srn_context_t *ctx, srn_cprim_fn_t f, srn_value_t *argv,
-                                 uint32_t argc) {
+srn_value_t *srn_call_cprimitive(srn_context_t *ctx, srn_cprim_fn_t f,
+                                 srn_value_t *argv, uint32_t argc) {
   return f(ctx, argv, argc);
 }
 
@@ -50,7 +51,8 @@ srn_value_t *srn_call1(srn_context_t *ctx, srn_value_t *fun, srn_value_t *a0) {
   srn_value_t *argv[1] = {a0};
   return srn_apply_c(ctx, fun, (srn_value_t *)argv, 1);
 }
-srn_value_t *srn_call2(srn_context_t *ctx, srn_value_t *fun, srn_value_t *a0, srn_value_t *a1) {
+srn_value_t *srn_call2(srn_context_t *ctx, srn_value_t *fun, srn_value_t *a0,
+                       srn_value_t *a1) {
   srn_value_t *argv[2] = {a0, a1};
   return srn_apply_c(ctx, fun, (srn_value_t *)argv, 2);
 }

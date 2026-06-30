@@ -18,10 +18,10 @@
 
 #include "serene/rt/fiber.h"
 
+#include <string.h>
+
 #include "serene/rt/context.h"
 #include "serene/utils.h"
-
-#include <string.h>
 
 #if SRN_ASAN
 /// Declared directly rather than via <sanitizer/common_interface_defs.h> to
@@ -29,8 +29,10 @@
 /// execution moves between stacks, so it does not mistake a fiber switch for
 /// corruption.
 // NOLINTBEGIN(bugprone-*, cert-dcl*)
-extern void __sanitizer_start_switch_fiber(void **fake_save, const void *bottom, size_t size);
-extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom_old,
+extern void __sanitizer_start_switch_fiber(void **fake_save, const void *bottom,
+                                           size_t size);
+extern void __sanitizer_finish_switch_fiber(void *fake_save,
+                                            const void **bottom_old,
                                             size_t *size_old);
 // NOLINTEND(bugprone-*, cert-dcl*)
 #endif
@@ -39,8 +41,8 @@ extern void __sanitizer_finish_switch_fiber(void *fake_save, const void **bottom
 /// Declared directly rather than via <sanitizer/tsan_interface.h> to avoid a
 /// hard dependency on the sanitizer headers. TSan models each fiber as its own
 /// execution context. Switching tells it which one is now running, so once
-/// fibers migrate between threads it does not read one fiber's stack accesses as
-/// another's.
+/// fibers migrate between threads it does not read one fiber's stack accesses
+/// as another's.
 // NOLINTBEGIN(bugprone-*, cert-dcl*)
 extern void *__tsan_get_current_fiber(void);
 extern void *__tsan_create_fiber(unsigned flags);
@@ -59,8 +61,8 @@ extern void __tsan_switch_to_fiber(void *fiber, unsigned flags);
 /// Not instrumented by either sanitizer: the stack swaps mid-function, which
 /// confuses ASan's fake stack and TSan's shadow stack. The explicit annotations
 /// keep each sanitizer's fiber tracking correct across the swap instead.
-[[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]] void srn_fiber_switch(srn_fiber_t *from,
-                                                                               srn_fiber_t *to) {
+[[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]] void
+srn_fiber_switch(srn_fiber_t *from, srn_fiber_t *to) {
 
 #if SRN_ASAN
   const size_t size = srn_fiber_stack_size(to->stack);
@@ -112,7 +114,7 @@ srn_fiber_switch_final(srn_fiber_t *to) {
   // thread's own stack), and a later switch back to `from` needs them, so
   // record them. They flow through the sanitizer rather than libc.
   const void *bottom = nullptr;
-  size_t size = 0;
+  size_t size        = 0;
   __sanitizer_finish_switch_fiber(nullptr, &bottom, &size);
 
   if (from != nullptr) {
@@ -141,7 +143,7 @@ void srn_fiber_init_thread(srn_fiber_t *f) {
   // stays empty, and the first switch away from the thread fills it.
   memset(f, 0, sizeof(*f));
   f->state = SRN_FIBER_RUNNING;
-  f->name = "thread";
+  f->name  = "thread";
 #if SRN_TSAN
   // The loop fiber stands in for this OS thread, so it takes the thread's own
   // current TSan fiber rather than a freshly created one.
@@ -162,12 +164,13 @@ static void srn_fiber_launcher(void *fiber_ptr) {
   srn_fiber_result_t v = fiber->entry(fiber->ctx, fiber->arg);
   PANIC_IF_NULL(v);
   fiber->result = v;
-  fiber->state = SRN_FIBER_DONE;
+  fiber->state  = SRN_FIBER_DONE;
   srn_fiber_switch_final(srn_fiber_worker_loop());
 }
 
-srn_fiber_t *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched, srn_fiber_entry_t entry,
-                            void *arg, size_t stack_size) {
+srn_fiber_t *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched,
+                            srn_fiber_entry_t entry, void *arg,
+                            size_t stack_size) {
 
   srn_fiber_t *f = ALLOC(ctx, srn_fiber_t);
   memset((void *)f, 0, sizeof(srn_fiber_t));
@@ -177,10 +180,10 @@ srn_fiber_t *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched, srn_fibe
   // would be pulled from the per-thread ring here, falling back to a fresh
   // mapping only on a miss.
   f->stack = srn_fiber_stack_alloc(stack_size);
-  f->ctx = ctx;
+  f->ctx   = ctx;
   f->state = SRN_FIBER_NEW;
   f->entry = entry;
-  f->arg = arg;
+  f->arg   = arg;
 #if SRN_TSAN
   f->tsan_fiber = __tsan_create_fiber(0);
 #endif

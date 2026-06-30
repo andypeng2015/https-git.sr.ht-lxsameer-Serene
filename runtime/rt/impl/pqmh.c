@@ -42,10 +42,10 @@ static void sift_up(srn_context_t *ctx, pqmh_t *pq, size_t i) {
       break;
     }
 
-    void *tmp = pq->data[i];
-    pq->data[i] = pq->data[parent];
+    void *tmp        = pq->data[i];
+    pq->data[i]      = pq->data[parent];
     pq->data[parent] = tmp;
-    i = parent;
+    i                = parent;
   }
 }
 
@@ -55,15 +55,17 @@ static void sift_up(srn_context_t *ctx, pqmh_t *pq, size_t i) {
  */
 static void sift_down(srn_context_t *ctx, pqmh_t *pq, size_t i) {
   for (;;) {
-    size_t left = (2 * i) + 1;
-    size_t right = (2 * i) + 2;
+    size_t left     = (2 * i) + 1;
+    size_t right    = (2 * i) + 2;
     size_t smallest = i;
 
-    if (left < pq->len && (int)pq->ctl->less(ctx, pq->data[left], pq->data[smallest])) {
+    if (left < pq->len &&
+        (int)pq->ctl->less(ctx, pq->data[left], pq->data[smallest])) {
       smallest = left;
     }
 
-    if (right < pq->len && (int)pq->ctl->less(ctx, pq->data[right], pq->data[smallest])) {
+    if (right < pq->len &&
+        (int)pq->ctl->less(ctx, pq->data[right], pq->data[smallest])) {
       smallest = right;
     }
 
@@ -71,18 +73,19 @@ static void sift_down(srn_context_t *ctx, pqmh_t *pq, size_t i) {
       break;
     }
 
-    void *tmp = pq->data[i];
-    pq->data[i] = pq->data[smallest];
+    void *tmp          = pq->data[i];
+    pq->data[i]        = pq->data[smallest];
     pq->data[smallest] = tmp;
-    i = smallest;
+    i                  = smallest;
   }
 }
 
-pqmh_t pqmh_make(srn_context_t *ctx, const pqmh_control_t *ctl, size_t initial_cap) {
+pqmh_t pqmh_make(srn_context_t *ctx, const pqmh_control_t *ctl,
+                 size_t initial_cap) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(ctl);
 
-  size_t cap = (initial_cap == 0) ? PQMH_MIN_CAP : initial_cap;
+  size_t cap  = (initial_cap == 0) ? PQMH_MIN_CAP : initial_cap;
   void **data = (void **)srn_mm_malloc(ctx->engine->mm, cap * sizeof(void *));
   PANIC_IF_NULL(data);
 
@@ -94,12 +97,12 @@ void pqmh_push(srn_context_t *ctx, pqmh_t *pq, void *elem) {
   PANIC_IF_NULL(pq);
 
   if (pq->len == pq->cap) {
-    size_t new_cap = pq->cap * 2;
-    void **new_data =
-        (void **)srn_mm_reallocate(ctx->engine->mm, (void *)pq->data, new_cap * sizeof(void *));
+    size_t new_cap  = pq->cap * 2;
+    void **new_data = (void **)srn_mm_reallocate(
+        ctx->engine->mm, (void *)pq->data, new_cap * sizeof(void *));
     PANIC_IF_NULL(new_data);
     pq->data = new_data;
-    pq->cap = new_cap;
+    pq->cap  = new_cap;
   }
 
   pq->data[pq->len] = elem;
@@ -144,6 +147,6 @@ void pqmh_free(srn_context_t *ctx, pqmh_t *pq) {
 
   srn_mm_free(ctx->engine->mm, (void *)pq->data);
   pq->data = nullptr;
-  pq->len = 0;
-  pq->cap = 0;
+  pq->len  = 0;
+  pq->cap  = 0;
 }

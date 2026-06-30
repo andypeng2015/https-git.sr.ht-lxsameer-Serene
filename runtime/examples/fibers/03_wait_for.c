@@ -56,9 +56,9 @@ static srn_fiber_result_t waiter(srn_context_t *ctx, void *arg) {
 }
 
 int main(void) {
-  srn_mm_t *mm = srn_mm_init();
-  srn_engine_t *engine = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx = srn_context_make(engine);
+  srn_mm_t *mm           = srn_mm_init();
+  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
+  srn_context_t *ctx     = srn_context_make(engine);
   srn_scheduler_t *sched = engine->scheduler;
 
   // Order of creation sets who runs first on one worker. The waiter runs first

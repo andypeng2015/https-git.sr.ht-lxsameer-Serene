@@ -27,7 +27,7 @@ srn_value_t *srn_seq_empty(srn_context_t *ctx, srn_metadata_t *metadata) {
   PANIC_IF_NULL(ctx);
 
   srn_seq_t *s = ALLOC(ctx, srn_seq_t);
-  s->inner = seq_empty(ctx);
+  s->inner     = seq_empty(ctx);
 
   if (s->inner.maybe_error != nullptr) {
     return srn_errors_err_to_value(ctx, metadata, s->inner.maybe_error);
@@ -36,8 +36,8 @@ srn_value_t *srn_seq_empty(srn_context_t *ctx, srn_metadata_t *metadata) {
   return srn_value_make(ctx, VSeq, metadata, (void *)s);
 }
 
-srn_value_t *srn_seq_conj(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *seq,
-                          srn_value_t *value) {
+srn_value_t *srn_seq_conj(srn_context_t *ctx, srn_metadata_t *metadata,
+                          srn_value_t *seq, srn_value_t *value) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(seq);
   PANIC_IF_NULL(value);
@@ -47,7 +47,7 @@ srn_value_t *srn_seq_conj(srn_context_t *ctx, srn_metadata_t *metadata, srn_valu
   }
   srn_seq_t *old = AS_SEQ(seq);
   srn_seq_t *neu = ALLOC(ctx, srn_seq_t);
-  neu->inner = seq_push(ctx, &old->inner, (seq_elem_t)value);
+  neu->inner     = seq_push(ctx, &old->inner, (seq_elem_t)value);
   if (neu->inner.maybe_error != nullptr) {
     return srn_errors_err_to_value(ctx, metadata, neu->inner.maybe_error);
   }

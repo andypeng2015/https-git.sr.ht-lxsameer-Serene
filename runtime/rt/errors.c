@@ -22,10 +22,11 @@
 #include "serene/utils.h"
 
 #ifdef SRN_WITH_SERENE
-#include "serene/rt/core.h"
+#  include "serene/rt/core.h"
 #endif
 
-srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag, const char *msg) {
+srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
+                             const char *msg) {
   srn_error_t *err = ALLOC(ctx, srn_error_t);
   PANIC_IF_NULL(err);
   err->tag = tag;
@@ -33,8 +34,8 @@ srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag, cons
   return err;
 }
 
-void *srn_errors_fail(const srn_context_t *ctx, size_t size, size_t alignment, srn_error_tag_t tag,
-                      const char *msg) {
+void *srn_errors_fail(const srn_context_t *ctx, size_t size, size_t alignment,
+                      srn_error_tag_t tag, const char *msg) {
   // The ERROR_HEADER convention guarantees `srn_error_t *maybe_error` is the
   // first member of any fallible T, so offset 0 of the value is that pointer.
   // Allocate the value and set it to a fresh error; the caller checks it with
@@ -53,7 +54,8 @@ srn_value_t *srn_errors_make_error(srn_context_t *ctx, srn_metadata_t *metadata,
   return srn_value_make(ctx, VError, metadata, (void *)err);
 }
 
-srn_value_t *srn_errors_err_to_value(srn_context_t *ctx, srn_metadata_t *metadata,
+srn_value_t *srn_errors_err_to_value(srn_context_t *ctx,
+                                     srn_metadata_t *metadata,
                                      srn_error_t *err) {
   PANIC_IF_NULL(err);
   PANIC_IF_NULL(ctx);

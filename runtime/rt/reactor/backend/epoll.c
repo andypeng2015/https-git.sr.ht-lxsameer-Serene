@@ -50,17 +50,17 @@ compares `data` by value instead of dereferencing it.
 
 #ifdef __linux__
 
-#include <errno.h>
-#include <stdint.h>
-#include <sys/epoll.h>
-#include <sys/eventfd.h>
-#include <sys/socket.h>
-#include <unistd.h>
+#  include <errno.h>
+#  include <stdint.h>
+#  include <sys/epoll.h>
+#  include <sys/eventfd.h>
+#  include <sys/socket.h>
+#  include <unistd.h>
 
-#include "../backend.h"
-#include "../internal.h"
-#include "serene/rt/impl/hashmap.h"
-#include "serene/utils.h"
+#  include "../backend.h"
+#  include "../internal.h"
+#  include "serene/rt/impl/hashmap.h"
+#  include "serene/utils.h"
 
 // Since use fd value as (void *) for the map keys. We don't use them as
 // pointers so we're safe really.
@@ -163,7 +163,8 @@ typedef struct epoll_state_t {
  * Compare two fd keys. The fd lives in `data` itself, so identity of the value
  * is identity of the key.
  */
-static bool fdmap_cmp(srn_context_t *ctx, const hmap_key_t *a, const hmap_key_t *b) {
+static bool fdmap_cmp(srn_context_t *ctx, const hmap_key_t *a,
+                      const hmap_key_t *b) {
   UNUSED(ctx);
   assert(a != nullptr);
   assert(b != nullptr);
@@ -187,8 +188,8 @@ static hmap_hash_t fdmap_hash(srn_context_t *ctx, const hmap_key_t *k) {
 }
 
 static hmap_control_t fdmap_control = {
-    .cmp = fdmap_cmp,
-    .hash = fdmap_hash,
+    .cmp    = fdmap_cmp,
+    .hash   = fdmap_hash,
     .insert = hmap_insert_ctl,
     .lookup = hmap_lookup_ctl,
 };
@@ -205,18 +206,19 @@ static epoll_op_list_t *fd_list(srn_context_t *ctx, epoll_state_t *st, int fd) {
 
   hmap_key_t probe = {.data = (void *)(intptr_t)fd, .len = sizeof(int)};
 
-  epoll_op_list_t *l = hmap_lookup_ctl(&fdmap_control, ctx, &st->fdmap, &probe, nullptr);
+  epoll_op_list_t *l =
+      hmap_lookup_ctl(&fdmap_control, ctx, &st->fdmap, &probe, nullptr);
 
   if (l != nullptr) {
     return l;
   }
 
   // Create the entry as it is not there
-  l = ALLOC(ctx, epoll_op_list_t);
-  l->key = (hmap_key_t){.data = (void *)(intptr_t)fd, .len = sizeof(int)};
+  l          = ALLOC(ctx, epoll_op_list_t);
+  l->key     = (hmap_key_t){.data = (void *)(intptr_t)fd, .len = sizeof(int)};
   l->deleted = true; // dormant until the first op arms it
-  l->ops = nullptr;
-  st->fdmap = hmap_insert_ctl(&fdmap_control, ctx, &st->fdmap, &l->key, l);
+  l->ops     = nullptr;
+  st->fdmap  = hmap_insert_ctl(&fdmap_control, ctx, &st->fdmap, &l->key, l);
   return l;
 }
 
@@ -272,7 +274,7 @@ static epoll_op_t *alloc_op(epoll_state_t *st) {
   }
 
   // Pop the head: take the first free slot, advance the head to its successor.
-  size_t idx = st->free_head;
+  size_t idx    = st->free_head;
   st->free_head = st->ops[idx].next_free;
   return &st->ops[idx];
 }
@@ -283,8 +285,8 @@ static epoll_op_t *alloc_op(epoll_state_t *st) {
  * the index by its offset in the fixed `ops` array.
  */
 static void free_op(epoll_state_t *st, epoll_op_t *op) {
-  size_t idx = (size_t)(op - st->ops); // pointer back to its slot index
-  op->active = false;
+  size_t idx    = (size_t)(op - st->ops); // pointer back to its slot index
+  op->active    = false;
   op->next_free = st->free_head; // point at the old head
   st->free_head = idx;           // become the new head
 }
@@ -323,7 +325,8 @@ static void drain_wake(epoll_state_t *st) {
  * `ready` is the readiness mask epoll reported for the fd; only POLL uses it
  * (to report which events fired), the transfers ignore it.
  */
-static bool perform_op(epoll_op_t *op, uint32_t ready, srn_reactor_io_completion_t *out) {
+static bool perform_op(epoll_op_t *op, uint32_t ready,
+                       srn_reactor_io_completion_t *out) {
   assert(op != nullptr);
 
   out->addrlen = 0; // only ACCEPT and RECVFROM fill this in
@@ -343,29 +346,30 @@ static bool perform_op(epoll_op_t *op, uint32_t ready, srn_reactor_io_completion
     // byte count. `addrlen` is value-result for accept4: pass the buffer
     // capacity in, report the actual peer length back (valid when n >= 0).
     socklen_t al = (socklen_t)op->addrlen;
-    n = accept4(op->fd, (struct sockaddr *)op->addr, (op->addr != nullptr) ? &al : nullptr,
-                op->flags);
+    n            = accept4(op->fd, (struct sockaddr *)op->addr,
+                           (op->addr != nullptr) ? &al : nullptr, op->flags);
     out->addrlen = (uint32_t)al;
     break;
   }
   case SRN_REACTOR_IO_CONNECT: {
     // Readiness means the non-blocking connect finished; SO_ERROR carries the
     // verdict (0, or an errno). There is no transfer and no EAGAIN here.
-    int soerr = 0;
+    int soerr        = 0;
     socklen_t errlen = sizeof(soerr);
     if (getsockopt(op->fd, SOL_SOCKET, SO_ERROR, &soerr, &errlen) < 0) {
       soerr = errno;
     }
     out->fiber_data = op->fiber_data;
-    out->result = (soerr != 0) ? -(int64_t)soerr : 0;
+    out->result     = (soerr != 0) ? -(int64_t)soerr : 0;
     return true;
   }
   case SRN_REACTOR_IO_RECVFROM: {
     // `addrlen` is value-result here too: report the sender address length
     // back.
     socklen_t al = (socklen_t)op->addrlen;
-    n = recvfrom(op->fd, op->buf, op->len, op->flags, (struct sockaddr *)op->addr,
-                 (op->addr != nullptr) ? &al : nullptr);
+    n            = recvfrom(op->fd, op->buf, op->len, op->flags,
+                            (struct sockaddr *)op->addr,
+                            (op->addr != nullptr) ? &al : nullptr);
     out->addrlen = (uint32_t)al;
     break;
   }
@@ -382,7 +386,7 @@ static bool perform_op(epoll_op_t *op, uint32_t ready, srn_reactor_io_completion
   case SRN_REACTOR_IO_POLL:
     // No transfer: report which events are ready.
     out->fiber_data = op->fiber_data;
-    out->result = (int64_t)ready;
+    out->result     = (int64_t)ready;
     return true;
   default:
     // NOP/SLEEP/CANCEL are handled by the reactor core and never reach a
@@ -413,24 +417,25 @@ static srn_error_t *epoll_backend_init(srn_reactor_t *reactor) {
   srn_context_t *ctx = reactor->ctx;
 
   epoll_state_t *st = ALLOC(ctx, epoll_state_t);
-  size_t cap = (size_t)1 << ctx->engine->config.reactor.ring_magnitude;
-  st->total_slots = reactor->nchannels * cap;
-  st->ops = ALLOCN(ctx, epoll_op_t, st->total_slots);
-  st->fdmap = hmap_empty(ctx);
+  size_t cap        = (size_t)1 << ctx->engine->config.reactor.ring_magnitude;
+  st->total_slots   = reactor->nchannels * cap;
+  st->ops           = ALLOCN(ctx, epoll_op_t, st->total_slots);
+  st->fdmap         = hmap_empty(ctx);
 
   // Chain every slot into the free list: 0 -> 1 -> ... -> last -> end.
   for (size_t i = 0; i < st->total_slots; i++) {
-    st->ops[i].active = false;
+    st->ops[i].active    = false;
     st->ops[i].next_free = i + 1;
   }
   st->ops[st->total_slots - 1].next_free = SIZE_MAX;
-  st->free_head = 0;
+  st->free_head                          = 0;
 
-  st->epfd = epoll_create1(EPOLL_CLOEXEC);
+  st->epfd    = epoll_create1(EPOLL_CLOEXEC);
   st->wake_fd = -1;
 
   if (st->epfd == -1) {
-    return ERR(ctx, EPOLL_INIT_FAILED, "Couldn't create the epoll file descriptor.");
+    return ERR(ctx, EPOLL_INIT_FAILED,
+               "Couldn't create the epoll file descriptor.");
   }
 
   st->wake_fd = eventfd(0, EFD_NONBLOCK | EFD_CLOEXEC);
@@ -447,7 +452,8 @@ static srn_error_t *epoll_backend_init(srn_reactor_t *reactor) {
   if (epoll_ctl(st->epfd, EPOLL_CTL_ADD, st->wake_fd, &ee) == -1) {
     close(st->wake_fd);
     close(st->epfd);
-    return ERR(ctx, EPOLL_FAILED_TO_ADD_FD, "Failed to add the wake_fd to the epfd");
+    return ERR(ctx, EPOLL_FAILED_TO_ADD_FD,
+               "Failed to add the wake_fd to the epfd");
   }
 
   reactor->backend_state = st;
@@ -490,8 +496,8 @@ static void epoll_backend_submit(srn_reactor_t *reactor, size_t channel,
   PANIC_IF_NULL(reactor->backend_state);
 
   srn_context_t *ctx = reactor->ctx;
-  epoll_state_t *st = reactor->backend_state;
-  epoll_op_t *op = alloc_op(st);
+  epoll_state_t *st  = reactor->backend_state;
+  epoll_op_t *op     = alloc_op(st);
 
   if (op == nullptr) {
     // Pool full: fail this op back to its fiber. -ENOBUFS ("no buffer space
@@ -499,33 +505,36 @@ static void epoll_backend_submit(srn_reactor_t *reactor, size_t channel,
     // transient, so the fiber can retry once in-flight operations drain.
     srn_reactor_post_completion(
         reactor, channel,
-        (srn_reactor_io_completion_t){.fiber_data = req->fiber_data, .result = -ENOBUFS});
+        (srn_reactor_io_completion_t){.fiber_data = req->fiber_data,
+                                      .result     = -ENOBUFS});
     return;
   }
 
-  op->active = true;
-  op->fd = req->fd;
-  op->op = req->op;
-  op->channel = channel;
+  op->active     = true;
+  op->fd         = req->fd;
+  op->op         = req->op;
+  op->channel    = channel;
   op->fiber_data = req->fiber_data;
-  op->buf = req->buf;
-  op->len = req->len;
-  op->offset = req->offset;
-  op->addr = req->addr;
-  op->addrlen = req->addrlen;
-  op->flags = req->flags;
+  op->buf        = req->buf;
+  op->len        = req->len;
+  op->offset     = req->offset;
+  op->addr       = req->addr;
+  op->addrlen    = req->addrlen;
+  op->flags      = req->flags;
 
   // CONNECT issues the (non-blocking) connect now; the readiness later reports
   // its verdict via SO_ERROR. An immediate success, or a hard failure that is
   // not EINPROGRESS, completes here without arming anything.
   if (op->op == SRN_REACTOR_IO_CONNECT) {
-    int rc = connect(op->fd, (struct sockaddr *)op->addr, (socklen_t)op->addrlen);
+    int rc =
+        connect(op->fd, (struct sockaddr *)op->addr, (socklen_t)op->addrlen);
     if (rc == 0 || errno != EINPROGRESS) {
       int64_t result = (rc == 0) ? 0 : -(int64_t)errno;
       free_op(st, op);
       srn_reactor_post_completion(
           reactor, channel,
-          (srn_reactor_io_completion_t){.fiber_data = req->fiber_data, .result = result});
+          (srn_reactor_io_completion_t){.fiber_data = req->fiber_data,
+                                        .result     = result});
       return;
     }
     // EINPROGRESS: fall through and arm EPOLLOUT like any other op.
@@ -535,29 +544,31 @@ static void epoll_backend_submit(srn_reactor_t *reactor, size_t channel,
   // is the first op on the fd and needs an ADD; otherwise the fd is already
   // registered and its interest mask only needs widening with a MOD.
   epoll_op_list_t *l = fd_list(ctx, st, req->fd);
-  bool need_add = l->deleted;
-  l->deleted = false;
-  op->fd_next = l->ops;
-  l->ops = op;
+  bool need_add      = l->deleted;
+  l->deleted         = false;
+  op->fd_next        = l->ops;
+  l->ops             = op;
 
   // The list pointer rides in epoll's data, so a readiness event lands on every
   // op for the fd with no search of the pool.
   struct epoll_event ee = {.events = list_mask(l), .data.ptr = l};
-  int rc = epoll_ctl(st->epfd, (int)need_add ? EPOLL_CTL_ADD : EPOLL_CTL_MOD, req->fd, &ee);
+  int rc = epoll_ctl(st->epfd, (int)need_add ? EPOLL_CTL_ADD : EPOLL_CTL_MOD,
+                     req->fd, &ee);
   if (rc == -1) {
     // Could not arm it (bad fd, ...). Pop the op back off the list, return the
     // slot and fail the op back; otherwise it would sit armed-in-software but
     // never fire and the fiber would hang. If that emptied the list, mark it
     // dormant again so the next op on this fd re-adds rather than mods.
     int err = errno;
-    l->ops = op->fd_next;
+    l->ops  = op->fd_next;
     free_op(st, op);
     if (l->ops == nullptr) {
       l->deleted = true;
     }
     srn_reactor_post_completion(
         reactor, channel,
-        (srn_reactor_io_completion_t){.fiber_data = req->fiber_data, .result = -(int64_t)err});
+        (srn_reactor_io_completion_t){.fiber_data = req->fiber_data,
+                                      .result     = -(int64_t)err});
   }
 }
 
@@ -573,7 +584,7 @@ static void epoll_backend_wait(srn_reactor_t *reactor, int timeout_ms) {
   PANIC_IF_NULL(reactor->backend_state);
 
   epoll_state_t *st = reactor->backend_state;
-  size_t batch = reactor->ctx->engine->config.reactor.reap_batch;
+  size_t batch      = reactor->ctx->engine->config.reactor.reap_batch;
 
   struct epoll_event events[batch];
   int n = epoll_wait(st->epfd, events, (int)batch, timeout_ms);
@@ -639,7 +650,7 @@ static void epoll_backend_wait(srn_reactor_t *reactor, int timeout_ms) {
       // The unlink already set `*link` to the next op, so the loop carries on
       // without moving the cursor forward.
       size_t ch = op->channel;
-      *link = op->fd_next;
+      *link     = op->fd_next;
       if (l->ops == nullptr) {
         epoll_ctl(st->epfd, EPOLL_CTL_DEL, op->fd, nullptr);
         l->deleted = true;
@@ -654,7 +665,7 @@ static void epoll_backend_wait(srn_reactor_t *reactor, int timeout_ms) {
     if (!l->deleted) {
       uint32_t now = list_mask(l);
       if (now != before) {
-        int fd = (int)(intptr_t)l->key.data;
+        int fd                = (int)(intptr_t)l->key.data;
         struct epoll_event ee = {.events = now, .data.ptr = l};
         epoll_ctl(st->epfd, EPOLL_CTL_MOD, fd, &ee);
       }
@@ -674,7 +685,7 @@ static void epoll_backend_wake(srn_reactor_t *reactor) {
   epoll_state_t *st = (epoll_state_t *)reactor->backend_state;
 
   uint64_t one = 1;
-  ssize_t rc = write(st->wake_fd, &one, sizeof(one));
+  ssize_t rc   = write(st->wake_fd, &one, sizeof(one));
   // A full counter (EAGAIN) is fine: it is already readable, so the reactor
   // will still wake. Any other error is ignored for the same reason.
   UNUSED(rc);
@@ -684,12 +695,12 @@ static void epoll_backend_wake(srn_reactor_t *reactor) {
 // Vtable
 // -----------------------------------------------------------------------------
 const srn_reactor_backend_t srn_reactor_backend_epoll = {
-    .name = "epoll",
-    .init = epoll_backend_init,
+    .name     = "epoll",
+    .init     = epoll_backend_init,
     .shutdown = epoll_backend_shutdown,
-    .submit = epoll_backend_submit,
-    .wait = epoll_backend_wait,
-    .wake = epoll_backend_wake,
+    .submit   = epoll_backend_submit,
+    .wait     = epoll_backend_wait,
+    .wake     = epoll_backend_wake,
 };
 
 #endif

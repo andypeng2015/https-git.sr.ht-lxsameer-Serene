@@ -24,31 +24,33 @@
 #define MIN_MAG 2
 #define MAX_MAG MAX_POW2_EXP_FOR_UNSIGNED(SRN_SPSC_RING_CAP_TYPE)
 
-srn_spsc_ring_t *srn_spsc_ring_make(srn_context_t *ctx, size_t magnitude, size_t elem_size) {
+srn_spsc_ring_t *srn_spsc_ring_make(srn_context_t *ctx, size_t magnitude,
+                                    size_t elem_size) {
   PANIC_IF_NULL(ctx);
 
-  // Capacity is `2 ^ magnitude`, so it is always a power of two and a slot index
-  // can be masked rather than divided. The magnitude must stay in range: below
-  // MIN_MAG the ring is too small to be useful, and above MAX_MAG the shift no
-  // longer fits `SRN_SPSC_RING_CAP_TYPE`. An out-of-range request fails as a
-  // value carrying an error rather than aborting.
+  // Capacity is `2 ^ magnitude`, so it is always a power of two and a slot
+  // index can be masked rather than divided. The magnitude must stay in range:
+  // below MIN_MAG the ring is too small to be useful, and above MAX_MAG the
+  // shift no longer fits `SRN_SPSC_RING_CAP_TYPE`. An out-of-range request
+  // fails as a value carrying an error rather than aborting.
   if ((magnitude < MIN_MAG) || (magnitude > MAX_MAG)) {
-    return FAIL(ctx, srn_spsc_ring_t, WRONG_RANGE, "Magnitude is not in the supported range.");
+    return FAIL(ctx, srn_spsc_ring_t, WRONG_RANGE,
+                "Magnitude is not in the supported range.");
   }
 
   srn_spsc_ring_t *r = ALLOC(ctx, srn_spsc_ring_t);
 
   // A fresh ring is empty -- head and tail both start at zero -- and carries no
-  // error. `mask` is `cap - 1`, the low bits that select a slot, and `buf` holds
-  // `cap` slots of `elem_size` bytes each.
+  // error. `mask` is `cap - 1`, the low bits that select a slot, and `buf`
+  // holds `cap` slots of `elem_size` bytes each.
   atomic_init(&r->head, 0);
   atomic_init(&r->tail, 0);
 
   r->maybe_error = nullptr;
-  r->cap = ((SRN_SPSC_RING_CAP_TYPE)1U << magnitude);
-  r->mask = r->cap - 1;
-  r->elem_size = elem_size;
-  r->buf = ALLOCN(ctx, unsigned char, (r->cap * elem_size));
+  r->cap         = ((SRN_SPSC_RING_CAP_TYPE)1U << magnitude);
+  r->mask        = r->cap - 1;
+  r->elem_size   = elem_size;
+  r->buf         = ALLOCN(ctx, unsigned char, (r->cap * elem_size));
   PANIC_IF_NULL(r->buf);
 
   return r;
@@ -61,9 +63,9 @@ bool srn_spsc_ring_push(srn_spsc_ring_t *r, const void *elem) {
   const size_t t = atomic_load_explicit(&r->tail, memory_order_relaxed);
   const size_t h = atomic_load_explicit(&r->head, memory_order_acquire);
 
-  // `t - h` is the live count, correct across the unsigned wrap of the counters.
-  // At `cap` the ring is full; refuse rather than overwrite a slot the consumer
-  // has not read yet.
+  // `t - h` is the live count, correct across the unsigned wrap of the
+  // counters. At `cap` the ring is full; refuse rather than overwrite a slot
+  // the consumer has not read yet.
   if (t - h >= r->cap) {
     return false;
   }
@@ -82,7 +84,8 @@ bool srn_spsc_ring_pop(srn_spsc_ring_t *r, void *out) {
   const size_t h = atomic_load_explicit(&r->head, memory_order_relaxed);
   const size_t t = atomic_load_explicit(&r->tail, memory_order_acquire);
 
-  // Equal indices mean nothing new has been published since the last pop: empty.
+  // Equal indices mean nothing new has been published since the last pop:
+  // empty.
   if (h == t) {
     return false;
   }

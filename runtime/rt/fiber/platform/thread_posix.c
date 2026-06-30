@@ -19,16 +19,16 @@
 /// @file
 /// POSIX implementation of the thread-level operations in
 /// serene/rt/fiber/thread.h, realised with pthreads. The pthreads mutex and
-/// condition functions return their error code as the return value and leave the
-/// global `errno` untouched. Every such code is mapped to an srn_thread_status_t
-/// so no pthread code escapes the public API. The raw code is also logged
-/// through THREAD_LOG, which is a debug-only diagnostic and not part of the
-/// interface.
+/// condition functions return their error code as the return value and leave
+/// the global `errno` untouched. Every such code is mapped to an
+/// srn_thread_status_t so no pthread code escapes the public API. The raw code
+/// is also logged through THREAD_LOG, which is a debug-only diagnostic and not
+/// part of the interface.
+
+#include <errno.h>
 
 #include "serene/rt/fiber/thread.h"
 #include "serene/utils.h"
-
-#include <errno.h>
 
 #define THREAD_LOG(FMT, ...) DBG("THREAD", FMT __VA_OPT__(, ) __VA_ARGS__)
 
@@ -51,20 +51,21 @@ static srn_thread_status_t status_from_errno(int rc) {
 }
 
 /// pthreads run a thread through a `void *(*)(void *)` routine, while the
-/// modeled operation runs a `void (*)(void *)`. This trampoline bridges the two:
-/// it reads the function and argument the spawn recorded on the thread, runs
-/// them, and returns the null pthreads expects.
+/// modeled operation runs a `void (*)(void *)`. This trampoline bridges the
+/// two: it reads the function and argument the spawn recorded on the thread,
+/// runs them, and returns the null pthreads expects.
 static void *posix_trampoline(void *arg) {
   srn_thread_t *t = arg;
   t->fn(t->arg);
   return nullptr;
 }
 
-srn_thread_status_t srn_thread_spawn(srn_thread_t *t, void (*fn)(void *), void *arg) {
+srn_thread_status_t srn_thread_spawn(srn_thread_t *t, void (*fn)(void *),
+                                     void *arg) {
   PANIC_IF_NULL(t);
   PANIC_IF_NULL(fn);
 
-  t->fn = fn;
+  t->fn  = fn;
   t->arg = arg;
 
   int rc = pthread_create(&t->handle, nullptr, posix_trampoline, t);

@@ -87,7 +87,7 @@ void srn_reactor_consume(srn_reactor_t *reactor, size_t channel) {
   while ((n = srn_reactor_reap(reactor, channel, comps, batch)) > 0) {
     for (size_t i = 0; i < n; i++) {
       io_waiter_t *w = (io_waiter_t *)comps[i].fiber_data;
-      w->result = comps[i].result;
+      w->result      = comps[i].result;
       srn_fiber_ready(w->fiber);
       srn_reactor_op_done(reactor);
     }
@@ -123,16 +123,22 @@ static int64_t submit_and_wait(srn_reactor_io_request_t request) {
 
 int srn_fiber_sleep(uint64_t duration_ns) {
   uint64_t now = srn_now_ns();
-  return (int)submit_and_wait(
-      (srn_reactor_io_request_t){.op = SRN_REACTOR_IO_SLEEP, .deadline_ns = now + duration_ns});
+  return (int)submit_and_wait((srn_reactor_io_request_t){
+      .op = SRN_REACTOR_IO_SLEEP, .deadline_ns = now + duration_ns});
 }
 
 int64_t srn_fiber_read(int fd, void *buf, size_t len, int64_t offset) {
-  return submit_and_wait((srn_reactor_io_request_t){
-      .op = SRN_REACTOR_IO_READ, .fd = fd, .buf = buf, .len = len, .offset = offset});
+  return submit_and_wait((srn_reactor_io_request_t){.op  = SRN_REACTOR_IO_READ,
+                                                    .fd  = fd,
+                                                    .buf = buf,
+                                                    .len = len,
+                                                    .offset = offset});
 }
 
 int64_t srn_fiber_write(int fd, const void *buf, size_t len, int64_t offset) {
-  return submit_and_wait((srn_reactor_io_request_t){
-      .op = SRN_REACTOR_IO_WRITE, .fd = fd, .buf = (void *)buf, .len = len, .offset = offset});
+  return submit_and_wait((srn_reactor_io_request_t){.op  = SRN_REACTOR_IO_WRITE,
+                                                    .fd  = fd,
+                                                    .buf = (void *)buf,
+                                                    .len = len,
+                                                    .offset = offset});
 }

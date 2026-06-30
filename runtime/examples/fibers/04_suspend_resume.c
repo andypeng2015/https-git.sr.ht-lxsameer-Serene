@@ -76,7 +76,7 @@ static srn_fiber_result_t consumer(srn_context_t *ctx, void *arg) {
 static srn_fiber_result_t producer(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
-  mailbox.value = 42;
+  mailbox.value     = 42;
   mailbox.has_value = true;
   printf("producer: put %d in the mailbox\n", mailbox.value);
   // Wake the consumer if one is parked on the mailbox.
@@ -89,9 +89,9 @@ static srn_fiber_result_t producer(srn_context_t *ctx, void *arg) {
 }
 
 int main(void) {
-  srn_mm_t *mm = srn_mm_init();
-  srn_engine_t *engine = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx = srn_context_make(engine);
+  srn_mm_t *mm           = srn_mm_init();
+  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
+  srn_context_t *ctx     = srn_context_make(engine);
   srn_scheduler_t *sched = engine->scheduler;
 
   // The consumer is created first so it runs and parks before the producer
