@@ -311,4 +311,4 @@ data/
 - ✗ No parameterized modules
 - ✗ Must organize code by compilation boundaries
 
-This design aligns with our principles while providing a practical compilation model for real programs.
+This design follows our principles and gives a practical compilation model for real programs.

@@ -5,7 +5,7 @@ explicitly listed in order of priority. Earlier principles take precedence when 
 
 == Correctness Over Performance
 
-Serene prioritises correctness and robustness. It should facilitate writing correct programs and actively discourage incorrect ones. Performance optimisations must never compromise correctness.
+Serene puts correctness and robustness first. It should make writing correct programs easy and writing incorrect ones hard. Performance optimisations must never break correctness.
 
 - Type checking is decidable and terminating, explicitly enforced.
 - Memory safety is guaranteed without unsafe escape mechanisms.
@@ -14,7 +14,7 @@ Serene prioritises correctness and robustness. It should facilitate writing corr
 
 == Mathematical Simplicity Over Surface Simplicity
 
-The language maintains minimal complexity through a small set of orthogonal concepts, favouring deep mathematical simplicity over superficial convenience. Thus, Serene values designs with lower information entropy.
+The language stays simple by using a small set of orthogonal concepts. It favours deep mathematical simplicity over surface convenience. Serene prefers designs with lower information entropy.
 
 - Single, powerful dependent function type.
 - Unified types and values.
@@ -23,7 +23,7 @@ The language maintains minimal complexity through a small set of orthogonal conc
 
 == Small, Composable Rule Set
 
-Serene is minimalistic, defined by a small, clearly interacting set of rules.
+Serene is minimal. It is defined by a small set of rules that interact clearly.
 
 - Minimal core language.
 - Each rule serves one clear purpose.
@@ -32,8 +32,8 @@ Serene is minimalistic, defined by a small, clearly interacting set of rules.
 
 == Proofs as Programs, Programs as Proofs
 
-Serene embraces the Curry--Howard correspondence, blending programming with theorem proving while
-remaining a general-purpose language.
+Serene uses the Curry--Howard correspondence to combine programming with theorem proving. It
+stays a general-purpose language.
 
 - Specifications as types, implementations as terms.
 - Unified language for proofs and programs.
@@ -42,7 +42,7 @@ remaining a general-purpose language.
 
 == Explicit Over Implicit
 
-Explicit notation is preferred to prevent ambiguity. Implicit notation is allowed only when unambiguously clear.
+Explicit notation is preferred to avoid ambiguity. Implicit notation is allowed only when it is clear.
 
 - Predictable, decidable type inference.
 - Implicit arguments resolved by clear, decidable unification.
@@ -60,14 +60,14 @@ Serene explicitly distinguishes compile-time and runtime phases.
 
 == Composition Over Inheritance
 
-Serene encourages composition of smaller, reusable components over inheritance hierarchies.
+Serene favours composing small, reusable components over inheritance hierarchies.
 
 - First-class types, namespaces, functions, macros, etc.
 - Structural typing where suitable.
 
 == Declarative Instead of Imperative
 
-Serene promotes declarative programming, clearly expressing computational logic without explicit control flows.
+Serene promotes declarative programming. It expresses logic clearly, without explicit control flow.
 
 - Clear and direct logical expression.
 - No free mutable state and side effects.
@@ -87,7 +87,7 @@ One should be able to reason about expressions locally.
 
 == Secure by Construction
 
-Security is inherent in Serene through explicit constraints and clear encapsulation.
+Serene builds in security through explicit constraints and clear encapsulation.
 
 - Clearly delineated unsafe operations.
 - Explicit management of IO and unsafe operations.
@@ -95,7 +95,7 @@ Security is inherent in Serene through explicit constraints and clear encapsulat
 
 == Human-Friendly Tooling and Documentation
 
-Serene emphasises intuitive, comprehensive tooling and documentation.
+Serene aims for tooling and documentation that are easy to use and complete.
 
 - Built-in documentation.
 - Intuitive refactoring and navigation tools.
@@ -103,7 +103,7 @@ Serene emphasises intuitive, comprehensive tooling and documentation.
 
 == Error Messages as Teaching Tools
 
-Error messages educate users, clearly explaining the rationale behind issues.
+Error messages teach the user. They explain clearly why an issue happened.
 
 - Detailed explanations of errors.
 - Type errors include derivation details.
@@ -112,7 +112,7 @@ Error messages educate users, clearly explaining the rationale behind issues.
 
 == Stability Through Simplicity
 
-Serene achieves stability via simplicity, avoiding frequent core changes.
+Serene stays stable by staying simple. It avoids frequent changes to the core.
 
 - Small and stable core language.
 - Extensions via libraries rather than language features.

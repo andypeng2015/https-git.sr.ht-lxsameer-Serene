@@ -6,8 +6,8 @@ TL;DR: #link("https://llvm.org/docs/LangRef.html#calling-conventions")[FastCC] i
 
 This document defines the *Application Binary Interface (ABI)* between
 the Serene runtime, its JIT compiler, and AOT-compiled modules.
-It establishes calling conventions, function signatures, and interop
-rules to ensure consistency across JIT, AOT, and FFI contexts.
+It sets the calling conventions, function signatures, and interop
+rules. These keep JIT, AOT, and FFI contexts consistent.
 
 == 1. Core Concepts
 
@@ -70,7 +70,7 @@ Example:
 
 == 6. FFI Boundary
 
-Two canonical shapes:
+Two standard shapes:
 
 === Lisp $arrow.r$ C
 

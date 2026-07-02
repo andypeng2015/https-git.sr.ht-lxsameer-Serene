@@ -22,10 +22,10 @@ meson setup build runtime      # build dir 'build', source dir 'runtime'
 meson compile -C build
 ```
 
-Without Nix you need, a C23 toolchain with the following dependencies:
+Without Nix you need a C23 toolchain with the following dependencies:
 
-- pthreads (on Posix)
-- LLVM 22 (if you DO NOT want the standalone build)
+- pthreads (on POSIX)
+- LLVM 22 — only for the full build; the standalone (substrate) build needs neither
 
 
 ### Serene build vs Standalone build
@@ -78,7 +78,7 @@ static srn_fiber_result_t say_hello(srn_context_t *ctx, void *arg) {
 
 int main(void) {
   srn_mm_t *mm           = srn_mm_init();
-  srn_engine_t *engine   = srn_engine_make(mm);
+  srn_engine_t *engine   = srn_engine_make(mm, NULL);  // NULL config -> defaults
   srn_context_t *ctx     = srn_context_make(engine);
   srn_scheduler_t *sched = engine->scheduler;
 
@@ -102,15 +102,6 @@ Ready-to-copy templates for **Make**, **Meson**, and **CMake** live in
 [`examples/usage/`](examples/usage/), and runnable fiber demos in
 [`examples/fibers/`](examples/fibers/) (configure the runtime with
 `-Dwith-examples=enabled` to build them).
-
-## License
-
-The runtime **library** — the sources compiled into `libserene.runtime` and the
-public headers under `serene/` — is licensed under the [GNU LGPL v3](https://www.gnu.org/licenses/lgpl-3.0.html), so you
-can link it into programs under other licenses. The runtime's tests, examples,
-and build tooling, and the rest of the Serene project, are under the **GNU GPL
-v3**. Each file states its license in its header; the full texts are in
-[`LICENSE`](LICENSE).
 
 ## Browse the API
 
@@ -140,30 +131,43 @@ v3**. Each file states its license in its header; the full texts are in
 
 ## Concurrency: fibers
 
+- **Overview:** @ref fiber_overview "the fiber subsystem implementation overview"
+  — the connective architecture doc (the fiber object, scheduling, work stealing,
+  and the reactor bridge). Pairs with the "Fibers" chapter of the language report.
 - `fiber.h` — stackful, cooperative fibers that `yield`, `suspend`, or finish
   (`srn_fiber_make`, `srn_fiber_yield`, `srn_fiber_suspend`).
 - The M:N, work-stealing scheduler lives in `rt/fiber/scheduler.c`, with the
-  per-OS-thread worker in `fiber/thread.h` and the context switch under
-  `rt/fiber/arch/`.
+  OS-thread primitives (spawn, mutex, cond) in `fiber/thread.h` and the context
+  switch under `rt/fiber/arch/`.
 
 ## Asynchronous IO: the reactor
 
+- **Overview:** @ref reactor_overview "the reactor implementation overview" —
+  the architecture, the data flow, and the backend-author contract. Pairs with
+  the "The Reactor" and "Fiber I/O" sections of the language report.
 - `reactor.h` — the IO reactor: one completion-based engine (an io_uring-style
   submit/complete contract) running on its own dedicated OS thread. Each worker
   talks to it over a channel -- a submission/completion SPSC ring pair -- and the
   reactor owns the rings. Platform backends realise the contract: **epoll** on
   Linux today, with io_uring/kqueue/IOCP planned.
-- `fiber/io.h` — the fiber-facing IO calls (`srn_fiber_read`, `srn_fiber_write`).
-  They read like blocking calls but suspend only the calling fiber; its worker
-  keeps running other fibers, and the fiber resumes with the result once the
-  reactor finishes the operation. The `fd` must be non-blocking and pollable
-  (sockets, pipes, eventfd, ...).
+- `fiber/io.h` — the fiber-facing IO surface: suspending calls (`srn_fiber_read`,
+  `srn_fiber_write`, `srn_fiber_sleep`, `srn_fiber_accept`, `srn_fiber_connect`,
+  and the send/recv family) plus non-suspending helpers (`srn_fiber_socket`,
+  `bind`, `listen`, `open`, ...). A suspending call reads like a blocking one but
+  suspends only the calling fiber; its worker keeps running others, and the fiber
+  resumes with a per-op result -- a fallible value carrying either the outcome or
+  an error -- once the reactor finishes. A pollable `fd` (socket, pipe, ...) goes
+  through the reactor; a regular file, which a readiness backend cannot poll, is
+  served by a synchronous syscall on the worker. Suspending calls must run on a
+  fiber that is on a worker.
 - Internals: the backend vtable in `rt/reactor/backend.h` and the epoll backend
   in `rt/reactor/backend/epoll.c`; the reactor core (channels, the reactor
-  thread, the dispatch loop) in `rt/reactor/reactor.c`; and the fiber-to-reactor
-  bridge (submit-on-park, completion -> wake) in `rt/fiber/io.c`.
-- In progress: a timer subsystem (`srn_fiber_sleep`) and a thread-pool offload
-  for regular-file IO, which epoll cannot poll.
+  thread, the dispatch loop, the timer heap) in `rt/reactor/reactor.c`; and the
+  fiber-to-reactor bridge (submit-on-park, completion -> wake) in
+  `rt/fiber/io.c`.
+- Deferred: a thread-pool offload for blocking work. Regular-file IO is currently
+  served by a blocking syscall on the worker; a dedicated pool that decouples that
+  from the worker count is designed but not yet built.
 
 ## Memory, FFI, and JIT
 
@@ -176,3 +180,12 @@ v3**. Each file states its license in its header; the full texts are in
 # TODOs
 - Fix the comments to be in markdown
 - Make the compiler warn/errors more strict
+
+## License
+
+The runtime **library** — the sources compiled into `libserene.runtime` and the
+public headers under `serene/` — is licensed under the [GNU LGPL v3](https://www.gnu.org/licenses/lgpl-3.0.html), so you
+can link it into programs under other licenses. The runtime's tests, examples,
+and build tooling, and the rest of the Serene project, are under the **GNU GPL
+v3**. Each file states its license in its header; the full texts are in
+[LICENSE](./LICENSE).

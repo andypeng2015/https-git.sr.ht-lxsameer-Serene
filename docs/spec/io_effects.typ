@@ -2,9 +2,9 @@
 
 == Design Philosophy
 
-Serene's effect system makes computational side effects explicit in the type system, ensuring that effectful
-operations cannot be confused with pure computations. This maintains the principle of "explicit over implicit"
-while enabling safe interaction with the outside world.
+Serene's effect system tracks side effects in the type system. This keeps effectful
+operations separate from pure computations. It follows the principle of "explicit over implicit"
+and lets programs interact with the outside world safely.
 
 == Core Effect Types
 
@@ -43,7 +43,7 @@ The IO effect represents computations that interact with the outside world:
 
 === Effect Propagation
 
-Effects propagate through the call stack --- any function calling an effectful function becomes effectful:
+Effects spread through the call stack. Any function that calls an effectful function becomes effectful:
 
 ```lisp
 ; This function becomes IO because it calls read-file
@@ -62,7 +62,7 @@ Effects propagate through the call stack --- any function calling an effectful f
 
 === Fallible Operations
 
-I/O operations can fail, so Serene represents this explicitly using Either types:
+I/O operations can fail. Serene shows this in the types using Either:
 
 ```lisp
 ; File operations can fail
@@ -85,7 +85,7 @@ I/O operations can fail, so Serene represents this explicitly using Either types
 
 === Composing Fallible Operations
 
-Serene provides monadic operations for composing operations that can fail:
+Serene provides monadic operations to combine operations that can fail:
 
 ```lisp
 ; Monadic bind for Either
@@ -114,7 +114,7 @@ Serene provides monadic operations for composing operations that can fail:
 
 == Do-Notation Equivalent
 
-For ergonomic composition of effectful operations, Serene provides do syntax:
+To combine effectful operations more easily, Serene provides do syntax:
 
 ```lisp
 ; Traditional monadic composition
@@ -207,7 +207,7 @@ Asynchronous operations are represented using Future types:
 
 === Maintaining Total Functions
 
-Effects allow Serene to maintain total functions while interacting with the partial external world:
+Effects let Serene keep functions total even when it interacts with the partial external world:
 
 ```lisp
 ; This function is total - it always returns a value
@@ -328,34 +328,34 @@ Use appropriate types for accumulating multiple errors:
 
 === Why Explicit Effects?
 
-*Predictability*: Effects make side effects visible in types, enabling local reasoning about code behavior.
+*Predictability*: Effects make side effects visible in types, so you can reason about code locally.
 
-*Composability*: Effect-polymorphic functions work with any effect type, enabling reusable abstractions.
+*Composability*: Effect-polymorphic functions work with any effect type, which makes abstractions reusable.
 
-*Safety*: Effect tracking prevents accidental side effects in pure contexts.
+*Safety*: Effect tracking stops accidental side effects in pure contexts.
 
-*Debugging*: Effect annotations help identify the source of non-deterministic behavior.
+*Debugging*: Effect annotations help you find the source of non-deterministic behavior.
 
 === Why Not Implicit Effects?
 
-*Hidden Dependencies*: Implicit effects make it unclear what external dependencies a function has.
+*Hidden Dependencies*: Implicit effects hide what external dependencies a function has.
 
 *Unpredictable Behavior*: Without effect tracking, pure-looking functions might have side effects.
 
-*Testing Difficulty*: Implicit effects make it harder to write deterministic tests.
+*Testing Difficulty*: Implicit effects make deterministic tests harder to write.
 
-*Refactoring Brittleness*: Changes to deeply nested functions can accidentally introduce effects.
+*Refactoring Brittleness*: Changes to deeply nested functions can add effects by accident.
 
 === Comparison to Other Approaches
 
-*Monads (Haskell)*: Serene's effects are similar to Haskell's IO monad but integrated more deeply into the type system with better inference.
+*Monads (Haskell)*: Serene's effects are like Haskell's IO monad, but they are built more deeply into the type system and infer better.
 
 *Algebraic Effects*: Unlike algebraic effect systems, Serene keeps effects simple and focuses on practical interoperability.
 
-*Exception Systems*: Unlike exceptions, Serene's Either types make failure explicit and force handling at compile time.
+*Exception Systems*: Unlike exceptions, Serene's Either types make failure explicit and force you to handle it at compile time.
 
 == Conclusion
 
-Serene's effect system provides a principled foundation for interacting with the external world while maintaining the language's core guarantees of correctness and predictability. By making effects explicit, Serene enables local reasoning about code behavior while providing the tools necessary for practical software development.
+Serene's effect system gives a principled way to interact with the external world while keeping the language's core guarantees of correctness and predictability. Because effects are explicit, you can reason about code locally, and you still have the tools needed for practical software development.
 
-The combination of effect tracking, totality, and explicit error handling ensures that well-typed Serene programs behave predictably and handle all edge cases explicitly.
+Together, effect tracking, totality, and explicit error handling make sure that well-typed Serene programs behave predictably and handle every edge case explicitly.

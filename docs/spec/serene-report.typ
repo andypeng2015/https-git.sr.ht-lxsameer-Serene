@@ -144,4 +144,5 @@
 // #include "ffi.typ"
 // #include "abi.typ"
 #part-page("lxsameer's Serene Compiler")
- #include "fibers.typ"
+#include "memory_manager.typ"
+#include "fibers.typ"

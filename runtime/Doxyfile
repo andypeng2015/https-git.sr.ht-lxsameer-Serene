@@ -69,7 +69,7 @@ GENERATE_XML           = NO
 # settings below are the layout doxygen-awesome recommends.
 GENERATE_TREEVIEW      = YES
 DISABLE_INDEX          = NO
-FULL_SIDEBAR           = YES
+FULL_SIDEBAR           = NO
 HTML_COLORSTYLE        = LIGHT
 HTML_HEADER            = doxygen/header.html
 HTML_FOOTER            = doxygen/footer.html

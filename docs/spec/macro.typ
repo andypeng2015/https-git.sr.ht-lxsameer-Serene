@@ -2,7 +2,7 @@
 
 == What Are Macros?
 
-Macros in Serene are compile-time functions that transform code. Unlike simple text substitution, Serene macros operate on structured syntax objects and can perform arbitrary computation during expansion.
+Macros in Serene are compile-time functions that transform code. They are not text substitution. Serene macros work on structured syntax objects and can run any computation during expansion.
 
 ```lisp
 ;; A simple macro that transforms syntax
@@ -16,7 +16,7 @@ Macros in Serene are compile-time functions that transform code. Unlike simple t
 
 == Why Hygienic Macros?
 
-Traditional macro systems suffer from variable capture problems:
+Traditional macro systems have variable capture problems:
 
 ```lisp
 ;; BAD: Non-hygienic macro (like C preprocessor)
@@ -50,7 +50,7 @@ Hygienic macros solve this by automatically managing lexical scope:
 
 == Structure of Syntax Objects
 
-Syntax objects are the foundation of hygienic macros. They wrap S-expressions with metadata:
+Syntax objects are the basis of hygienic macros. They wrap S-expressions with metadata:
 
 ```lisp
 (deftype (: Syntax (universe 1))
@@ -66,7 +66,7 @@ Syntax objects are the foundation of hygienic macros. They wrap S-expressions wi
 
 == First-Class Macros with $mu$
 
-Serene treats macros as first-class values using the macro constructor $mu$ (mu), parallel to $lambda$ (lambda) for functions:
+Serene treats macros as first-class values. It uses the macro constructor $mu$ (mu), which mirrors $lambda$ (lambda) for functions:
 
 ```lisp
 ;; Function constructor
@@ -156,7 +156,7 @@ Each syntax object carries lexical context that determines variable bindings:
 
 == First-Class Macros and Higher-Order Macros
 
-Since macros are first-class values created with $mu$, they can be manipulated like any other value:
+Since macros are first-class values created with $mu$, you can use them like any other value:
 
 ```lisp
 ;; Store typed macros in data structures
@@ -219,7 +219,7 @@ Since macros are first-class values created with $mu$, they can be manipulated l
 
 == Relationship Between defmacro and $mu$
 
-The defmacro form is syntactic sugar for defining and binding a macro created with $mu$:
+The defmacro form is syntactic sugar. It defines and binds a macro created with $mu$:
 
 ```lisp
 ;; These are equivalent:
@@ -238,7 +238,7 @@ The defmacro form is syntactic sugar for defining and binding a macro created wi
 
 == Generic and Polymorphic Macros
 
-Macros can be generic over types, enabling powerful compile-time polymorphism:
+Macros can be generic over types. This gives compile-time polymorphism:
 
 ```lisp
 ;; Generic macro that works with any type
@@ -445,7 +445,7 @@ Macros can be generic over types, enabling powerful compile-time polymorphism:
 
 == Macro Type System
 
-Serene's macro type system provides compile-time safety and documentation:
+Serene's macro type system gives compile-time safety and documentation:
 
 ```lisp
 ;; Basic macro types
@@ -481,13 +481,13 @@ Serene's macro type system provides compile-time safety and documentation:
 
 = Philosophy and Design Goals
 
-Serene's macro system serves as the primary mechanism for language extension and domain-specific language embedding. Rather than accumulating ad-hoc language features over time, Serene provides a powerful metaprogramming foundation that allows users to build new abstractions within the language itself.
+Serene's macro system is the main way to extend the language and embed domain-specific languages. Instead of adding ad-hoc language features over time, Serene gives users a metaprogramming base to build new abstractions within the language itself.
 
 == Macros as Compiler Extensions
 
-Macros in Serene are not simple text substitution mechanisms, but first-class compiler extensions with access to the full language during compilation. This enables:
+Macros in Serene are not text substitution. They are first-class compiler extensions with access to the full language during compilation. This enables:
 
-- *Syntax extension*: Define new syntactic forms that integrate seamlessly with the language
+- *Syntax extension*: Define new syntactic forms that fit smoothly into the language
 - *Type-level programming*: Generate types, type classes, and dependent type families
 - *Proof automation*: Create custom proof tactics and decision procedures
 - *Code optimization*: Perform compile-time specialization and optimization
@@ -505,7 +505,7 @@ All macro expansions must preserve Serene's core guarantees:
 
 == Unified Execution Environment
 
-Serene employs a unified execution model where the compiler's runtime environment serves as the compile-time environment for the program being compiled. This means:
+Serene uses a unified execution model. The compiler's runtime environment is also the compile-time environment for the program being compiled. This means:
 
 ```lisp
 ;; The compiler itself runs Serene code
@@ -525,7 +525,7 @@ Serene employs a unified execution model where the compiler's runtime environmen
 
 == Compile-Time I/O and Effects
 
-The unified runtime model enables powerful compile-time computation:
+The unified runtime model enables compile-time computation:
 
 ```lisp
 ;; Generate types from database schema at compile time
@@ -543,7 +543,7 @@ The unified runtime model enables powerful compile-time computation:
 
 == Persistent Compile-Time Environment
 
-Values computed during macro expansion persist across the compilation session:
+Values computed during macro expansion last across the compilation session:
 
 ```lisp
 ;; Expensive computation cached across macro expansions
@@ -561,7 +561,7 @@ Values computed during macro expansion persist across the compilation session:
 
 == Generating Type Definitions
 
-Macros can generate arbitrary type definitions with proper typing:
+Macros can generate any type definition with proper typing:
 
 ```lisp
 ;; Generate dependent types based on compile-time computation
@@ -690,7 +690,7 @@ Macros can generate arbitrary type definitions with proper typing:
 
 == Store Architecture
 
-Serene uses a Nix-style content-addressable store for compile-time computation results:
+Serene uses a Nix-style content-addressable store to hold compile-time computation results:
 
 ```lisp
 ;; Every compile-time computation gets cached based on inputs
@@ -733,12 +733,11 @@ Different effects have different caching strategies:
 
 == Store Operations
 
-The store caches macro expansions by content address: each expansion is keyed
-on the hash of its inputs, so an unchanged input yields a cache hit and the
-stored result is reused without recomputation. When any input changes, its hash
-changes and the expansion is recomputed, with the new result stored under the
-new key. Entries that are no longer referenced by any reachable derivation are
-reclaimed.
+The store caches macro expansions by content address. Each expansion is keyed
+on the hash of its inputs. An unchanged input gives a cache hit, and the stored
+result is reused without recomputation. When an input changes, its hash changes,
+so the expansion runs again and the new result is stored under the new key.
+Entries that no reachable derivation references anymore are reclaimed.
 
 = Effect System for Compile-Time Operations
 
@@ -993,7 +992,7 @@ All macro expansions must terminate:
 
 == Benefits of Typed Macros
 
-Serene's typed macro system provides significant advantages over untyped approaches:
+Serene's typed macro system has clear advantages over untyped approaches:
 
 ```lisp
 ;; 1. Early Error Detection
@@ -1034,8 +1033,8 @@ Serene's typed macro system provides significant advantages over untyped approac
 
 = Conclusion
 
-Serene's macro system provides a powerful foundation for language extension and domain-specific programming. By combining hygienic macros,
-full syntax objects, first-class macro values, a comprehensive type system for macros, content-addressable caching, and a pure compilation model, Serene enables:
+Serene's macro system is a strong base for language extension and domain-specific programming. It combines hygienic macros,
+full syntax objects, first-class macro values, a full type system for macros, content-addressable caching, and a pure compilation model. Together these enable:
 
 - *Seamless language extension* without modifying the core language
 - *Type-safe metaprogramming* with full dependent type support at both the macro and generated code level
@@ -1045,10 +1044,10 @@ full syntax objects, first-class macro values, a comprehensive type system for m
 - *Practical proof automation* for theorem proving and verification
 - *High-performance code generation* through compile-time specialization
 
-The typed macro system ensures that metaprogramming errors are caught early, provides excellent documentation through type signatures,
-and enables sophisticated composition patterns. The unified compile-time runtime model allows macros to perform sophisticated computation
-while maintaining the language's guarantees of safety, totality, and reproducibility.
+The typed macro system catches metaprogramming errors early, documents macros through type signatures,
+and supports advanced composition patterns. The unified compile-time runtime model lets macros run complex computation
+while keeping the language's guarantees of safety, totality, and reproducibility.
 
-Combined with first-class macro values created with $mu$, this makes Serene uniquely powerful for both systems programming and formal
-verification applications. The macro system serves as a multiplier for all other language features --- making dependent types more ergonomic,
-proof development more automated, and domain-specific languages more natural to embed within Serene programs.
+With first-class macro values created with $mu$, this makes Serene well suited to both systems programming and formal
+verification. The macro system multiplies every other language feature. It makes dependent types easier to use,
+proof development more automated, and domain-specific languages more natural to embed in Serene programs.

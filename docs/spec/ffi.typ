@@ -2,9 +2,10 @@
 
 == Design Philosophy
 
-Serene's FFI design acknowledges a fundamental truth: interoperability with existing C libraries is essential,
-but C code cannot be made inherently safe without modifying it. Rather than pretending otherwise, Serene makes
-the safety boundaries explicit through its effect system and provides frameworks to build safer abstractions incrementally.
+Serene's FFI design starts from a simple fact. Working with existing C libraries
+is essential, but C code cannot be made safe without changing it. Serene does not
+pretend otherwise. Instead, it makes the safety boundaries explicit through its
+effect system, and it provides frameworks to build safer abstractions step by step.
 
 == Effect System for Safety
 
@@ -35,7 +36,7 @@ Serene uses a simple effect hierarchy where Unsafe subsumes all other effects:
 
 $sans("Pure") subset.eq sans("IO") subset.eq sans("Unsafe")$
 
-This allows unsafe functions to perform any operation, while maintaining clear boundaries:
+This lets unsafe functions do any operation while keeping the boundaries clear:
 
 ```lisp
 (def mixed-operation (: String -> (Unsafe String))
@@ -51,7 +52,7 @@ This allows unsafe functions to perform any operation, while maintaining clear b
 - Impossible to categorize all C library behaviors accurately
 - The fundamental issue remains: C code is unpredictably unsafe
 
-*Capability-Based Primary Interface*: While capabilities have merit for sensitive operations, Serene does not use them as the primary FFI mechanism, because:
+*Capability-Based Primary Interface*: Capabilities are useful for sensitive operations, but Serene does not use them as the main FFI mechanism, because:
 - Too heavyweight for simple C function calls
 - Doesn't solve the fundamental safety problem
 - Reduces ergonomics significantly
@@ -60,7 +61,7 @@ This allows unsafe functions to perform any operation, while maintaining clear b
 
 === Foundation
 
-Serene provides composable validation functions that can be combined to create safer C bindings:
+Serene provides validation functions that can be combined to build safer C bindings:
 
 ```lisp
 ; Core validation combinators
@@ -80,7 +81,7 @@ Serene provides composable validation functions that can be combined to create s
 
 === Resource Management Layer
 
-Built on validation combinators, resource management protocols provide RAII-style safety:
+Resource management protocols build on the validation combinators to provide RAII-style safety:
 
 ```lisp
 (defprotocol SafeResource [r]
@@ -152,7 +153,7 @@ Serene guarantees predictable memory layouts for FFI interoperability:
 
 === No Mandatory Runtime
 
-Serene programs can be compiled to standalone libraries without requiring a runtime, enabling seamless integration with existing systems:
+Serene programs can be compiled to standalone libraries without a runtime. This lets them integrate with existing systems:
 
 ```lisp
 ; Export C-compatible functions
@@ -168,17 +169,17 @@ Serene programs can be compiled to standalone libraries without requiring a runt
 
 === Why This Approach
 
-*Honest About Limitations*: Rather than claiming false safety guarantees, Serene explicitly marks where safety boundaries end. This aligns with the principle of "explicit over implicit."
+*Honest About Limitations*: Serene does not claim false safety guarantees. It marks where safety boundaries end. This follows the principle of "explicit over implicit."
 
-*Incremental Safety*: The layered approach allows developers to start with basic unsafe bindings and incrementally add safety through validation combinators and resource management.
+*Incremental Safety*: The layered approach lets developers start with basic unsafe bindings and add safety step by step through validation combinators and resource management.
 
-*Composability*: Validation combinators compose functionally, fitting naturally with Serene's functional programming model.
+*Composability*: Validation combinators compose as functions, which fits Serene's functional programming model.
 
-*Practical Interoperability*: The effect system provides safety guarantees while still allowing necessary interaction with existing C ecosystems.
+*Practical Interoperability*: The effect system gives safety guarantees while still allowing the interaction with existing C code that is needed.
 
 === Excluded: Automatic Safety
 
-Serene does not require all C libraries to be wrapped in safe interfaces, because:
+Serene does not require every C library to be wrapped in a safe interface, because:
 
 - Impossible to retrofit safety onto arbitrary third-party libraries
 - Would severely limit interoperability
@@ -217,7 +218,7 @@ Serene does not adopt Rust's ownership model for FFI safety, because:
 
 === Documentation
 
-Always document the safety assumptions and potential failure modes of C bindings:
+Always document the safety assumptions and possible failure modes of C bindings:
 
 ```lisp
 ; SAFETY: Assumes ptr points to valid null-terminated string
@@ -227,8 +228,11 @@ Always document the safety assumptions and potential failure modes of C bindings
 
 == Conclusion
 
-Serene's FFI design prioritizes honesty and incrementality over false promises of automatic safety. By making unsafe boundaries explicit and providing frameworks
-for building safer abstractions, developers can achieve both safety and interoperability in a principled way.
+Serene's FFI design chooses honesty and incremental safety over false promises of
+automatic safety. It makes unsafe boundaries explicit and provides frameworks for
+building safer abstractions. This lets developers achieve both safety and
+interoperability in a principled way.
 
-The effect system ensures that unsafe operations cannot contaminate safe code without explicit acknowledgment, while the validation framework provides the tools
-needed to build robust, safe interfaces to C libraries incrementally.
+The effect system makes sure that unsafe operations cannot leak into safe code
+without an explicit acknowledgment. The validation framework provides the tools
+needed to build robust, safe interfaces to C libraries step by step.

@@ -1,7 +1,7 @@
 
 = Description of the Language
 
-This chapter pertains to the grammar and description of the implementation-agnostic *Serene language*.
+This chapter describes the grammar of the implementation-agnostic *Serene language*.
 
 == Mathematical Foundation
 
@@ -19,7 +19,7 @@ provides in terms of a dependent type theory are:
 
 == Serene Programs
 
-A program is consist of an expression and an environment.
+A program consists of an expression and an environment.
 
 == Expressions
 
@@ -28,7 +28,7 @@ by some types. Expressions have evaluation (normalization) rules based on their 
 
 == Values
 
-Expressions that are in their normal form are Values. And Values naturally, always evaluate
+Expressions in their normal form are Values. Values always evaluate
 to themselves.
 
 == Atoms#footnote[Quark would've been a better name. But let's stay true to our roots.]
@@ -56,9 +56,9 @@ Strings are values.
 
 === Symbols
 
-Symbols are not values. Every symbol is a data constructor of type `Symbol`. Symbols normalise
-to a value that they are bound to. In simpler terms, symbols are assigned a value within the
-environment in which they evaluate to. Similar to variables in other languages, but immutable.
+Symbols are not values. Every symbol is a data constructor of type `Symbol`. A symbol normalises
+to the value it is bound to. The environment assigns a value to each symbol, and the symbol
+evaluates to that value. They are like variables in other languages, but immutable.
 
 ```clojure
 x
@@ -107,7 +107,7 @@ Lists are not values. They normalise to a function application.
 
 == Functions and Application
 
-The first element of a list will be evaluated and will be called based on its type and the rest of elements will be passed to it as arguments.
+The first element of a list is evaluated and called based on its type. The rest of the elements are passed to it as arguments.
 
 ```clojure
 (+ 1 2)   ; => 3
@@ -140,8 +140,8 @@ Both `:` and `the` are functions.
 
 === Lambda ($lambda$)
 
-Lambda is a function. And functions are values. $lambda$ itself, is a function that expects a *vector* of parameters as the first argument
-and an expression of the body, as the second argument.
+Lambda is a function, and functions are values. $lambda$ takes a *vector* of parameters as its first argument
+and the body expression as its second argument.
 
 ```clojure
   (λ [x] x)
@@ -292,7 +292,7 @@ Short for _definition_, binds the first argument to the second argument globally
 
 == Scope and Closures
 
-Serene uses *lexical scoping*: variables are bound according to the structure of the code, not the call site. The scoping rules apply uniformly to all binding forms---such as $lambda$, `let`, `match`, and `def`.
+Serene uses *lexical scoping*: variables are bound by the structure of the code, not by the call site. The same scoping rules apply to all binding forms, such as $lambda$, `let`, `match`, and `def`.
 
 - *Bindings are local* to their enclosing expression.
 - *Shadowing* is permitted.
@@ -310,11 +310,11 @@ Serene uses *lexical scoping*: variables are bound according to the structure of
 
 == Totality and Recursion
 
-Serene enforces totality for all functions: every function must terminate for all well-typed inputs. This commitment enables strong guarantees such as memory safety, predictable evaluation, and decidable type checking. Consequently, Serene prohibits general recursion and partial functions by design.
+Serene enforces totality for all functions: every function must terminate for all well-typed inputs. This gives strong guarantees such as memory safety, predictable evaluation, and decidable type checking. As a result, Serene does not allow general recursion or partial functions.
 
 === Structural Recursion (Required)
 
-All recursive functions must be written in a structurally recursive style. That is, recursive calls must be made on arguments that are syntactically smaller. The compiler enforces this constraint statically.
+All recursive functions must be structurally recursive. That is, each recursive call must use an argument that is syntactically smaller. The compiler checks this at compile time.
 
 ```clojure
 (def length [(: xs (List a))]
@@ -323,11 +323,11 @@ All recursive functions must be written in a structurally recursive style. That 
     [(cons _ tail) (succ (length tail))]))
 ```
 
-This form of recursion is predictable, simple to implement, and makes termination checking transparent to the user.
+This form of recursion is predictable, simple to implement, and makes termination checking clear to the user.
 
 === Fuel-Based Recursion
 
-Some computations are not structurally recursive but are still terminating. In these cases, Serene encourages an encoding style based on *fuel*---an explicit counter argument that bounds the recursion.
+Some computations are not structurally recursive but still terminate. For these, Serene encourages an encoding based on *fuel*: an explicit counter argument that bounds the recursion.
 
 ```clojure
 (def retry [(: fuel Nat) (: try (-> Result))]
@@ -338,7 +338,7 @@ Some computations are not structurally recursive but are still terminating. In t
                  [fail (retry f try)])]))
 ```
 
-This technique models bounded retries, search loops, and backtracking, while preserving totality. Since the fuel argument strictly decreases, termination is evident and enforced.
+This technique models bounded retries, search loops, and backtracking while keeping functions total. Because the fuel argument strictly decreases, termination is clear and enforced.
 
 === Excluded: Partial Functions
 
@@ -349,22 +349,22 @@ Serene does not provide partial functions via a `Partial` type qualifier or anno
 - Complicates type checking and user understanding
 - Requires a whole system of purity tracking, totality propagation, and unsafe coercions
 
-Instead, all functions in Serene must be total. Users can use explicit `Maybe` or `Either` types to express failure or non-returning computations.
+Instead, all functions in Serene must be total. To express failure or non-returning computations, use explicit `Maybe` or `Either` types.
 
 === Excluded: General Well-Founded Recursion
 
-Serene does not provide general well-founded recursion via user-defined measures (such as lexicographic orderings) or sized types. Although this would allow definitions such as the Ackermann function, it is excluded for the following reasons:
+Serene does not provide general well-founded recursion via user-defined measures (such as lexicographic orderings) or sized types. This would allow definitions such as the Ackermann function, but it is excluded for the following reasons:
 
 - Substantially increases complexity of the termination checker
 - Introduces new syntax and user obligations for defining and verifying measures
 - Makes error messages harder to understand and reason about
 - Violates Serene's design principle of having a small, composable rule set
 
-Serene is limited to structural recursion. Users may encode well-founded or non-structural behaviour using fuel arguments or coinductive techniques.
+Serene is limited to structural recursion. To encode well-founded or non-structural behaviour, use fuel arguments or coinductive techniques.
 
 === Example: Fuel-Based Ackermann Approximation
 
-The Ackermann function is known to be total but not structurally recursive. In Serene, one must encode it using fuel:
+The Ackermann function is total but not structurally recursive. In Serene, you must encode it using fuel:
 
 ```clojure
 (def ack-fuel [(: fuel Nat) (: m Nat) (: n Nat)]
@@ -380,8 +380,8 @@ The Ackermann function is known to be total but not structurally recursive. In S
             (ack-fuel f m1 (ack-fuel f m n1))])])]))
 ```
 
-This encoding ensures termination by bounding recursion depth, even though the original function cannot be expressed structurally.
+This encoding ensures termination by bounding the recursion depth, even though the original function cannot be written structurally.
 
 === Summary
 
-Serene enforces totality through structural recursion. Computations that are not structurally recursive can be encoded using explicit constructs such as fuel. Its priorities are simplicity, predictability, and mathematical integrity.
+Serene enforces totality through structural recursion. Computations that are not structurally recursive can be encoded with explicit constructs such as fuel. Its priorities are simplicity, predictability, and mathematical integrity.

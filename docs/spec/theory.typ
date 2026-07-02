@@ -1,9 +1,9 @@
 = Type System
-This chapter is dedicated to the type theory behind the language. This chapter is purely about the type
-theoric concepts and not the implementation. We are trying to use a type theoric syntax as close as possible
-to the common litrature of the field and in particular the style of @pfenning_judgmental_2001.
+This chapter covers the type theory behind the language. It is about the type theoretic concepts, not the
+implementation. The syntax stays as close as possible to the common literature of the field, and in
+particular to the style of @pfenning_judgmental_2001.
 
-Serene's type checker is a bidirectional type checker heavily influenced by @dunfield_complete_2013.
+Serene's type checker is a bidirectional type checker. It draws heavily on @dunfield_complete_2013.
 
 == Contexts
 
