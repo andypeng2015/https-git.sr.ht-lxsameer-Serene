@@ -326,9 +326,11 @@ static void drain_wake(epoll_state_t *st) {
 static bool perform_op(epoll_op_t *op, uint32_t ready, srn_reactor_io_completion_t *out) {
   assert(op != nullptr);
 
-  // Success by default; the error paths set `maybe_error`. Only ACCEPT and
-  // RECVFROM fill `addrlen`.
+  // Success by default; the error paths set `maybe_error`. `result` and
+  // `addrlen` are meaningful only on success, but default them so a failed op
+  // never leaves them indeterminate. Only ACCEPT and RECVFROM fill `addrlen`.
   out->maybe_error = nullptr;
+  out->result      = 0;
   out->addrlen     = 0;
 
   ssize_t n;
