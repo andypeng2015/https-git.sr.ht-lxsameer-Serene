@@ -15,52 +15,60 @@
  * You should have received a copy of the GNU Lesser General Public License
  * along with this library.  If not, see <https://www.gnu.org/licenses/>.
  */
+
+/* x86-64 fiber switch and trampoline. On another architecture this assembles
+ * to nothing and the sibling switch_<arch>.S supplies srn_fiber_swap/srn_fiber_trampoline
+ * instead. The whole runtime source set can then be handed to a cross assembler and only the
+ * matching architecture emits symbols.
+ */
+#if defined(__x86_64__)
+
         .text
 
 /* Notes to myself:
-* Some of the instructions that I'm sure I'll forget:
-*   subq  $n,%rsp  move rsp down n bytes reserve stack space / realign
-*   addq  $n,%rsp  move rsp up n bytes release that space
-*   stmxcsr m      store MXCSR (32-bit) to m SSE rounding/exception ctl+status
-*   ldmxcsr m      load  MXCSR from m fnstcw  m store x87 control word
-*                  (16-bit) to m   (n = no-wait variant)
-*   fldcw   m      load  x87 control word from m
-*   callq *%r13    push return addr, jump *r13  indirect -> position independent
-*   ud2            undefined instruction -> #UD trap; marks "unreachable"
-*
-* Floating-point control state across a fiber switch.
-*
-* x86-64 has two FP units, each with a control register whose *mode* bits
-* govern how every subsequent FP instruction behaves:
-*   - MXCSR (SSE, 32-bit): rounding mode, the six exception masks, FTZ/DAZ.
-*     SSE carries all scalar float/double arithmetic on x86-64.
-*   - x87 control word (16-bit): rounding mode, precision, exception masks.
-*
-* These modes are part of a fiber's state, not scratch. If a fiber selects,
-* say, round-toward-zero or unmasks divide-by-zero, is switched away from,
-* and later resumed, it must find its control words intact -- otherwise it
-* silently runs with whatever another fiber left set: a quiet numeric
-* correctness bug, no crash. So the switch saves the outgoing fiber's control
-* words and restores the incoming one's, just like the callee-saved GP regs.
-*
-* The System V AMD64 ABI requires this: the *control* bits of MXCSR and the
-* x87 control word are callee-saved (a function must preserve them), so a
-* routine that returns into a different fiber must preserve them too. The FP
-* *data* registers (xmm0-15, st0-7) and MXCSR *status* bits are caller-saved,
-* so the compiler spills them around the call and the switch leaves them be.
-*
-* System V AMD64 ABI: https://gitlab.com/x86-psABIs/x86-64-ABI
-* Bit layouts of MXCSR and the x87 control word Intel 64 and IA-32 Software
-* Developer's Manual:
-*   https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
-*
-* Saved/loaded with stmxcsr/ldmxcsr (MXCSR) and fnstcw/fldcw (x87 control
-* word, the `n` is the no-wait store). srn_fiber_ctx_make seeds a fresh fiber
-* with the standard startup environment -- MXCSR 0x1F80 (all exceptions
-* masked, round-to-nearest, FTZ/DAZ off) and x87 control word 0x037F (all
-* masked, extended precision, round-to-nearest) -- so a new fiber begins like
-* a freshly started C program.
-*/
+ * Some of the instructions that I'm sure I'll forget:
+ *   subq  $n,%rsp  move rsp down n bytes reserve stack space / realign
+ *   addq  $n,%rsp  move rsp up n bytes release that space
+ *   stmxcsr m      store MXCSR (32-bit) to m SSE rounding/exception ctl+status
+ *   ldmxcsr m      load  MXCSR from m fnstcw  m store x87 control word
+ *                  (16-bit) to m   (n = no-wait variant)
+ *   fldcw   m      load  x87 control word from m
+ *   callq *%r13    push return addr, jump *r13  indirect -> position independent
+ *   ud2            undefined instruction -> #UD trap; marks "unreachable"
+ *
+ * Floating-point control state across a fiber switch.
+ *
+ * x86-64 has two FP units, each with a control register whose *mode* bits
+ * govern how every subsequent FP instruction behaves:
+ *   - MXCSR (SSE, 32-bit): rounding mode, the six exception masks, FTZ/DAZ.
+ *     SSE carries all scalar float/double arithmetic on x86-64.
+ *   - x87 control word (16-bit): rounding mode, precision, exception masks.
+ *
+ * These modes are part of a fiber's state, not scratch. If a fiber selects,
+ * say, round-toward-zero or unmasks divide-by-zero, is switched away from,
+ * and later resumed, it must find its control words intact -- otherwise it
+ * silently runs with whatever another fiber left set: a quiet numeric
+ * correctness bug, no crash. So the switch saves the outgoing fiber's control
+ * words and restores the incoming one's, just like the callee-saved GP regs.
+ *
+ * The System V AMD64 ABI requires this: the *control* bits of MXCSR and the
+ * x87 control word are callee-saved (a function must preserve them), so a
+ * routine that returns into a different fiber must preserve them too. The FP
+ * *data* registers (xmm0-15, st0-7) and MXCSR *status* bits are caller-saved,
+ * so the compiler spills them around the call and the switch leaves them be.
+ *
+ * System V AMD64 ABI: https://gitlab.com/x86-psABIs/x86-64-ABI
+ * Bit layouts of MXCSR and the x87 control word Intel 64 and IA-32 Software
+ * Developer's Manual:
+ *   https://www.intel.com/content/www/us/en/developer/articles/technical/intel-sdm.html
+ *
+ * Saved/loaded with stmxcsr/ldmxcsr (MXCSR) and fnstcw/fldcw (x87 control
+ * word, the `n` is the no-wait store). srn_fiber_ctx_make seeds a fresh fiber
+ * with the standard startup environment -- MXCSR 0x1F80 (all exceptions
+ * masked, round-to-nearest, FTZ/DAZ off) and x87 control word 0x037F (all
+ * masked, extended precision, round-to-nearest) -- so a new fiber begins like
+ * a freshly started C program.
+ */
 
 /* Saves the current callee-saved state on the current stack, stores rsp into
  * *from, loads rsp from *to, restores, and returns onto *to's stack. The frame
@@ -145,3 +153,5 @@ srn_fiber_trampoline:
 
       /* This object needs no executable stack; say so to silence the linker. */
       .section        .note.GNU-stack,"",@progbits
+
+#endif /* __x86_64__ */

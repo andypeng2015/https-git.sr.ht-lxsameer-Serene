@@ -170,6 +170,10 @@ typedef struct srn_configuration_t {
 #  define SRN_CHOOSE_BACKEND SRN_REACTOR_IOCP
 #endif
 
+#ifndef SRN_CHOOSE_BACKEND
+#  error "no reactor backend for this target (need epoll/kqueue/IOCP/...)"
+#endif
+
 /**
  * A configuration with every field set to its default. Use as an initializer:
  * `srn_configuration_t cfg = SRN_CONFIG_DEFAULTS;`.

@@ -17,17 +17,24 @@
  */
 
 #include <stdint.h>
-#include <sys/mman.h>
 
 #include "serene/rt/fiber.h"
 #include "serene/rt/mm/interface.h"
 #include "serene/utils.h"
 
-#ifdef __APPLE__
-#  define STACK_FLAGS MAP_PRIVATE | MAP_ANONYMOUS
-#else
-#  define STACK_FLAGS MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK
-#endif
+// POSIX stack backend: mmap-based allocation with a guard page. On a target without mmap (Windows)
+// this file compiles to nothing and a sibling backend should supply srn_fiber_stack_alloc/free
+// instead. The selection is by target macro, so the whole runtime source set can be handed to a
+// cross compiler and only the matching backend emits symbols.
+#if defined(__unix__) || defined(__APPLE__)
+
+#  include <sys/mman.h>
+
+#  ifdef __APPLE__
+#    define STACK_FLAGS MAP_PRIVATE | MAP_ANONYMOUS
+#  else
+#    define STACK_FLAGS MAP_PRIVATE | MAP_ANONYMOUS | MAP_NORESERVE | MAP_STACK
+#  endif
 
 // NOLINTBEGIN(hicpp-sign*, performance-no-int*)
 srn_fiber_stack_t srn_fiber_stack_alloc(size_t size) {
@@ -39,10 +46,9 @@ srn_fiber_stack_t srn_fiber_stack_alloc(size_t size) {
   // Add a page to act as a guard page
   const size_t total = usable + os_page_size;
 
-  // Since stack grows downward, the starting point where mmap returns will
-  // be the end of the stack for us. We could of used MAP_GROWSDOWN to
-  // change the behaviour, but that causes the stack to grow, but we have
-  // a fix stack.
+  // Since stack grows downward, the starting point where mmap returns will be the end of the stack
+  // for us. We could of used MAP_GROWSDOWN to change the behaviour, but that causes the stack to
+  // grow, but we have a fix stack.
   void *end = mmap(
     nullptr, total, PROT_READ | PROT_WRITE, STACK_FLAGS,
     // according to the man page, for anonymous mode fd should be -1
@@ -69,3 +75,5 @@ void srn_fiber_stack_free(srn_fiber_stack_t stack) {
   munmap(stack.guard, (uintptr_t)stack.start - (uintptr_t)stack.guard);
 }
 // NOLINTEND(hicpp-sign*, performance-no-int*)
+
+#endif // POSIX stack backend

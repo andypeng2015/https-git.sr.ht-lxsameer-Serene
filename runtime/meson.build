@@ -105,7 +105,6 @@ endif
 
 
 pkg = import('pkgconfig')
-fs = import('fs')
 
 # Whether to build the Serene language layer (value model, ABI, JIT, namespaces,
 # keywords) on top of the substrate. When off, the library is just the substrate
@@ -200,23 +199,20 @@ if serene_enabled
 endif
 
 
-# Architecture-specific fiber pieces, selected by CPU family: the swap and
-# trampoline assembly, and the matching srn_fiber_ctx_make.
-host_cpu   = host_machine.cpu_family()
-switch_src = 'rt/fiber/arch/switch_@0@.S'.format(host_cpu)
-ctx_src    = 'rt/fiber/arch/ctx_@0@.c'.format(host_cpu)
-
-if not fs.is_file(switch_src) or not fs.is_file(ctx_src)
-  error('fiber: no context switch for CPU family @0@ (need @1@ and @2@)'.format(host_cpu, switch_src, ctx_src))
-endif
-
-runtime_files += files(switch_src, ctx_src)
-
-if host_machine.system() == 'windows'
-  error('fiber: no OS-thread backend for Windows yet (need rt/fiber/platform/thread_win32.c)')
-else
-  runtime_files += files('rt/fiber/platform/thread_posix.c')
-endif
+# Platform and architecture specific implementations. Each file carries an
+# in-source target-macro guard (__linux__, __unix__/__APPLE__, __x86_64__, ...),
+# so the ones that do not match the target compile to empty translation units.
+# The whole set is therefore listed unconditionally: the same sources can be
+# handed to a cross compiler and only the files matching the target emit
+# symbols. New backends and architectures (kqueue.c, iocp.c, thread_win32.c,
+# ctx_aarch64.c, switch_aarch64.S and so on) join the lists here.
+runtime_files += files(
+  # OS-thread backend (mutex/cond/thread).
+  'rt/fiber/platform/thread_posix.c',
+  # Context switch: srn_fiber_swap/srn_fiber_trampoline plus srn_fiber_ctx_make.
+  'rt/fiber/arch/switch_x86_64.S',
+  'rt/fiber/arch/ctx_x86_64.c',
+)
 
 thread_dep = dependency('threads')
 deps += thread_dep

@@ -18,7 +18,7 @@
 
 #include "serene/rt/errors.h"
 
-#if defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
 #  include "errno.h"
 #endif
 #include "serene/rt/context.h"
@@ -49,7 +49,7 @@ void *srn_errors_fail(
   return value;
 }
 
-#if defined(__unix__)
+#if defined(__unix__) || defined(__APPLE__)
 srn_error_tag_t srn_errno_to_tag(int errno_value, srn_error_tag_t default_tag) {
   switch (errno_value) {
   case ECONNREFUSED:
@@ -99,6 +99,8 @@ srn_error_tag_t srn_errno_to_tag(int errno_value, srn_error_tag_t default_tag) {
     return default_tag;
   }
 }
+#else
+#  error "srn_errno_to_tag has no errno mapping for this target; provide a native mapping."
 #endif
 
 #ifdef SRN_WITH_SERENE

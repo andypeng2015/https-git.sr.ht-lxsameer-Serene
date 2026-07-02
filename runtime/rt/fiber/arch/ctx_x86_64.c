@@ -22,8 +22,14 @@
 
 #include <stdint.h>
 
-#include "serene/rt/fiber.h"
-#include "serene/rt/fiber/arch/stack_x86_64.h"
+// x86-64 context fabrication. On another architecture this file compiles to
+// nothing and the sibling ctx_<arch>.c supplies srn_fiber_ctx_make instead. The
+// selection is by target macro, so the whole runtime source set can be handed
+// to a cross compiler and only the matching architecture emits symbols.
+#if defined(__x86_64__)
+
+#  include "serene/rt/fiber.h"
+#  include "serene/rt/fiber/arch/stack_x86_64.h"
 
 // NOLINTBEGIN(performance-no-int-to-ptr)
 void srn_fiber_ctx_make(
@@ -50,3 +56,5 @@ void srn_fiber_ctx_make(
   fiber_ctx->sp = (void *)sp;
 }
 // NOLINTEND(performance-no-int-to-ptr)
+
+#endif // __x86_64__

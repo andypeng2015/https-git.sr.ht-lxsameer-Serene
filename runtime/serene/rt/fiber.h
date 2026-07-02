@@ -100,6 +100,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#ifndef __x86_64__
+#  error "no fiber context switch for this architecture (need ctx_<arch>.c and switch_<arch>.S)"
+#endif
+
 // Sanitizer detection. AddressSanitizer and ThreadSanitizer each need a little
 // per-fiber bookkeeping (the guarded fields below and the switch path in
 // fiber.c), and a normal build carries none of it. Every translation unit in a

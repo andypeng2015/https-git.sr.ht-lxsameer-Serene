@@ -43,9 +43,11 @@ srn_reactor_t *srn_reactor_init(srn_engine_t *engine) {
   PANIC_IF_NULL(reactor->ctx);
 
   switch (reactor->ctx->engine->config.reactor.backend) {
+#ifdef __linux__
   case SRN_REACTOR_EPOLL:
     reactor->backend = &srn_reactor_backend_epoll;
     break;
+#endif
   default:
     PANIC("IO backend is not implemented yet");
   }
