@@ -64,7 +64,6 @@
                 enable = true;
                 types_or = pkgs.lib.mkForce [ "c" "c++" ];
                 package = pkgs.llvmPackages_latest.clang-tools;
-                entry = "${pkgs.llvmPackages_latest.clang-tools}/bin/clang-format -style=file --dump-config";
               };
             };
           };

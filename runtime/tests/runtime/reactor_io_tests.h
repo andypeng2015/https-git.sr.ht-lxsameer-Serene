@@ -46,24 +46,20 @@
 #  include "rt/reactor/backend.h"
 #  include "serene/rt/fiber/io.h"
 
-#  define REACTOR_IO_TESTS(X)                                                  \
-    X("io::read", test_io_read), X("io::write", test_io_write),                \
-        X("io::poll", test_io_poll), X("io::accept", test_io_accept),          \
-        X("io::connect_success", test_io_connect),                             \
-        X("io::connect_refused", test_io_refused),                             \
-        X("io::recvfrom", test_io_recvfrom), X("io::sendto", test_io_sendto),  \
-        X("io::recvmsg", test_io_recvmsg), X("io::sendmsg", test_io_sendmsg),  \
-        X("io::shared_fd", test_io_shared_fd),                                 \
-        X("io::accept_fanout", test_io_fanout),                                \
-        X("io::tombstone_reuse", test_io_reuse),                               \
-        X("io::bad_fd", test_io_bad_fd), X("io::peer_close_eof", test_io_eof), \
-        X("io::write_epipe", test_io_epipe),                                   \
-        X("io::fiber_read", test_io_fiber_read),                               \
-        X("io::fiber_write", test_io_fiber_write),                             \
-        X("io::fiber_sleep", test_io_fiber_sleep),                             \
-        X("io::fiber_pipe", test_io_fiber_pipe),                               \
-        X("io::fiber_drain", test_io_fiber_drain),                             \
-        X("io::fiber_file", test_io_fiber_file)
+#  define REACTOR_IO_TESTS(X)                                                                \
+    X("io::read", test_io_read), X("io::write", test_io_write), X("io::poll", test_io_poll), \
+      X("io::accept", test_io_accept), X("io::connect_success", test_io_connect),            \
+      X("io::connect_refused", test_io_refused), X("io::recvfrom", test_io_recvfrom),        \
+      X("io::sendto", test_io_sendto), X("io::recvmsg", test_io_recvmsg),                    \
+      X("io::sendmsg", test_io_sendmsg), X("io::shared_fd", test_io_shared_fd),              \
+      X("io::accept_fanout", test_io_fanout), X("io::tombstone_reuse", test_io_reuse),       \
+      X("io::bad_fd", test_io_bad_fd), X("io::peer_close_eof", test_io_eof),                 \
+      X("io::write_epipe", test_io_epipe), X("io::fiber_read", test_io_fiber_read),          \
+      X("io::fiber_write", test_io_fiber_write), X("io::fiber_sleep", test_io_fiber_sleep),  \
+      X("io::fiber_pipe", test_io_fiber_pipe), X("io::fiber_drain", test_io_fiber_drain),    \
+      X("io::fiber_file", test_io_fiber_file),                                               \
+      X("io::fiber_accept_connect", test_io_fiber_accept_connect),                           \
+      X("io::fiber_dgram", test_io_fiber_dgram)
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -77,8 +73,7 @@ static void io_nonblock(int fd) {
 
 // Push a request and nudge the reactor, so it drains the SQ at once instead of
 // waiting out the reactor loop's idle timeout.
-static void io_submit(srn_reactor_t *r, size_t channel,
-                      const srn_reactor_io_request_t *req) {
+static void io_submit(srn_reactor_t *r, size_t channel, const srn_reactor_io_request_t *req) {
   reactor_test_submit(r, channel, req);
   r->backend->wake(r);
 }
@@ -152,12 +147,14 @@ static void test_io_read() {
 
   char buf[16]                 = {0};
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_READ,
-                                  .fd         = sv[0],
-                                  .buf        = buf,
-                                  .len        = sizeof(buf),
-                                  .offset     = -1,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op         = SRN_REACTOR_IO_READ,
+    .fd         = sv[0],
+    .buf        = buf,
+    .len        = sizeof(buf),
+    .offset     = -1,
+    .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
@@ -181,12 +178,14 @@ static void test_io_write() {
 
   char out[]                   = "world";
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_WRITE,
-                                  .fd         = sv[0],
-                                  .buf        = out,
-                                  .len        = 5,
-                                  .offset     = -1,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op         = SRN_REACTOR_IO_WRITE,
+    .fd         = sv[0],
+    .buf        = out,
+    .len        = 5,
+    .offset     = -1,
+    .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
@@ -213,10 +212,9 @@ static void test_io_poll() {
   TEST_ASSERT(write(efd, &one, sizeof(one)) == (ssize_t)sizeof(one));
 
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_POLL,
-                                  .fd         = efd,
-                                  .flags      = EPOLLIN,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op = SRN_REACTOR_IO_POLL, .fd = efd, .flags = EPOLLIN, .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
@@ -239,21 +237,23 @@ static void test_io_accept() {
   struct sockaddr_storage ss;
   memset(&ss, 0, sizeof(ss));
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_ACCEPT,
-                                  .fd         = lst,
-                                  .addr       = &ss,
-                                  .addrlen    = sizeof(ss),
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op         = SRN_REACTOR_IO_ACCEPT,
+    .fd         = lst,
+    .addr       = &ss,
+    .addrlen    = sizeof(ss),
+    .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   int cli = io_tcp_connect(port);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
-  TEST_CHECK(c.result >= 0); // the accepted fd
+  TEST_CHECK(!HAS_ERROR(c)); // the accepted fd is in c.result
   TEST_CHECK(c.addrlen >= sizeof(struct sockaddr_in));
   TEST_CHECK(((struct sockaddr_in *)&ss)->sin_family == AF_INET);
 
-  if (c.result >= 0) {
+  if (!HAS_ERROR(c)) {
     close((int)c.result);
   }
   close(cli);
@@ -278,11 +278,9 @@ static void test_io_connect() {
   a.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
 
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_CONNECT,
-                                  .fd         = s,
-                                  .addr       = &a,
-                                  .addrlen    = sizeof(a),
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op = SRN_REACTOR_IO_CONNECT, .fd = s, .addr = &a, .addrlen = sizeof(a), .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
@@ -311,15 +309,13 @@ static void test_io_refused() {
   a.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
 
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_CONNECT,
-                                  .fd         = s,
-                                  .addr       = &a,
-                                  .addrlen    = sizeof(a),
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op = SRN_REACTOR_IO_CONNECT, .fd = s, .addr = &a, .addrlen = sizeof(a), .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
-  TEST_CHECK(c.result == -ECONNREFUSED);
+  TEST_CHECK(HAS_ERROR(c) && c.maybe_error->tag == CONNECTION_REFUSED);
 
   close(s);
   SHUTDOWN_ENGINE(mm, engine);
@@ -340,13 +336,15 @@ static void test_io_recvfrom() {
   memset(&ss, 0, sizeof(ss));
   char buf[32]                 = {0};
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_RECVFROM,
-                                  .fd         = rcv,
-                                  .buf        = buf,
-                                  .len        = sizeof(buf),
-                                  .addr       = &ss,
-                                  .addrlen    = sizeof(ss),
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op         = SRN_REACTOR_IO_RECVFROM,
+    .fd         = rcv,
+    .buf        = buf,
+    .len        = sizeof(buf),
+    .addr       = &ss,
+    .addrlen    = sizeof(ss),
+    .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   struct sockaddr_in to = {.sin_family = AF_INET, .sin_port = port};
@@ -382,13 +380,15 @@ static void test_io_sendto() {
   char msg[]            = "pong";
   int marker            = 0;
 
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_SENDTO,
-                                  .fd         = snd,
-                                  .buf        = msg,
-                                  .len        = 4,
-                                  .addr       = &to,
-                                  .addrlen    = sizeof(to),
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op         = SRN_REACTOR_IO_SENDTO,
+    .fd         = snd,
+    .buf        = msg,
+    .len        = 4,
+    .addr       = &to,
+    .addrlen    = sizeof(to),
+    .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
@@ -415,18 +415,16 @@ static void test_io_recvmsg() {
 
   char p1[3]          = {0};
   char p2[3]          = {0};
-  struct iovec iov[2] = {{.iov_base = p1, .iov_len = 3},
-                         {.iov_base = p2, .iov_len = 3}};
+  struct iovec iov[2] = {{.iov_base = p1, .iov_len = 3}, {.iov_base = p2, .iov_len = 3}};
   struct msghdr mh;
   memset(&mh, 0, sizeof(mh));
   mh.msg_iov    = iov;
   mh.msg_iovlen = 2;
 
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_RECVMSG,
-                                  .fd         = sv[0],
-                                  .buf        = &mh,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op = SRN_REACTOR_IO_RECVMSG, .fd = sv[0], .buf = &mh, .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
@@ -450,18 +448,16 @@ static void test_io_sendmsg() {
 
   char a[]            = "foo";
   char b[]            = "bar";
-  struct iovec iov[2] = {{.iov_base = a, .iov_len = 3},
-                         {.iov_base = b, .iov_len = 3}};
+  struct iovec iov[2] = {{.iov_base = a, .iov_len = 3}, {.iov_base = b, .iov_len = 3}};
   struct msghdr mh;
   memset(&mh, 0, sizeof(mh));
   mh.msg_iov    = iov;
   mh.msg_iovlen = 2;
 
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_SENDMSG,
-                                  .fd         = sv[0],
-                                  .buf        = &mh,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op = SRN_REACTOR_IO_SENDMSG, .fd = sv[0], .buf = &mh, .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
@@ -496,18 +492,22 @@ static void test_io_shared_fd() {
   char wbuf[]                 = "out";
   int m_read                  = 0;
   int m_write                 = 0;
-  srn_reactor_io_request_t rd = {.op         = SRN_REACTOR_IO_READ,
-                                 .fd         = sv[0],
-                                 .buf        = rbuf,
-                                 .len        = sizeof(rbuf),
-                                 .offset     = -1,
-                                 .fiber_data = &m_read};
-  srn_reactor_io_request_t wr = {.op         = SRN_REACTOR_IO_WRITE,
-                                 .fd         = sv[0],
-                                 .buf        = wbuf,
-                                 .len        = 3,
-                                 .offset     = -1,
-                                 .fiber_data = &m_write};
+  srn_reactor_io_request_t rd = {
+    .op         = SRN_REACTOR_IO_READ,
+    .fd         = sv[0],
+    .buf        = rbuf,
+    .len        = sizeof(rbuf),
+    .offset     = -1,
+    .fiber_data = &m_read
+  };
+  srn_reactor_io_request_t wr = {
+    .op         = SRN_REACTOR_IO_WRITE,
+    .fd         = sv[0],
+    .buf        = wbuf,
+    .len        = 3,
+    .offset     = -1,
+    .fiber_data = &m_write
+  };
   reactor_test_submit(r, 0, &rd);
   reactor_test_submit(r, 0, &wr);
   r->backend->wake(r);
@@ -552,11 +552,13 @@ static void test_io_fanout() {
   struct sockaddr_storage ss[K];
   for (int i = 0; i < K; i++) {
     memset(&ss[i], 0, sizeof(ss[i]));
-    srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_ACCEPT,
-                                    .fd         = lst,
-                                    .addr       = &ss[i],
-                                    .addrlen    = sizeof(ss[i]),
-                                    .fiber_data = &markers[i]};
+    srn_reactor_io_request_t req = {
+      .op         = SRN_REACTOR_IO_ACCEPT,
+      .fd         = lst,
+      .addr       = &ss[i],
+      .addrlen    = sizeof(ss[i]),
+      .fiber_data = &markers[i]
+    };
     reactor_test_submit(r, 0, &req);
   }
   r->backend->wake(r);
@@ -569,7 +571,7 @@ static void test_io_fanout() {
   int accepted = 0;
   for (int i = 0; i < K; i++) {
     srn_reactor_io_completion_t c = io_await(r, 0);
-    if (c.result >= 0) {
+    if (!HAS_ERROR(c)) {
       accepted++;
       close((int)c.result);
     }
@@ -600,12 +602,14 @@ static void test_io_reuse() {
   TEST_ASSERT(write(sv[1], "a", 1) == 1);
   char b1[4]                   = {0};
   int m1                       = 0;
-  srn_reactor_io_request_t rq1 = {.op         = SRN_REACTOR_IO_READ,
-                                  .fd         = sv[0],
-                                  .buf        = b1,
-                                  .len        = sizeof(b1),
-                                  .offset     = -1,
-                                  .fiber_data = &m1};
+  srn_reactor_io_request_t rq1 = {
+    .op         = SRN_REACTOR_IO_READ,
+    .fd         = sv[0],
+    .buf        = b1,
+    .len        = sizeof(b1),
+    .offset     = -1,
+    .fiber_data = &m1
+  };
   io_submit(r, 0, &rq1);
   srn_reactor_io_completion_t c1 = io_await(r, 0);
   TEST_CHECK(c1.result == 1 && b1[0] == 'a');
@@ -614,12 +618,14 @@ static void test_io_reuse() {
   TEST_ASSERT(write(sv[1], "b", 1) == 1);
   char b2[4]                   = {0};
   int m2                       = 0;
-  srn_reactor_io_request_t rq2 = {.op         = SRN_REACTOR_IO_READ,
-                                  .fd         = sv[0],
-                                  .buf        = b2,
-                                  .len        = sizeof(b2),
-                                  .offset     = -1,
-                                  .fiber_data = &m2};
+  srn_reactor_io_request_t rq2 = {
+    .op         = SRN_REACTOR_IO_READ,
+    .fd         = sv[0],
+    .buf        = b2,
+    .len        = sizeof(b2),
+    .offset     = -1,
+    .fiber_data = &m2
+  };
   io_submit(r, 0, &rq2);
   srn_reactor_io_completion_t c2 = io_await(r, 0);
   TEST_CHECK(c2.result == 1 && b2[0] == 'b');
@@ -641,16 +647,18 @@ static void test_io_bad_fd() {
 
   char buf[4]                  = {0};
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_READ,
-                                  .fd         = fd,
-                                  .buf        = buf,
-                                  .len        = sizeof(buf),
-                                  .offset     = -1,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op         = SRN_REACTOR_IO_READ,
+    .fd         = fd,
+    .buf        = buf,
+    .len        = sizeof(buf),
+    .offset     = -1,
+    .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
-  TEST_CHECK(c.result == -EBADF);
+  TEST_CHECK(HAS_ERROR(c) && c.maybe_error->tag == BAD_DESCRIPTOR);
 
   SHUTDOWN_ENGINE(mm, engine);
 }
@@ -667,12 +675,14 @@ static void test_io_eof() {
 
   char buf[8]                  = {0};
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_READ,
-                                  .fd         = sv[0],
-                                  .buf        = buf,
-                                  .len        = sizeof(buf),
-                                  .offset     = -1,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op         = SRN_REACTOR_IO_READ,
+    .fd         = sv[0],
+    .buf        = buf,
+    .len        = sizeof(buf),
+    .offset     = -1,
+    .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
@@ -696,16 +706,18 @@ static void test_io_epipe() {
 
   char out[]                   = "x";
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_WRITE,
-                                  .fd         = sv[0],
-                                  .buf        = out,
-                                  .len        = 1,
-                                  .offset     = -1,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {
+    .op         = SRN_REACTOR_IO_WRITE,
+    .fd         = sv[0],
+    .buf        = out,
+    .len        = 1,
+    .offset     = -1,
+    .fiber_data = &marker
+  };
   io_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = io_await(r, 0);
-  TEST_CHECK(c.result == -EPIPE);
+  TEST_CHECK(HAS_ERROR(c) && c.maybe_error->tag == BROKEN_PIPE);
 
   close(sv[0]);
   SHUTDOWN_ENGINE(mm, engine);
@@ -722,7 +734,7 @@ typedef struct fiber_io_args_t {
   int fd;
   void *buf;
   size_t len;
-  int64_t result;
+  srn_io_size_result_t res;
 } fiber_io_args_t;
 
 // A fiber entry must return a non-null result (the launcher panics on null), so
@@ -732,14 +744,14 @@ static int fiber_io_done;
 static srn_fiber_result_t fiber_read_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   fiber_io_args_t *a = (fiber_io_args_t *)arg;
-  a->result          = srn_fiber_read(a->fd, a->buf, a->len, -1);
+  a->res             = srn_fiber_read(a->fd, a->buf, a->len, -1);
   return &fiber_io_done;
 }
 
 static srn_fiber_result_t fiber_write_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   fiber_io_args_t *a = (fiber_io_args_t *)arg;
-  a->result          = srn_fiber_write(a->fd, a->buf, a->len, -1);
+  a->res             = srn_fiber_write(a->fd, a->buf, a->len, -1);
   return &fiber_io_done;
 }
 
@@ -757,13 +769,12 @@ static void test_io_fiber_read() {
   TEST_ASSERT(write(sv[1], "hello", 5) == 5);
 
   char buf[16]      = {0};
-  fiber_io_args_t a = {
-      .fd = sv[0], .buf = buf, .len = sizeof(buf), .result = -1};
+  fiber_io_args_t a = {.fd = sv[0], .buf = buf, .len = sizeof(buf)};
   ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &a, 0));
 
   srn_sched_run(sched, 1);
 
-  TEST_CHECK(a.result == 5);
+  TEST_CHECK(!HAS_ERROR(a.res) && a.res.count == 5);
   TEST_CHECK(memcmp(buf, "hello", 5) == 0);
   TEST_CHECK(srn_reactor_idle(engine->reactor));
 
@@ -785,12 +796,12 @@ static void test_io_fiber_write() {
   io_socketpair(sv);
 
   char out[]        = "world";
-  fiber_io_args_t a = {.fd = sv[0], .buf = out, .len = 5, .result = -1};
+  fiber_io_args_t a = {.fd = sv[0], .buf = out, .len = 5};
   ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_write_entry, &a, 0));
 
   srn_sched_run(sched, 1);
 
-  TEST_CHECK(a.result == 5);
+  TEST_CHECK(!HAS_ERROR(a.res) && a.res.count == 5);
   char buf[16] = {0};
   TEST_CHECK(read(sv[1], buf, sizeof(buf)) == 5);
   TEST_CHECK(memcmp(buf, "world", 5) == 0);
@@ -803,13 +814,13 @@ static void test_io_fiber_write() {
 
 typedef struct fiber_sleep_args_t {
   uint64_t duration_ns;
-  int result;
+  srn_error_t *err;
 } fiber_sleep_args_t;
 
 static srn_fiber_result_t fiber_sleep_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   fiber_sleep_args_t *a = (fiber_sleep_args_t *)arg;
-  a->result             = srn_fiber_sleep(a->duration_ns);
+  a->err                = srn_fiber_sleep(a->duration_ns);
   return &fiber_io_done;
 }
 
@@ -825,14 +836,14 @@ static void test_io_fiber_sleep() {
   ASSERT_NOT_NULL(sched);
 
   uint64_t delay       = 50ULL * SRN_NS_PER_MS; // 50ms
-  fiber_sleep_args_t a = {.duration_ns = delay, .result = -1};
+  fiber_sleep_args_t a = {.duration_ns = delay, .err = nullptr};
   ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_sleep_entry, &a, 0));
 
   uint64_t before = srn_now_ns();
   srn_sched_run(sched, 1);
   uint64_t elapsed = srn_now_ns() - before;
 
-  TEST_CHECK(a.result == 0);
+  TEST_CHECK(a.err == nullptr);
   TEST_CHECK(elapsed >= delay); // resumed no earlier than the deadline
   TEST_CHECK(srn_reactor_idle(engine->reactor));
 
@@ -859,17 +870,16 @@ static void test_io_fiber_pipe() {
   char out[]         = "ping-pong";
   size_t n           = sizeof(out) - 1;
   char in[16]        = {0};
-  fiber_io_args_t w  = {.fd = fds[1], .buf = out, .len = n, .result = -1};
-  fiber_io_args_t rd = {
-      .fd = fds[0], .buf = in, .len = sizeof(in), .result = -1};
+  fiber_io_args_t w  = {.fd = fds[1], .buf = out, .len = n};
+  fiber_io_args_t rd = {.fd = fds[0], .buf = in, .len = sizeof(in)};
 
   ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_write_entry, &w, 0));
   ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &rd, 0));
 
   srn_sched_run(sched, 1);
 
-  TEST_CHECK(w.result == (int64_t)n);
-  TEST_CHECK(rd.result == (int64_t)n);
+  TEST_CHECK(!HAS_ERROR(w.res) && w.res.count == n);
+  TEST_CHECK(!HAS_ERROR(rd.res) && rd.res.count == n);
   TEST_CHECK(memcmp(in, out, n) == 0);
   TEST_CHECK(srn_reactor_idle(engine->reactor));
 
@@ -882,25 +892,26 @@ static void test_io_fiber_pipe() {
 typedef struct fiber_drain_args_t {
   srn_scheduler_t *sched;
   uint64_t duration_ns;
-  int result;
+  srn_error_t *err;
 } fiber_drain_args_t;
 
 // Submits a real sleep and parks on it. The op is in flight when the drain
-// begins, so it must finish normally (result 0), not be abandoned.
+// begins, so it must finish normally (no error), not be abandoned.
 static srn_fiber_result_t fiber_drain_sleeper(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   fiber_drain_args_t *a = (fiber_drain_args_t *)arg;
-  a->result             = srn_fiber_sleep(a->duration_ns);
+  a->err                = srn_fiber_sleep(a->duration_ns);
   return &fiber_io_done;
 }
 
 // Begins the drain, then attempts another sleep. That submission is fenced, so
-// it comes back -ECANCELED without ever parking and the fiber unwinds.
+// it comes back as the CANCELED error without ever parking and the fiber
+// unwinds.
 static srn_fiber_result_t fiber_drain_starter(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   fiber_drain_args_t *a = (fiber_drain_args_t *)arg;
   srn_sched_drain(a->sched);
-  a->result = srn_fiber_sleep(a->duration_ns);
+  a->err = srn_fiber_sleep(a->duration_ns);
   return &fiber_io_done;
 }
 
@@ -917,17 +928,19 @@ static void test_io_fiber_drain() {
   ASSERT_NOT_NULL(sched);
 
   fiber_drain_args_t sleeper = {
-      .sched = sched, .duration_ns = 30ULL * SRN_NS_PER_MS, .result = -1};
+    .sched = sched, .duration_ns = 30ULL * SRN_NS_PER_MS, .err = nullptr
+  };
   fiber_drain_args_t starter = {
-      .sched = sched, .duration_ns = 30ULL * SRN_NS_PER_MS, .result = 1};
+    .sched = sched, .duration_ns = 30ULL * SRN_NS_PER_MS, .err = nullptr
+  };
   ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_drain_sleeper, &sleeper, 0));
   ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_drain_starter, &starter, 0));
 
   srn_sched_run(sched, 1);
 
-  TEST_CHECK(sleeper.result == 0);               // in-flight op finished
-  TEST_CHECK(starter.result == -ECANCELED);      // post-drain submit fenced
-  TEST_CHECK(srn_reactor_idle(engine->reactor)); // converged to quiescence
+  TEST_CHECK(sleeper.err == nullptr);                                 // in-flight op finished
+  TEST_CHECK(starter.err != nullptr && starter.err->tag == CANCELED); // post-drain submit fenced
+  TEST_CHECK(srn_reactor_idle(engine->reactor));                      // converged to quiescence
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -950,16 +963,153 @@ static void test_io_fiber_file() {
   TEST_ASSERT(lseek(fd, 0, SEEK_SET) == 0);
 
   char buf[16]      = {0};
-  fiber_io_args_t a = {.fd = fd, .buf = buf, .len = sizeof(buf), .result = -1};
+  fiber_io_args_t a = {.fd = fd, .buf = buf, .len = sizeof(buf)};
   ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &a, 0));
 
   srn_sched_run(sched, 1);
 
-  TEST_CHECK(a.result == 8);
+  TEST_CHECK(!HAS_ERROR(a.res) && a.res.count == 8);
   TEST_CHECK(memcmp(buf, "diskdata", 8) == 0);
   TEST_CHECK(srn_reactor_idle(engine->reactor)); // never reached the reactor
 
   close(fd);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// ---------------------------------------------------------------------------
+// through a real fiber -- the C10 socket surface (srn_fiber_accept / connect /
+// recvfrom / sendto / poll). Each builds a request and parks like read/write;
+// accept and recvfrom additionally carry the peer address length back.
+// ---------------------------------------------------------------------------
+
+typedef struct fiber_accept_args_t {
+  int listener;
+  struct sockaddr_storage peer;
+  srn_io_accept_result_t res;
+} fiber_accept_args_t;
+
+static srn_fiber_result_t fiber_accept_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  fiber_accept_args_t *a = (fiber_accept_args_t *)arg;
+  a->res = srn_fiber_accept(a->listener, (struct sockaddr *)&a->peer, sizeof(a->peer));
+  return &fiber_io_done;
+}
+
+typedef struct fiber_connect_args_t {
+  int fd;
+  struct sockaddr_in to;
+  srn_error_t *err;
+} fiber_connect_args_t;
+
+static srn_fiber_result_t fiber_connect_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  fiber_connect_args_t *a = (fiber_connect_args_t *)arg;
+  a->err                  = srn_fiber_connect(a->fd, (struct sockaddr *)&a->to, sizeof(a->to));
+  return &fiber_io_done;
+}
+
+// One fiber accepts on a loopback listener while another connects to it, both
+// through the suspending wrappers on a single worker. The acceptor gets the
+// connected fd with the peer address (and its length) filled in; the connector
+// gets a zero result.
+static void test_io_fiber_accept_connect() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  uint16_t port;
+  int lst = io_tcp_listener(&port);
+
+  int cli = socket(AF_INET, SOCK_STREAM, 0);
+  TEST_ASSERT(cli >= 0);
+  io_nonblock(cli); // non-blocking so connect parks instead of blocking
+
+  fiber_accept_args_t acc  = {.listener = lst};
+  fiber_connect_args_t con = {.fd = cli, .to = {.sin_family = AF_INET, .sin_port = port}};
+  con.to.sin_addr.s_addr   = htonl(INADDR_LOOPBACK);
+
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_accept_entry, &acc, 0));
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_connect_entry, &con, 0));
+
+  srn_sched_run(sched, 1);
+
+  TEST_CHECK(!HAS_ERROR(acc.res)); // accepted fd is in acc.res.fd
+  TEST_CHECK(con.err == nullptr);  // connected
+  TEST_CHECK(acc.res.addrlen >= sizeof(struct sockaddr_in));
+  TEST_CHECK(((struct sockaddr_in *)&acc.peer)->sin_family == AF_INET);
+
+  if (!HAS_ERROR(acc.res)) {
+    close(acc.res.fd);
+  }
+  close(cli);
+  close(lst);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+typedef struct fiber_recvfrom_args_t {
+  int fd;
+  char buf[32];
+  struct sockaddr_storage from;
+  srn_io_recvfrom_result_t res;
+} fiber_recvfrom_args_t;
+
+static srn_fiber_result_t fiber_recvfrom_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  fiber_recvfrom_args_t *a = (fiber_recvfrom_args_t *)arg;
+  a->res                   = srn_fiber_recvfrom(
+    a->fd, a->buf, sizeof(a->buf), 0, (struct sockaddr *)&a->from, sizeof(a->from)
+  );
+  return &fiber_io_done;
+}
+
+typedef struct fiber_sendto_args_t {
+  int fd;
+  struct sockaddr_in to;
+  srn_io_size_result_t res;
+} fiber_sendto_args_t;
+
+static srn_fiber_result_t fiber_sendto_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  fiber_sendto_args_t *a = (fiber_sendto_args_t *)arg;
+  a->res = srn_fiber_sendto(a->fd, "ping", 4, 0, (struct sockaddr *)&a->to, sizeof(a->to));
+  return &fiber_io_done;
+}
+
+// One fiber receives a datagram while another sends it, over loopback UDP. The
+// receiver gets the bytes and the sender's address length; the sender gets the
+// byte count.
+static void test_io_fiber_dgram() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  uint16_t port;
+  int rcv = io_udp_bound(&port);
+  int snd = socket(AF_INET, SOCK_DGRAM, 0);
+  TEST_ASSERT(snd >= 0);
+  io_nonblock(snd);
+
+  fiber_recvfrom_args_t r = {.fd = rcv};
+  fiber_sendto_args_t s   = {.fd = snd, .to = {.sin_family = AF_INET, .sin_port = port}};
+  s.to.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+
+  // Receiver first so it is armed before the datagram is sent.
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_recvfrom_entry, &r, 0));
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_sendto_entry, &s, 0));
+
+  srn_sched_run(sched, 1);
+
+  TEST_CHECK(!HAS_ERROR(r.res) && r.res.count == 4);
+  TEST_CHECK(memcmp(r.buf, "ping", 4) == 0);
+  TEST_CHECK(!HAS_ERROR(s.res) && s.res.count == 4);
+  TEST_CHECK(r.res.addrlen >= sizeof(struct sockaddr_in));
+
+  close(rcv);
+  close(snd);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
 }

@@ -73,6 +73,17 @@ struct srn_reactor_t {
  * that is the consumer's job via `srn_reactor_op_done`, so an op counts as gone
  * only once the waiting fiber has been readied, never in the gap between.
  */
-[[gnu::nonnull(1)]] void
-srn_reactor_post_completion(srn_reactor_t *reactor, size_t channel,
-                            srn_reactor_io_completion_t completion);
+[[gnu::nonnull(1)]]
+void srn_reactor_post_completion(
+  srn_reactor_t *reactor, size_t channel, srn_reactor_io_completion_t completion
+);
+
+/**
+ * Return the shared, immutable error for an IO failure `tag`. These live in
+ * static storage, not a context, so a completion or result can point one at
+ * `maybe_error` with no allocation and no lifetime concern, and it is safe to
+ * share across threads. A backend maps its native code (via srn_errno_to_tag
+ * on POSIX) to a tag, then to one of these. Any tag without a dedicated entry
+ * yields the UNKNOWN_IO_ERROR error.
+ */
+srn_error_t *srn_reactor_errors_static(srn_error_tag_t tag);

@@ -45,6 +45,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "serene/rt/errors.h"
+
 typedef struct srn_engine_t srn_engine_t;
 typedef struct srn_reactor_backend_t srn_reactor_backend_t;
 
@@ -141,29 +143,31 @@ typedef struct srn_reactor_io_request_t {
 } srn_reactor_io_request_t;
 
 /**
- * A completion: the result of one submission, echoed back on the channel.
+ * A completion: the result of one submission, echoed back on the channel. It is a fallible value
+ * (see errors.h). `maybe_error` is null on success and points at the failure otherwise, so
+ * `result`/`addrlen` are meaningful only when there is no error. The backend sets `maybe_error`
+ * from a static IO error to avoid unnecessary memory allocation.
  */
 typedef struct srn_reactor_io_completion_t {
+  ERROR_HEADER;
   /// The `fiber_data` of the submission this completes.
   void *fiber_data;
-  /// The result of the operation: bytes transferred for the transfers, the
-  /// accepted descriptor for SRN_REACTOR_IO_ACCEPT, the ready-events bitmask
-  /// for SRN_REACTOR_IO_POLL, 0 for SRN_REACTOR_IO_CONNECT and
-  /// SRN_REACTOR_IO_NOP on success; a negative errno on failure.
-  int64_t result;
-  /// For SRN_REACTOR_IO_ACCEPT and SRN_REACTOR_IO_RECVFROM, the actual length
-  /// of the address written into the request's `addr` (the kernel's
-  /// value-result `addrlen`). This is what lets a caller interpret a variable
-  /// or mixed-family address (IPv6, Unix-domain, a dual-stack listener) rather
-  /// than assuming one family. Zero for every other op.
+  /// The result of the operation on success: bytes transferred for the
+  /// transfers, the accepted descriptor for SRN_REACTOR_IO_ACCEPT, 0 for SRN_REACTOR_IO_CONNECT and
+  /// SRN_REACTOR_IO_NOP. Unspecified when `maybe_error` is set.
+  size_t result;
+  /// For SRN_REACTOR_IO_ACCEPT and SRN_REACTOR_IO_RECVFROM, the actual length of
+  /// the address written into the request's `addr` (the kernel's value-result
+  /// `addrlen`), which lets a caller interpret a variable or mixed-family
+  /// address (IPv6, Unix-domain, a dual-stack listener). The consumer knows its
+  /// op, so it reads this only for those two; unused otherwise.
   uint32_t addrlen;
 } srn_reactor_io_completion_t;
 
 /**
- * The interface that the scheduler supplies so the reactor can announce that a
- * channel has completions, without the reactor knowing about workers or
- * parking. The reactor calls it after placing completions on `channel`; the
- * scheduler wakes that channel's worker if it is parked.
+ * The interface that the scheduler supplies so the reactor can announce that a channel has
+ * completions, without the reactor knowing about workers or parking. The reactor calls it after
+ * placing completions on `channel`; the scheduler wakes that channel's worker if it is parked.
  */
 typedef void (*srn_reactor_notify_fn)(srn_scheduler_t *sched, size_t channel);
 
@@ -171,23 +175,23 @@ typedef void (*srn_reactor_notify_fn)(srn_scheduler_t *sched, size_t channel);
 // Lifecycle
 // -----------------------------------------------------------------------------
 /// Allocate the IO reactor from the engine.
-[[nodiscard]] [[gnu::nonnull(1)]] srn_reactor_t *
-srn_reactor_init(srn_engine_t *engine);
+[[nodiscard]] [[gnu::nonnull(1)]]
+srn_reactor_t *srn_reactor_init(srn_engine_t *engine);
 
 /**
  * Bring the reactor up: allocate `nchannels` channels (one per worker) and
  * start the reactor thread. `notify` is called with `notify_ctx` whenever a
  * channel gains completions.
  */
-[[gnu::nonnull(1)]] void srn_reactor_activate(srn_reactor_t *reactor,
-                                              size_t nchannels,
-                                              srn_reactor_notify_fn notify);
+[[gnu::nonnull(1)]]
+void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_notify_fn notify);
 
 /**
  * Tear the reactor down: stop and join the reactor thread and release its
  * channels.
  */
-[[gnu::nonnull(1)]] void srn_reactor_shutdown(srn_reactor_t *reactor);
+[[gnu::nonnull(1)]]
+void srn_reactor_shutdown(srn_reactor_t *reactor);
 
 // -----------------------------------------------------------------------------
 // Submit and consume
@@ -195,18 +199,19 @@ srn_reactor_init(srn_engine_t *engine);
 /**
  * Place a request on `channel`'s submission queue and rouse the reactor.
  */
-[[gnu::nonnull(1, 3)]] void
-srn_reactor_submit(srn_reactor_t *reactor, size_t channel,
-                   const srn_reactor_io_request_t *request);
+[[gnu::nonnull(1, 3)]]
+void srn_reactor_submit(
+  srn_reactor_t *reactor, size_t channel, const srn_reactor_io_request_t *request
+);
 
 /**
  * Drain up to `max` completions from `channel`'s completion queue into `out`,
  * returning how many were taken.
  */
-[[gnu::nonnull(1, 3)]] size_t srn_reactor_reap(srn_reactor_t *reactor,
-                                               size_t channel,
-                                               srn_reactor_io_completion_t *out,
-                                               size_t max);
+[[gnu::nonnull(1, 3)]]
+size_t srn_reactor_reap(
+  srn_reactor_t *reactor, size_t channel, srn_reactor_io_completion_t *out, size_t max
+);
 
 /**
  * Drop the in-flight count by one. The consumer of a completion calls this
@@ -214,27 +219,29 @@ srn_reactor_submit(srn_reactor_t *reactor, size_t channel,
  * readied), so that "in flight" reaches zero only once every result has been
  * both produced and handled.
  */
-[[gnu::nonnull(1)]] void srn_reactor_op_done(srn_reactor_t *reactor);
+[[gnu::nonnull(1)]]
+void srn_reactor_op_done(srn_reactor_t *reactor);
 
 /**
  * Whether the reactor has no operations in flight. The scheduler folds this
  * into quiescence: a pool with parked workers and an empty run queue is only
  * truly done when the reactor is idle too.
  */
-[[nodiscard]] [[gnu::nonnull(1)]] bool srn_reactor_idle(srn_reactor_t *reactor);
+[[nodiscard]] [[gnu::nonnull(1)]]
+bool srn_reactor_idle(srn_reactor_t *reactor);
 
 /**
  * Drain and act on `channel`'s completions. Called by the worker that owns the
  * channel, from its loop. Per completion it sets the waiter's result, readies
  * the fiber, and drops the in-flight count.
  */
-[[gnu::nonnull(1)]] void srn_reactor_consume(srn_reactor_t *reactor,
-                                             size_t channel);
+[[gnu::nonnull(1)]]
+void srn_reactor_consume(srn_reactor_t *reactor, size_t channel);
 
 /**
  * Whether `channel`'s completion queue has unconsumed completions. The worker
  * checks this under the scheduler lock before parking, so a completion landing
  * just before it sleeps is not missed.
  */
-[[nodiscard]] [[gnu::nonnull(1)]] bool
-srn_reactor_channel_has_completions(srn_reactor_t *reactor, size_t channel);
+[[nodiscard]] [[gnu::nonnull(1)]]
+bool srn_reactor_channel_has_completions(srn_reactor_t *reactor, size_t channel);

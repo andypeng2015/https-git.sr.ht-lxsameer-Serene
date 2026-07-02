@@ -18,6 +18,9 @@
 
 #include "serene/rt/errors.h"
 
+#if defined(__unix__)
+#  include "errno.h"
+#endif
 #include "serene/rt/context.h"
 #include "serene/utils.h"
 
@@ -25,8 +28,7 @@
 #  include "serene/rt/core.h"
 #endif
 
-srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
-                             const char *msg) {
+srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag, const char *msg) {
   srn_error_t *err = ALLOC(ctx, srn_error_t);
   PANIC_IF_NULL(err);
   err->tag = tag;
@@ -34,8 +36,9 @@ srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
   return err;
 }
 
-void *srn_errors_fail(const srn_context_t *ctx, size_t size, size_t alignment,
-                      srn_error_tag_t tag, const char *msg) {
+void *srn_errors_fail(
+  const srn_context_t *ctx, size_t size, size_t alignment, srn_error_tag_t tag, const char *msg
+) {
   // The ERROR_HEADER convention guarantees `srn_error_t *maybe_error` is the
   // first member of any fallible T, so offset 0 of the value is that pointer.
   // Allocate the value and set it to a fresh error; the caller checks it with
@@ -46,17 +49,59 @@ void *srn_errors_fail(const srn_context_t *ctx, size_t size, size_t alignment,
   return value;
 }
 
+#if defined(__unix__)
+srn_error_tag_t srn_errno_to_tag(int errno_value, srn_error_tag_t default_tag) {
+  switch (errno_value) {
+  case ECONNREFUSED:
+    return CONNECTION_REFUSED;
+  case ECONNRESET:
+    return CONNECTION_RESET;
+  case ECONNABORTED:
+    return CONNECTION_ABORTED;
+  case EPIPE:
+    return BROKEN_PIPE;
+  case EBADF:
+    return BAD_DESCRIPTOR;
+  case ETIMEDOUT:
+    return TIMED_OUT;
+  case ECANCELED:
+    return CANCELED;
+  case ENOTCONN:
+    return NOT_CONNECTED;
+  case EADDRINUSE:
+    return ADDRESS_IN_USE;
+  case EHOSTUNREACH:
+    return HOST_UNREACHABLE;
+  case ENETUNREACH:
+    return NETWORK_UNREACHABLE;
+  case EMSGSIZE:
+    return MESSAGE_TOO_LONG;
+  case EMFILE:
+  case ENFILE:
+    return TOO_MANY_OPEN_FILES;
+  case EACCES:
+  case EPERM:
+    return PERMISSION_DENIED;
+  case ENOMEM:
+  case ENOBUFS:
+    return OUT_OF_MEMORY;
+  default:
+    return default_tag;
+  }
+}
+#endif
+
 #ifdef SRN_WITH_SERENE
-srn_value_t *srn_errors_make_error(srn_context_t *ctx, srn_metadata_t *metadata,
-                                   srn_error_tag_t tag, const char *msg) {
+srn_value_t *srn_errors_make_error(
+  srn_context_t *ctx, srn_metadata_t *metadata, srn_error_tag_t tag, const char *msg
+) {
   PANIC_IF_NULL(metadata);
   srn_error_t *err = srn_errors_make(ctx, tag, msg);
   return srn_value_make(ctx, VError, metadata, (void *)err);
 }
 
-srn_value_t *srn_errors_err_to_value(srn_context_t *ctx,
-                                     srn_metadata_t *metadata,
-                                     srn_error_t *err) {
+srn_value_t *
+srn_errors_err_to_value(srn_context_t *ctx, srn_metadata_t *metadata, srn_error_t *err) {
   PANIC_IF_NULL(err);
   PANIC_IF_NULL(ctx);
   return srn_value_make(ctx, VError, metadata, (void *)err);

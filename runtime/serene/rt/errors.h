@@ -85,6 +85,25 @@ typedef enum srn_error_tag_t {
   EPOLL_INIT_FAILED,
   EPOLL_EVENT_FD_FAILED,
   EPOLL_FAILED_TO_ADD_FD,
+
+  // IO operation failures, reactor backends will maps their platform
+  // errors to these tags.
+  CONNECTION_REFUSED,
+  CONNECTION_RESET,
+  CONNECTION_ABORTED,
+  BROKEN_PIPE,
+  BAD_DESCRIPTOR,
+  TIMED_OUT,
+  CANCELED,
+  NOT_CONNECTED,
+  ADDRESS_IN_USE,
+  HOST_UNREACHABLE,
+  NETWORK_UNREACHABLE,
+  MESSAGE_TOO_LONG,
+  TOO_MANY_OPEN_FILES,
+  PERMISSION_DENIED,
+  OUT_OF_MEMORY,
+  UNKNOWN_IO_ERROR,
 } srn_error_tag_t;
 
 /**
@@ -101,8 +120,7 @@ typedef struct srn_error_t {
  * the error to attach to a value's `maybe_error` (or to inspect directly). The
  * ERR macro below is the shorthand for the common call.
  */
-srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
-                             const char *msg);
+srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag, const char *msg);
 
 /**
  * Allocate a `size`/`alignment` value in `ctx`, set its ERROR_HEADER (the
@@ -110,27 +128,35 @@ srn_error_t *srn_errors_make(const srn_context_t *ctx, srn_error_tag_t tag,
  * The result is a valid fallible value whose `HAS_ERROR` is true. Use the
  * FAIL macro, which fills in `size`/`alignment` from the target type.
  */
-[[nodiscard]] [[gnu::nonnull(1)]] void *
-srn_errors_fail(const srn_context_t *ctx, size_t size, size_t alignment,
-                srn_error_tag_t tag, const char *msg);
+[[nodiscard]] [[gnu::nonnull(1)]]
+void *srn_errors_fail(
+  const srn_context_t *ctx, size_t size, size_t alignment, srn_error_tag_t tag, const char *msg
+);
 
-#define ERR(ctx, err, msg) srn_errors_make(ctx, err, msg)
-#define FAIL(ctx, T, err, msg) \
-  ((T *)srn_errors_fail(ctx, sizeof(T), alignof(T), err, msg))
+#define ERR(ctx, err, msg)     srn_errors_make(ctx, err, msg)
+#define FAIL(ctx, T, err, msg) ((T *)srn_errors_fail(ctx, sizeof(T), alignof(T), err, msg))
+
+/**
+ * Map a POSIX `errno` to error tag.
+ * Note: an `errno` with no mapping yields `default_tag`, so the caller picks the
+ * fallback that fits its domain. Defined on POSIX platforms. a non-POSIX backend should supply its
+ * own native-code mapping.
+ */
+srn_error_tag_t srn_errno_to_tag(int errno_value, srn_error_tag_t default_tag);
 
 #ifdef SRN_WITH_SERENE
 /**
  * Lift an existing `srn_error_t` into a Serene value, so a failure already
  * produced by the substrate can be returned through the language layer.
  */
-srn_value_t *srn_errors_err_to_value(srn_context_t *ctx,
-                                     srn_metadata_t *metadata,
-                                     srn_error_t *err);
+srn_value_t *
+srn_errors_err_to_value(srn_context_t *ctx, srn_metadata_t *metadata, srn_error_t *err);
 /**
  * Created an error as a value. In compare to `srn_errors_make` this function
  * populates the `sr_value_t` data structure, so the returning value can be
  * used in Serene lang directly.
  */
-srn_value_t *srn_errors_make_error(srn_context_t *ctx, srn_metadata_t *metadata,
-                                   srn_error_tag_t tag, const char *msg);
+srn_value_t *srn_errors_make_error(
+  srn_context_t *ctx, srn_metadata_t *metadata, srn_error_tag_t tag, const char *msg
+);
 #endif

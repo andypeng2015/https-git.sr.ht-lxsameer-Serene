@@ -19,42 +19,137 @@
 #pragma once
 
 /** @file
- The fiber-facing IO API: blocking-looking calls a fiber uses to do IO.
+ The fiber facing IO API: blocking looking calls a fiber uses to do IO.
 
  Each call builds a request, suspends the calling fiber, and hands the request
  to the reactor; the fiber resumes with the result once the operation completes.
  The calling worker is never blocked -- it runs other fibers while this one is
- parked. These are the fiber-world replacements for the raw `read`/`write` and
+ parked. These are the fiber world replacements for the raw `read`/`write` and
  other similar IO related syscalls.
 
+ Each call returns a small per-op result which is a fallible value (see
+ errors.h): `maybe_error` is null on success and carries the failure otherwise,
+ so the success fields are meaningful only when there is no error. Calls with no
+ value to report (connect, sleep) return `srn_error_t *` directly -- null on
+ success.
+
  Constraints: a call must run on a fiber that is on a worker (it suspends the
- fiber, so there must be one), and `fd` must be a pollable, non-blocking
- descriptor (socket, pipe, ...). Regular files will be offloaded to a threadpool
- by the reactor.
+ fiber, so there must be one). A pollable, non-blocking descriptor (socket,
+ pipe, ...) goes through the reactor; a regular file is served by a synchronous
+ syscall on the worker, since a readiness backend cannot poll it.
 */
 
 #include <stddef.h>
 #include <stdint.h>
+#include <sys/socket.h>
+
+#include "serene/rt/errors.h"
+
+/**
+ * The result of a byte transfer op (read/write/sendto/recvmsg/sendmsg). On
+ * success `count` is the number of bytes moved, on failure `maybe_error` is set
+ * and `count` is unspecified.
+ */
+typedef struct srn_io_size_result_t {
+  ERROR_HEADER;
+  size_t count;
+} srn_io_size_result_t;
+
+/**
+ * The result of srn_fiber_accept. On success `fd` is the accepted descriptor
+ * and, when an address buffer was given, `addrlen` is the length of the peer
+ * address written into it.
+ */
+typedef struct srn_io_accept_result_t {
+  ERROR_HEADER;
+  int fd;
+  socklen_t addrlen;
+} srn_io_accept_result_t;
+
+/**
+ * The result of srn_fiber_recvfrom. On success `count` is the number of bytes
+ * received and, when an address buffer was given, `addrlen` is the length of
+ * the sender address written into it.
+ */
+typedef struct srn_io_recvfrom_result_t {
+  ERROR_HEADER;
+  size_t count;
+  socklen_t addrlen;
+} srn_io_recvfrom_result_t;
 
 /**
  * Read up to `len` bytes from `fd` into `buf`, suspending the calling fiber
  * until the operation completes rather than blocking its worker. `offset` is
- * the file offset, or -1 to read at the descriptor's current position. Returns
- * the number of bytes read, or a negative errno on failure.
+ * the file offset, or -1 to read at the descriptor's current position. On
+ * success `count` is the number of bytes read (0 at end of file).
  */
-int64_t srn_fiber_read(int fd, void *buf, size_t len, int64_t offset);
+srn_io_size_result_t srn_fiber_read(int fd, void *buf, size_t len, int64_t offset);
 
 /**
  * Write `len` bytes from `buf` to `fd`, suspending the calling fiber until the
  * operation completes rather than blocking its worker. `offset` is the file
- * offset, or -1 to write at the descriptor's current position. Returns the
- * number of bytes written, or a negative errno on failure.
+ * offset, or -1 to write at the descriptor's current position. On success
+ * `count` is the number of bytes written.
  */
-int64_t srn_fiber_write(int fd, const void *buf, size_t len, int64_t offset);
+srn_io_size_result_t srn_fiber_write(int fd, const void *buf, size_t len, int64_t offset);
 
 /**
  * Suspend the calling fiber for at least `duration_ns` nanoseconds, letting its
- * worker run other fibers meanwhile. Returns 0 on a normal wake (and, once
- * cancellation exists, a negative errno such as -ECANCELED if cut short).
+ * worker run other fibers meanwhile. Returns null on a normal wake, or the
+ * CANCELED error if the sleep was cut short by a scheduler wind down.
  */
-int srn_fiber_sleep(uint64_t duration_ns);
+srn_error_t *srn_fiber_sleep(uint64_t duration_ns);
+
+/**
+ * Accept a pending connection on the listening socket `fd`, suspending the
+ * calling fiber until one arrives. When `addr` is non-null the peer address is
+ * written into it, up to `addr_cap` bytes, and the result's `addrlen` reports
+ * how many were written. The accepted socket is created non-blocking and
+ * close on exec, so it is ready for further fiber IO. On success the result's
+ * `fd` is the accepted descriptor. Must run on a fiber that is on a worker.
+ */
+srn_io_accept_result_t srn_fiber_accept(int fd, struct sockaddr *addr, socklen_t addr_cap);
+
+/**
+ * Connect the socket `fd` to `addr`/`addrlen`, suspending the calling fiber
+ * until the connection completes rather than blocking its worker. Returns null
+ * on success, or the error (such as CONNECTION_REFUSED). Must run on a fiber
+ * that is on a worker.
+ */
+srn_error_t *srn_fiber_connect(int fd, const struct sockaddr *addr, socklen_t addrlen);
+
+/**
+ * Receive a datagram from `fd` into `buf`/`len` with `flags` (the `MSG_*`
+ * flags), suspending the calling fiber until one arrives. When `addr` is
+ * non-null the sender address is written into it, up to `addr_cap` bytes, and
+ * the result's `addrlen` reports how many. On success `count` is the number of
+ * bytes received. Must run on a fiber that is on a worker.
+ */
+srn_io_recvfrom_result_t srn_fiber_recvfrom(
+  int fd, void *buf, size_t len, int flags, struct sockaddr *addr, socklen_t addr_cap
+);
+
+/**
+ * Send `buf`/`len` on `fd` to `addr`/`addrlen` with `flags` (the `MSG_*`
+ * flags), suspending the calling fiber until the send completes rather than
+ * blocking its worker. On success `count` is the number of bytes sent. Must run
+ * on a fiber that is on a worker.
+ */
+srn_io_size_result_t srn_fiber_sendto(
+  int fd, const void *buf, size_t len, int flags, const struct sockaddr *addr, socklen_t addrlen
+);
+
+/**
+ * Receive into the `struct msghdr` `msg` on `fd` with `flags`, suspending the
+ * calling fiber until data arrives. Scatters across `msg`'s iovecs and fills
+ * its `msg_name`/`msg_control` as requested. On success `count` is the number
+ * of bytes received. Must run on a fiber that is on a worker.
+ */
+srn_io_size_result_t srn_fiber_recvmsg(int fd, struct msghdr *msg, int flags);
+
+/**
+ * Send the `struct msghdr` `msg` on `fd` with `flags`, suspending the calling
+ * fiber until the send completes. Gathers from `msg`'s iovecs. On success
+ * `count` is the number of bytes sent. Must run on a fiber that is on a worker.
+ */
+srn_io_size_result_t srn_fiber_sendmsg(int fd, const struct msghdr *msg, int flags);

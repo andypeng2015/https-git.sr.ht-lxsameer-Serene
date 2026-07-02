@@ -30,6 +30,18 @@ fiber_examples = [
   '06_request_term',
 ]
 
+# Reactor-backed examples (timers, async IO, graceful drain). The only backend
+# so far is epoll, so these are gated to Linux like the reactor itself.
+if host_machine.system() == 'linux'
+  fiber_examples += [
+    '07_sleep',
+    '08_pipe',
+    '09_tcp_echo',
+    '10_drain',
+    '11_tcp_ping_pong',
+  ]
+endif
+
 foreach example : fiber_examples
   executable(
     'fiber_example.' + example,
