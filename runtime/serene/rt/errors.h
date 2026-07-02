@@ -103,6 +103,11 @@ typedef enum srn_error_tag_t {
   TOO_MANY_OPEN_FILES,
   PERMISSION_DENIED,
   OUT_OF_MEMORY,
+  NOT_FOUND,
+  ALREADY_EXISTS,
+  IS_A_DIRECTORY,
+  NOT_A_DIRECTORY,
+  NO_SPACE,
   UNKNOWN_IO_ERROR,
 } srn_error_tag_t;
 

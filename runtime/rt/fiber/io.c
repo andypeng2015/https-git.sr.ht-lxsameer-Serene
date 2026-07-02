@@ -33,10 +33,6 @@
 #include "serene/rt/fiber/io.h"
 
 #include <assert.h>
-#include <errno.h>
-#include <sys/socket.h>
-#include <sys/stat.h>
-#include <unistd.h>
 
 #include "rt/reactor/backend.h"
 #include "rt/reactor/internal.h"
@@ -46,6 +42,16 @@
 #include "serene/rt/fiber.h"
 #include "serene/rt/reactor.h"
 #include "serene/utils.h"
+
+#ifdef __linux__
+#  include <errno.h>
+#  include <fcntl.h>
+#  include <sys/socket.h>
+#  include <sys/stat.h>
+#  include <unistd.h>
+#else
+#  error "io.c needs to be patched to support this platform"
+#endif
 
 /**
  * Lives on the suspended fiber's stack; the worker fills it from the completion
@@ -133,6 +139,7 @@ void srn_reactor_consume(srn_reactor_t *reactor, size_t channel) {
  * error.
  */
 static bool fd_needs_blocking(srn_reactor_t *reactor, int fd) {
+#ifdef __linux__
   assert(reactor != nullptr);
   if ((reactor->backend->features & SRN_REACTOR_BACKEND_FEAT_FILE_OFFLOAD) == 0) {
     return false;
@@ -143,6 +150,9 @@ static bool fd_needs_blocking(srn_reactor_t *reactor, int fd) {
     return false;
   }
   return S_ISREG(st.st_mode) || S_ISBLK(st.st_mode) || S_ISDIR(st.st_mode);
+#else
+#  error "You need to patch fd_needs_blocking for this platform"
+#endif
 }
 
 /**
@@ -153,6 +163,7 @@ static bool fd_needs_blocking(srn_reactor_t *reactor, int fd) {
  * backend.
  */
 static io_waiter_t blocking_io(const srn_reactor_io_request_t *req) {
+#ifdef __linux__
   assert(req != nullptr);
   ssize_t n;
 
@@ -172,6 +183,9 @@ static io_waiter_t blocking_io(const srn_reactor_io_request_t *req) {
     w.result = (size_t)n;
   }
   return w;
+#else
+#  error "You need to patch blocking_io for this platform"
+#endif
 }
 
 /**
@@ -252,6 +266,7 @@ srn_io_size_result_t srn_fiber_write(int fd, const void *buf, size_t len, int64_
 }
 
 srn_io_accept_result_t srn_fiber_accept(int fd, struct sockaddr *addr, socklen_t addr_cap) {
+#ifdef __linux__
   // Force the accepted socket non-blocking and close-on-exec, so further fiber
   // IO on it never blocks the reactor thread and it does not leak across exec.
   srn_reactor_io_request_t req = {
@@ -267,6 +282,9 @@ srn_io_accept_result_t srn_fiber_accept(int fd, struct sockaddr *addr, socklen_t
     .fd          = (int)w.result,
     .addrlen     = (socklen_t)w.addrlen,
   };
+#else
+#  error "You need to patch srn_fiber_accept for this platform"
+#endif
 }
 
 srn_error_t *srn_fiber_connect(int fd, const struct sockaddr *addr, socklen_t addrlen) {
@@ -335,4 +353,98 @@ srn_io_size_result_t srn_fiber_sendmsg(int fd, const struct msghdr *msg, int fla
   };
   io_waiter_t w = io_wait(req);
   return (srn_io_size_result_t){.maybe_error = w.maybe_error, .count = w.result};
+}
+
+// ---------------------------------------------------------------------------
+// Non-suspending helpers. Thin wrappers over the plain syscalls: they map a -1
+// return to the same static IO error the reactor uses, so callers see one
+// uniform convention. No reactor, no suspend, callable from any context.
+// ---------------------------------------------------------------------------
+
+// Turn a 0/-1 syscall return into null or error.
+static srn_error_t *io_status(int rc) {
+#ifdef __linux__
+  return rc < 0 ? srn_reactor_errors_static(srn_errno_to_tag(errno, UNKNOWN_IO_ERROR)) : nullptr;
+#else
+#  error "You need to patch io_status for this platform"
+#endif
+}
+
+// Turn an fd-or-(-1) syscall return into an fd result.
+static srn_io_fd_result_t io_fd(int fd) {
+#ifdef __linux__
+  if (fd < 0) {
+    return (srn_io_fd_result_t){
+      .maybe_error = srn_reactor_errors_static(srn_errno_to_tag(errno, UNKNOWN_IO_ERROR))
+    };
+  }
+  return (srn_io_fd_result_t){.fd = fd};
+#else
+#  error "You need to patch io_fd for this platform"
+#endif
+}
+
+srn_io_fd_result_t srn_fiber_socket(int domain, int type, int protocol) {
+#ifdef __linux__
+  return io_fd(socket(domain, type | SOCK_NONBLOCK | SOCK_CLOEXEC, protocol));
+#else
+#  error "You need to patch srn_fiber_socket for this platform"
+#endif
+}
+
+srn_error_t *srn_fiber_bind(int fd, const struct sockaddr *addr, socklen_t addrlen) {
+#ifdef __linux__
+  return io_status(bind(fd, addr, addrlen));
+#else
+#  error "You need to patch srn_fiber_bind for this platform"
+#endif
+}
+
+srn_error_t *srn_fiber_listen(int fd, int backlog) {
+#ifdef __linux__
+  return io_status(listen(fd, backlog));
+#else
+#  error "You need to patch srn_fiber_listen for this platform"
+#endif
+}
+
+srn_error_t *srn_fiber_close(int fd) {
+#ifdef __linux__
+  return io_status(close(fd));
+#else
+#  error "You need to patch srn_fiber_close for this platform"
+#endif
+}
+
+srn_error_t *srn_fiber_shutdown(int fd, int how) {
+#ifdef __linux__
+  return io_status(shutdown(fd, how));
+#else
+#  error "You need to patch srn_fiber_shutdown for this platform"
+#endif
+}
+
+srn_error_t *srn_fiber_getsockopt(int fd, int level, int optname, void *optval, socklen_t *optlen) {
+#ifdef __linux__
+  return io_status(getsockopt(fd, level, optname, optval, optlen));
+#else
+#  error "You need to patch srn_fiber_getsockopt for this platform"
+#endif
+}
+
+srn_error_t *
+srn_fiber_setsockopt(int fd, int level, int optname, const void *optval, socklen_t optlen) {
+#ifdef __linux__
+  return io_status(setsockopt(fd, level, optname, optval, optlen));
+#else
+#  error "You need to patch srn_fiber_setsockopt for this platform"
+#endif
+}
+
+srn_io_fd_result_t srn_fiber_open(const char *path, int flags, mode_t mode) {
+#ifdef __linux__
+  return io_fd(open(path, flags | O_CLOEXEC, mode));
+#else
+#  error "You need to patch srn_fiber_open for this platform"
+#endif
 }

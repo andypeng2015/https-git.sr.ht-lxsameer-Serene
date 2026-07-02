@@ -59,7 +59,7 @@
       X("io::fiber_pipe", test_io_fiber_pipe), X("io::fiber_drain", test_io_fiber_drain),    \
       X("io::fiber_file", test_io_fiber_file),                                               \
       X("io::fiber_accept_connect", test_io_fiber_accept_connect),                           \
-      X("io::fiber_dgram", test_io_fiber_dgram)
+      X("io::fiber_dgram", test_io_fiber_dgram), X("io::inline_helpers", test_io_inline_helpers)
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -1112,6 +1112,47 @@ static void test_io_fiber_dgram() {
   close(snd);
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
+}
+
+// The non-suspending helpers are plain syscall wrappers -- no reactor, no
+// scheduler. Build a loopback listener with them, exercise an error path, and
+// open a temp file, checking the null-or-error convention and the tag mapping.
+static void test_io_inline_helpers() {
+  srn_io_fd_result_t s = srn_fiber_socket(AF_INET, SOCK_STREAM, 0);
+  TEST_CHECK(!HAS_ERROR(s));
+  int lst = s.fd;
+
+  struct sockaddr_in a = {.sin_family = AF_INET};
+  a.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
+  TEST_CHECK(srn_fiber_bind(lst, (struct sockaddr *)&a, sizeof(a)) == nullptr);
+  TEST_CHECK(srn_fiber_listen(lst, 4) == nullptr);
+
+  int one = 1;
+  TEST_CHECK(srn_fiber_setsockopt(lst, SOL_SOCKET, SO_REUSEADDR, &one, sizeof(one)) == nullptr);
+  int got      = 0;
+  socklen_t gl = sizeof(got);
+  TEST_CHECK(srn_fiber_getsockopt(lst, SOL_SOCKET, SO_REUSEADDR, &got, &gl) == nullptr);
+
+  TEST_CHECK(srn_fiber_close(lst) == nullptr);
+  // Closing the now-stale descriptor fails with a bad-descriptor error.
+  srn_error_t *e = srn_fiber_close(lst);
+  TEST_CHECK(e != nullptr && e->tag == BAD_DESCRIPTOR);
+
+  // open() a real temp file through the helper, then a missing path.
+  char path[] = "/tmp/serene_io_helper_XXXXXX";
+  int tmp     = mkstemp(path);
+  TEST_ASSERT(tmp >= 0);
+  close(tmp);
+
+  srn_io_fd_result_t o = srn_fiber_open(path, O_RDONLY, 0);
+  TEST_CHECK(!HAS_ERROR(o));
+  if (!HAS_ERROR(o)) {
+    TEST_CHECK(srn_fiber_close(o.fd) == nullptr);
+  }
+  unlink(path);
+
+  srn_io_fd_result_t miss = srn_fiber_open("/tmp/serene_no_such_file_zzq", O_RDONLY, 0);
+  TEST_CHECK(HAS_ERROR(miss) && miss.maybe_error->tag == NOT_FOUND);
 }
 
 #endif // __linux__

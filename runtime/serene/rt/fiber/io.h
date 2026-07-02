@@ -21,29 +21,43 @@
 /** @file
  The fiber facing IO API: blocking looking calls a fiber uses to do IO.
 
- Each call builds a request, suspends the calling fiber, and hands the request
- to the reactor; the fiber resumes with the result once the operation completes.
- The calling worker is never blocked -- it runs other fibers while this one is
- parked. These are the fiber world replacements for the raw `read`/`write` and
- other similar IO related syscalls.
+ Each call builds a request, suspends the calling fiber, and hands the request to the reactor; the
+fiber resumes with the result once the operation completes. The calling worker is never blocked --
+it runs other fibers while this one is parked. These are the fiber world replacements for the raw
+`read`/`write` and other similar IO related syscalls.
 
- Each call returns a small per-op result which is a fallible value (see
- errors.h): `maybe_error` is null on success and carries the failure otherwise,
- so the success fields are meaningful only when there is no error. Calls with no
- value to report (connect, sleep) return `srn_error_t *` directly -- null on
- success.
+ Each call returns a small per-op result which is a fallible value (see errors.h): `maybe_error` is
+null on success and carries the failure otherwise, so the success fields are meaningful only when
+there is no error. Calls with no value to report (connect, sleep) return `srn_error_t *` directly --
+null on success.
 
- Constraints: a call must run on a fiber that is on a worker (it suspends the
- fiber, so there must be one). A pollable, non-blocking descriptor (socket,
- pipe, ...) goes through the reactor; a regular file is served by a synchronous
- syscall on the worker, since a readiness backend cannot poll it.
+ Constraints: a suspending call must run on a fiber that is on a worker (it suspends the fiber, so
+there must be one). A pollable, non-blocking descriptor (socket, pipe, ...) goes through the
+reactor; a regular file is served by a synchronous syscall on the worker, since a readiness backend
+cannot poll it.
+
+ At the end of this file there are a set of convenient non-suspending helpers (socket, bind, listen,
+close, shutdown, getsockopt, setsockopt, open): thin wrappers over the plain syscalls that share
+the same fallible result convention. They do not touch the reactor and may be called from any
+context. `socket` and `open` force `O_NONBLOCK`/`O_CLOEXEC` so a descriptor handed to the
+suspending calls above is always safe for the reactor.
 */
 
 #include <stddef.h>
 #include <stdint.h>
 #include <sys/socket.h>
+#include <sys/types.h>
 
 #include "serene/rt/errors.h"
+
+/**
+ * The result of an op that yields a descriptor (srn_fiber_socket, srn_fiber_open).
+ * On success `fd` is the descriptor; on failure `maybe_error` is set.
+ */
+typedef struct srn_io_fd_result_t {
+  ERROR_HEADER;
+  int fd;
+} srn_io_fd_result_t;
 
 /**
  * The result of a byte transfer op (read/write/sendto/recvmsg/sendmsg). On
@@ -153,3 +167,57 @@ srn_io_size_result_t srn_fiber_recvmsg(int fd, struct msghdr *msg, int flags);
  * `count` is the number of bytes sent. Must run on a fiber that is on a worker.
  */
 srn_io_size_result_t srn_fiber_sendmsg(int fd, const struct msghdr *msg, int flags);
+
+// ---------------------------------------------------------------------------
+// Non-suspending helpers
+// ---------------------------------------------------------------------------
+/**
+ * Create a socket, like `socket(2)`, additionally forcing `SOCK_NONBLOCK` and
+ * `SOCK_CLOEXEC` so the descriptor is safe to hand to the suspending calls (a
+ * blocking socket would stall the reactor thread). On success `fd` is the new
+ * descriptor.
+ */
+srn_io_fd_result_t srn_fiber_socket(int domain, int type, int protocol);
+
+/**
+ * Bind `fd` to `addr`/`addrlen`, like `bind(2)`. Returns null on success, or the
+ * error.
+ */
+srn_error_t *srn_fiber_bind(int fd, const struct sockaddr *addr, socklen_t addrlen);
+
+/**
+ * Mark `fd` as a listening socket with the given `backlog`, like `listen(2)`.
+ * Returns null on success, or the error.
+ */
+srn_error_t *srn_fiber_listen(int fd, int backlog);
+
+/**
+ * Close `fd`, like `close(2)`. Returns null on success, or the error.
+ */
+srn_error_t *srn_fiber_close(int fd);
+
+/**
+ * Shut down part or all of the connection on `fd` (`how` is `SHUT_RD`/`SHUT_WR`/
+ * `SHUT_RDWR`), like `shutdown(2)`. Returns null on success, or the error.
+ */
+srn_error_t *srn_fiber_shutdown(int fd, int how);
+
+/**
+ * Read a socket option into `optval`/`optlen`, like `getsockopt(2)`. Returns
+ * null on success, or the error.
+ */
+srn_error_t *srn_fiber_getsockopt(int fd, int level, int optname, void *optval, socklen_t *optlen);
+
+/**
+ * Set a socket option from `optval`/`optlen`, like `setsockopt(2)`. Returns null
+ * on success, or the error.
+ */
+srn_error_t *
+srn_fiber_setsockopt(int fd, int level, int optname, const void *optval, socklen_t optlen);
+
+/**
+ * Open `path`, like `open(2)`, additionally forcing `O_CLOEXEC`. `mode` applies
+ * only when `flags` includes `O_CREAT`. The open runs synchronously on the
+ * calling thread. On success `fd` is the new descriptor.
+ */
+srn_io_fd_result_t srn_fiber_open(const char *path, int flags, mode_t mode);

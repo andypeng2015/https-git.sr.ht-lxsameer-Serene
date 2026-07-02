@@ -110,6 +110,11 @@ static srn_error_t io_errors[] = {
   {TOO_MANY_OPEN_FILES, (char *)"too many open files"},
   {PERMISSION_DENIED, (char *)"permission denied"},
   {OUT_OF_MEMORY, (char *)"out of memory"},
+  {NOT_FOUND, (char *)"no such file or directory"},
+  {ALREADY_EXISTS, (char *)"file already exists"},
+  {IS_A_DIRECTORY, (char *)"is a directory"},
+  {NOT_A_DIRECTORY, (char *)"not a directory"},
+  {NO_SPACE, (char *)"no space left on device"},
   {UNKNOWN_IO_ERROR, (char *)"unknown IO error"},
 };
 

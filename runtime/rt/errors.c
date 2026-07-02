@@ -85,6 +85,16 @@ srn_error_tag_t srn_errno_to_tag(int errno_value, srn_error_tag_t default_tag) {
   case ENOMEM:
   case ENOBUFS:
     return OUT_OF_MEMORY;
+  case ENOENT:
+    return NOT_FOUND;
+  case EEXIST:
+    return ALREADY_EXISTS;
+  case EISDIR:
+    return IS_A_DIRECTORY;
+  case ENOTDIR:
+    return NOT_A_DIRECTORY;
+  case ENOSPC:
+    return NO_SPACE;
   default:
     return default_tag;
   }
