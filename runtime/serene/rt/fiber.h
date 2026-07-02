@@ -138,10 +138,12 @@ typedef struct srn_scheduler_t srn_scheduler_t;
 typedef struct srn_reactor_t srn_reactor_t;
 typedef size_t srn_worker_id_t;
 
-// What a fiber's entry produces, type-erased. It is an alias for `void *`, so
-// the fiber subsystem carries no dependency on the value model. A caller that
-// runs fibers over Serene values casts to and from its own type at the
-// boundary.
+/**
+ * What a fiber's entry produces, type-erased. It is an alias for `void *`, so
+ * the fiber subsystem carries no dependency on the value model. A caller that
+ * runs fibers over Serene values casts to and from its own type at the
+ * boundary.
+ */
 typedef void *srn_fiber_result_t;
 
 #define srn_fiber_get_scheduler_m(fiber) fiber->ctx->engine->scheduler
@@ -152,26 +154,30 @@ typedef void *srn_fiber_result_t;
 // it might be even a good idea to allocate a few stacks in advance on start
 // up. This ring should be per thread I think.
 
-/// Default size of every fiber stack. All fiber stacks share one size (see the
-/// subsystem overview), so this is a process-wide value, not a per-fiber one:
-/// the default here, eventually overridable through a CLI argument.
-///
-/// A fiber stack is fixed and cannot grow (see the fibers chapter), so the size
-/// must hold realistic call chains yet stay cheap to reserve in bulk. 128 KiB
-/// strikes that balance: deep enough for the runtime's C and JIT frames, while
-/// lazy page commit means a shallow fiber faults in only the one or two pages
-/// it touches and leaves the rest a virtual reservation. For scale, an OS
-/// thread stack is far too large to spawn fibers by the thousand, and a few KiB
-/// would overflow on modest nesting.
+/**
+ * Default size of every fiber stack. All fiber stacks share one size (see the
+ * subsystem overview), so this is a process-wide value, not a per-fiber one:
+ * the default here, eventually overridable through a CLI argument.
+ *
+ * A fiber stack is fixed and cannot grow (see the fibers chapter), so the size
+ * must hold realistic call chains yet stay cheap to reserve in bulk. 128 KiB
+ * strikes that balance: deep enough for the runtime's C and JIT frames, while
+ * lazy page commit means a shallow fiber faults in only the one or two pages
+ * it touches and leaves the rest a virtual reservation. For scale, an OS
+ * thread stack is far too large to spawn fibers by the thousand, and a few KiB
+ * would overflow on modest nesting.
+ */
 #define SRN_FIBER_DEFAULT_STACK_SIZE (128U * 1024U)
 
 // -----------------------------------------------------------------------------
 // Saved machine context
 // -----------------------------------------------------------------------------
-/// The saved context of a suspended fiber is a single word: its stack pointer
-/// at the moment it was switched away from. The callee-saved registers live on
-/// the fiber's own stack, pushed by srn_fiber_swap and popped when it is
-/// resumed.
+/**
+ * The saved context of a suspended fiber is a single word: its stack pointer
+ * at the moment it was switched away from. The callee-saved registers live on
+ * the fiber's own stack, pushed by srn_fiber_swap and popped when it is
+ * resumed.
+ */
 typedef struct srn_fiber_ctx_t {
   void *sp;
 } srn_fiber_ctx_t;
@@ -179,20 +185,22 @@ typedef struct srn_fiber_ctx_t {
 // -----------------------------------------------------------------------------
 // Stack
 // -----------------------------------------------------------------------------
-/// One stack per fiber, mapped with a guard page at the low end so an overflow
-/// faults deterministically instead of corrupting a neighbour.
-/// the layout is like:
-/////
-/// |... frames ...|... guard page ...|
-/// ^ start        ^ limit            ^ guard
-///
-/// It is a bit unintuitive to see the guard pointing at the end of the the
-/// region, but conventionally, the guard is an OS page and since the stack
-/// grows downward and allocations normally grow upward, guard is actually
-/// the address that OS (POSIX in this example) will return to us as the
-/// starting point of the memory region. Or to put it in different terms, we
-/// store the stack frames, starting from the end of the allocated memory for
-/// the region and move toward the start of the allocated memory.
+/**
+ * One stack per fiber, mapped with a guard page at the low end so an overflow
+ * faults deterministically instead of corrupting a neighbour.
+ * the layout is like:
+ *
+ * |... frames ...|... guard page ...|
+ * ^ start        ^ limit            ^ guard
+ *
+ * It is a bit unintuitive to see the guard pointing at the end of the the
+ * region, but conventionally, the guard is an OS page and since the stack
+ * grows downward and allocations normally grow upward, guard is actually
+ * the address that OS (POSIX in this example) will return to us as the
+ * starting point of the memory region. Or to put it in different terms, we
+ * store the stack frames, starting from the end of the allocated memory for
+ * the region and move toward the start of the allocated memory.
+ */
 typedef struct srn_fiber_stack_t {
   /// High end, stack pointer initialises to this address
   void *start;
