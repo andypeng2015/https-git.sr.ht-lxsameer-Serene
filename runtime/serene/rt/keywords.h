@@ -30,6 +30,5 @@ typedef struct srn_keyword_t {
   srn_string_t *name;
 } srn_keyword_t;
 
-[[gnu::nonnull(1, 3)]] srn_value_t *srn_keyword_make(srn_context_t *ctx,
-                                                     srn_metadata_t *metadata,
-                                                     const char *name);
+[[gnu::nonnull(1, 3)]]
+srn_value_t *srn_keyword_make(srn_context_t *ctx, srn_metadata_t *metadata, const char *name);

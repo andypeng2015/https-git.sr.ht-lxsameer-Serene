@@ -221,8 +221,8 @@ static void print_quoted_string(FILE *out, const char *s) {
 
 // Walk `body` and print each element with the given open/close brackets.
 // Elements are separated by a single space.
-static void print_seq_body(FILE *out, srn_context_t *ctx, const seq_t *body,
-                           char open, char close) {
+static void
+print_seq_body(FILE *out, srn_context_t *ctx, const seq_t *body, char open, char close) {
   fputc(open, out);
   for (size_t i = 0; i < body->len; i++) {
     if (i > 0) {

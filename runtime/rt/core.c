@@ -32,8 +32,8 @@ srn_value_t false_v            = {.type = VFalse};
 // are shared sentinels that must never be mutated. Make srn_value_make -- and
 // the value API it feeds -- return `const srn_value_t *` so the compiler
 // enforces that, instead of relying on callers to leave them alone.
-srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag,
-                            srn_metadata_t *metadata, void *payload) {
+srn_value_t *
+srn_value_make(srn_context_t *ctx, srn_value_tag_t tag, srn_metadata_t *metadata, void *payload) {
   PANIC_IF_NULL(ctx);
 
   switch (tag) {

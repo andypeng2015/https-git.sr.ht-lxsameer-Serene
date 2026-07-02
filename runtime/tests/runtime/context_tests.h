@@ -25,7 +25,7 @@
 
 #define CTX_TESTS(X)                     \
   X("context::make", test_context_make), \
-      X("context::ns_registeration", test_namespace_registeration)
+    X("context::ns_registeration", test_namespace_registeration)
 
 static void test_context_make() {
   MAKE_ENGINE(mm, engine);
@@ -42,7 +42,7 @@ static void test_namespace_registeration() {
   MAKE_CONTEXT(engine, ctx);
 
   srn_value_t *name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
-  srn_value_t *ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
+  srn_value_t *ns   = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
 
   TEST_CHECK(TYPE(ns) == VNamespace);
   srn_error_t *err = srn_context_register_namespace(ctx, AS_NS(ns));

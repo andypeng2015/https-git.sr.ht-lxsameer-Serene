@@ -32,8 +32,7 @@
 // NOLINTBEGIN(hicpp-sign*, performance-no-int*)
 srn_fiber_stack_t srn_fiber_stack_alloc(size_t size) {
   const size_t os_page_size = srn_mm_get_os_page_size();
-  const size_t desired_size =
-      size ? size : (size_t)SRN_FIBER_DEFAULT_STACK_SIZE;
+  const size_t desired_size = size ? size : (size_t)SRN_FIBER_DEFAULT_STACK_SIZE;
 
   // Round upto a multiple of PAGE size
   const size_t usable = (desired_size + os_page_size - 1) & ~(os_page_size - 1);
@@ -44,15 +43,15 @@ srn_fiber_stack_t srn_fiber_stack_alloc(size_t size) {
   // be the end of the stack for us. We could of used MAP_GROWSDOWN to
   // change the behaviour, but that causes the stack to grow, but we have
   // a fix stack.
-  void *end =
-      mmap(nullptr, total, PROT_READ | PROT_WRITE, STACK_FLAGS,
-           // according to the man page, for anonymous mode fd should be -1
-           -1,
-           // according to the man page, for anonymous mode offset should be 0
-           0);
+  void *end = mmap(
+    nullptr, total, PROT_READ | PROT_WRITE, STACK_FLAGS,
+    // according to the man page, for anonymous mode fd should be -1
+    -1,
+    // according to the man page, for anonymous mode offset should be 0
+    0
+  );
 
-  PANIC_IF(end == MAP_FAILED,
-           "Failed to allocate the stack for the fiber subsystem");
+  PANIC_IF(end == MAP_FAILED, "Failed to allocate the stack for the fiber subsystem");
 
   if (mprotect(end, os_page_size, PROT_NONE) == -1) {
     munmap(end, total);
@@ -62,8 +61,7 @@ srn_fiber_stack_t srn_fiber_stack_alloc(size_t size) {
   const uintptr_t start = (uintptr_t)end + (uintptr_t)total;
   const uintptr_t limit = (uintptr_t)end + (uintptr_t)os_page_size;
 
-  srn_fiber_stack_t stack = {
-      .start = (void *)start, .limit = (void *)limit, .guard = end};
+  srn_fiber_stack_t stack = {.start = (void *)start, .limit = (void *)limit, .guard = end};
   return stack;
 }
 

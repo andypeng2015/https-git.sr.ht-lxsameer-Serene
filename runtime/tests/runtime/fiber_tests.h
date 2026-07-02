@@ -24,21 +24,20 @@
 #include "base.h"
 #include "serene/rt/fiber.h"
 
-#define FIBER_TESTS(X)                                                        \
-  X("fiber::types", test_fiber_types), X("fiber::switch", test_fiber_switch), \
-      X("fiber::stack", test_fiber_stack),                                    \
-      X("fiber::sched::run", test_fiber_sched_run),                           \
-      X("fiber::sched::yield", test_fiber_sched_yield),                       \
-      X("fiber::sched::suspend", test_fiber_sched_suspend),                   \
-      X("fiber::sched::park_abort", test_fiber_sched_park_abort),             \
-      X("fiber::sched::registry", test_fiber_sched_registry),                 \
-      X("fiber::sched::double_wake", test_fiber_sched_double_wake),           \
-      X("fiber::sched::wait_for", test_fiber_sched_wait_for),                 \
-      X("fiber::sched::wait_for_done", test_fiber_sched_wait_for_done),       \
-      X("fiber::sched::wait_for_many", test_fiber_sched_wait_for_many),       \
-      X("fiber::sched::mt_run", test_fiber_sched_mt_run),                     \
-      X("fiber::sched::mt_yield", test_fiber_sched_mt_yield),                 \
-      X("fiber::sched::stop", test_fiber_sched_stop)
+#define FIBER_TESTS(X)                                                                 \
+  X("fiber::types", test_fiber_types), X("fiber::switch", test_fiber_switch),          \
+    X("fiber::stack", test_fiber_stack), X("fiber::sched::run", test_fiber_sched_run), \
+    X("fiber::sched::yield", test_fiber_sched_yield),                                  \
+    X("fiber::sched::suspend", test_fiber_sched_suspend),                              \
+    X("fiber::sched::park_abort", test_fiber_sched_park_abort),                        \
+    X("fiber::sched::registry", test_fiber_sched_registry),                            \
+    X("fiber::sched::double_wake", test_fiber_sched_double_wake),                      \
+    X("fiber::sched::wait_for", test_fiber_sched_wait_for),                            \
+    X("fiber::sched::wait_for_done", test_fiber_sched_wait_for_done),                  \
+    X("fiber::sched::wait_for_many", test_fiber_sched_wait_for_many),                  \
+    X("fiber::sched::mt_run", test_fiber_sched_mt_run),                                \
+    X("fiber::sched::mt_yield", test_fiber_sched_mt_yield),                            \
+    X("fiber::sched::stop", test_fiber_sched_stop)
 
 static void test_fiber_types() {
   // Smoke test: the public types exist and the build/test wiring works.
@@ -105,8 +104,7 @@ static void test_fiber_switch() {
   fiber_pp_worker       = (srn_fiber_t){};
   fiber_pp_worker.stack = worker_stack;
   fiber_pp_worker.state = SRN_FIBER_NEW;
-  srn_fiber_ctx_make(&fiber_pp_worker.fiber_ctx, worker_stack, fiber_pp_entry,
-                     nullptr);
+  srn_fiber_ctx_make(&fiber_pp_worker.fiber_ctx, worker_stack, fiber_pp_entry, nullptr);
 
   fiber_pp_ticks  = 0;
   fiber_pp_rounds = 5;
@@ -327,8 +325,7 @@ static void test_fiber_sched_registry() {
   srn_scheduler_t *sched = engine->scheduler;
   ASSERT_NOT_NULL(sched);
 
-  srn_fiber_t *stuck =
-      srn_fiber_make(ctx, sched, fiber_stuck_entry, nullptr, 0);
+  srn_fiber_t *stuck = srn_fiber_make(ctx, sched, fiber_stuck_entry, nullptr, 0);
   ASSERT_NOT_NULL(stuck);
 
   // Drains the ready queue. The stuck fiber suspends and is abandoned.
@@ -359,8 +356,7 @@ static bool fiber_dwake_park(srn_fiber_t *self, void *arg) {
   return true;
 }
 
-static srn_fiber_result_t fiber_dwake_consumer_entry(srn_context_t *ctx,
-                                                     void *arg) {
+static srn_fiber_result_t fiber_dwake_consumer_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   srn_fiber_suspend(fiber_dwake_park, nullptr);
@@ -368,8 +364,7 @@ static srn_fiber_result_t fiber_dwake_consumer_entry(srn_context_t *ctx,
   return &fiber_ok_value;
 }
 
-static srn_fiber_result_t fiber_dwake_producer_entry(srn_context_t *ctx,
-                                                     void *arg) {
+static srn_fiber_result_t fiber_dwake_producer_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   fiber_dwake_signalled = true;
@@ -433,8 +428,7 @@ static void test_fiber_sched_wait_for() {
   fiber_wf_seen = nullptr;
   // Waiter made first, so it runs and parks before the target finishes.
   (void)srn_fiber_make(ctx, sched, fiber_wf_waiter_entry, nullptr, 0);
-  fiber_wf_target =
-      srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
+  fiber_wf_target = srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
 
   srn_sched_run(sched, 1);
 
@@ -454,8 +448,7 @@ static void test_fiber_sched_wait_for_done() {
 
   fiber_wf_seen = nullptr;
   // Target made first, so it runs and finishes before the waiter runs.
-  fiber_wf_target =
-      srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
+  fiber_wf_target = srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
   (void)srn_fiber_make(ctx, sched, fiber_wf_waiter_entry, nullptr, 0);
 
   srn_sched_run(sched, 1);
@@ -470,8 +463,7 @@ static void test_fiber_sched_wait_for_done() {
 // them wake and read its result once it finishes.
 static int fiber_wf_woke;
 
-static srn_fiber_result_t fiber_wf_counting_waiter(srn_context_t *ctx,
-                                                   void *arg) {
+static srn_fiber_result_t fiber_wf_counting_waiter(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
   if (srn_fiber_wait_for(fiber_wf_target) == &fiber_wf_result) {
@@ -491,8 +483,7 @@ static void test_fiber_sched_wait_for_many() {
   (void)srn_fiber_make(ctx, sched, fiber_wf_counting_waiter, nullptr, 0);
   (void)srn_fiber_make(ctx, sched, fiber_wf_counting_waiter, nullptr, 0);
   (void)srn_fiber_make(ctx, sched, fiber_wf_counting_waiter, nullptr, 0);
-  fiber_wf_target =
-      srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
+  fiber_wf_target = srn_fiber_make(ctx, sched, fiber_wf_target_entry, nullptr, 0);
 
   srn_sched_run(sched, 1);
 
@@ -561,8 +552,7 @@ static void test_fiber_sched_mt_yield() {
   atomic_store(&fiber_mt_yield_counter, 0);
   enum { N = 64, ROUNDS = 8 };
   for (int i = 0; i < N; i++) {
-    (void)srn_fiber_make(ctx, sched, fiber_mt_yield_entry,
-                         (void *)(intptr_t)ROUNDS, 0);
+    (void)srn_fiber_make(ctx, sched, fiber_mt_yield_entry, (void *)(intptr_t)ROUNDS, 0);
   }
 
   srn_sched_run(sched, 4);

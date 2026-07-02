@@ -107,15 +107,16 @@ typedef struct srn_engine_t {
 /// Create the engine over `mm`, copying `config` (the runtime's knobs) into it.
 /// Pass `nullptr` for `config` to use the defaults. `config` is read only
 /// during the call, so the caller may pass a stack value.
-[[gnu::nonnull(1)]] srn_engine_t *
-srn_engine_make(srn_mm_t *mm, const srn_configuration_t *config);
-[[gnu::nonnull(1)]] void srn_engine_shutdown(srn_engine_t *engine);
+[[gnu::nonnull(1)]]
+srn_engine_t *srn_engine_make(srn_mm_t *mm, const srn_configuration_t *config);
+[[gnu::nonnull(1)]]
+void srn_engine_shutdown(srn_engine_t *engine);
 
 // -----------------------------------------------------------------------------
 // IDs
 // -----------------------------------------------------------------------------
-[[gnu::nonnull(1)]] srn_object_id_t
-srn_allocate_object_id(srn_engine_t *engine);
+[[gnu::nonnull(1)]]
+srn_object_id_t srn_allocate_object_id(srn_engine_t *engine);
 
 // -----------------------------------------------------------------------------
 // Hashing
@@ -132,7 +133,7 @@ srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len);
 /// srn_value_t* is returned. Otherwise the value is built, registered in the
 /// engine wide keyword table, and returned. This function is thread safe, via
 /// the `keywords_lock`.
-[[gnu::nonnull(1, 2)]] srn_value_t *
-srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata,
-                          const char *name);
+[[gnu::nonnull(1, 2)]]
+srn_value_t *
+srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata, const char *name);
 #endif

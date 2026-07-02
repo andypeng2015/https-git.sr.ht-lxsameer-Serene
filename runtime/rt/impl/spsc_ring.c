@@ -24,8 +24,7 @@
 #define MIN_MAG 2
 #define MAX_MAG MAX_POW2_EXP_FOR_UNSIGNED(SRN_SPSC_RING_CAP_TYPE)
 
-srn_spsc_ring_t *srn_spsc_ring_make(srn_context_t *ctx, size_t magnitude,
-                                    size_t elem_size) {
+srn_spsc_ring_t *srn_spsc_ring_make(srn_context_t *ctx, size_t magnitude, size_t elem_size) {
   PANIC_IF_NULL(ctx);
 
   // Capacity is `2 ^ magnitude`, so it is always a power of two and a slot
@@ -34,8 +33,7 @@ srn_spsc_ring_t *srn_spsc_ring_make(srn_context_t *ctx, size_t magnitude,
   // shift no longer fits `SRN_SPSC_RING_CAP_TYPE`. An out-of-range request
   // fails as a value carrying an error rather than aborting.
   if ((magnitude < MIN_MAG) || (magnitude > MAX_MAG)) {
-    return FAIL(ctx, srn_spsc_ring_t, WRONG_RANGE,
-                "Magnitude is not in the supported range.");
+    return FAIL(ctx, srn_spsc_ring_t, WRONG_RANGE, "Magnitude is not in the supported range.");
   }
 
   srn_spsc_ring_t *r = ALLOC(ctx, srn_spsc_ring_t);

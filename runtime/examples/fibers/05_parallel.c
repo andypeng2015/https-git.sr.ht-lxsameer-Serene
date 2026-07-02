@@ -64,8 +64,10 @@ int main(void) {
   srn_sched_run(sched, WORKER_COUNT);
 
   int counted = atomic_load(&total);
-  printf("counted %d (expected %d): %s\n", counted, FIBER_COUNT,
-         counted == FIBER_COUNT ? "all fibers ran" : "lost an update");
+  printf(
+    "counted %d (expected %d): %s\n", counted, FIBER_COUNT,
+    counted == FIBER_COUNT ? "all fibers ran" : "lost an update"
+  );
 
   srn_context_release(ctx);
   srn_engine_shutdown(engine);

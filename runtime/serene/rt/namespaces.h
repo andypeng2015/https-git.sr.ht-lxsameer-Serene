@@ -69,8 +69,7 @@ typedef struct srn_namespace_t {
 /// Creates a new namespace in the give context. The given context will NOT
 /// be the namespace's root context
 [[gnu::nonnull(1)]]
-srn_value_t *srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                                srn_string_t *name);
+srn_value_t *srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata, srn_string_t *name);
 
 /// Load the namespace from the filesystem by looking up the file
 /// in the filesystem, load the file into the src_buffer, parse

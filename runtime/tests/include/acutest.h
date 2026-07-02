@@ -32,7 +32,7 @@
  * including "acutest.h" manually. */
 #ifdef __cplusplus
 #  if (__cplusplus >= 199711L && !defined __cpp_exceptions) || \
-      ((defined(__GNUC__) || defined(__clang__)) && !defined __EXCEPTIONS)
+    ((defined(__GNUC__) || defined(__clang__)) && !defined __EXCEPTIONS)
 #    ifndef TEST_NO_EXCEPTIONS
 #      define TEST_NO_EXCEPTIONS
 #    endif
@@ -91,10 +91,8 @@
  *       TEST_CHECK(ptr->member2 > 200);
  *   }
  */
-#define TEST_CHECK_(cond, ...) \
-  acutest_check_(!!(cond), __FILE__, __LINE__, __VA_ARGS__)
-#define TEST_CHECK(cond) \
-  acutest_check_(!!(cond), __FILE__, __LINE__, "%s", #cond)
+#define TEST_CHECK_(cond, ...) acutest_check_(!!(cond), __FILE__, __LINE__, __VA_ARGS__)
+#define TEST_CHECK(cond)       acutest_check_(!!(cond), __FILE__, __LINE__, "%s", #cond)
 
 /* These macros are the same as TEST_CHECK_ and TEST_CHECK except that if the
  * condition fails, the currently executed unit test is immediately aborted.
@@ -138,22 +136,21 @@
  * If the function throws anything incompatible with ExpectedExceptionType
  * (or if it does not thrown an exception at all), the check fails.
  */
-#    define TEST_EXCEPTION(code, exctype)           \
-      do {                                          \
-        bool exc_ok_     = false;                   \
-        const char *msg_ = NULL;                    \
-        try {                                       \
-          code;                                     \
-          msg_ = "No exception thrown.";            \
-        } catch (exctype const &) {                 \
-          exc_ok_ = true;                           \
-        } catch (...) {                             \
-          msg_ = "Unexpected exception thrown.";    \
-        }                                           \
-        acutest_check_(exc_ok_, __FILE__, __LINE__, \
-                       #code " throws " #exctype);  \
-        if (msg_ != NULL)                           \
-          acutest_message_("%s", msg_);             \
+#    define TEST_EXCEPTION(code, exctype)                                       \
+      do {                                                                      \
+        bool exc_ok_     = false;                                               \
+        const char *msg_ = NULL;                                                \
+        try {                                                                   \
+          code;                                                                 \
+          msg_ = "No exception thrown.";                                        \
+        } catch (exctype const &) {                                             \
+          exc_ok_ = true;                                                       \
+        } catch (...) {                                                         \
+          msg_ = "Unexpected exception thrown.";                                \
+        }                                                                       \
+        acutest_check_(exc_ok_, __FILE__, __LINE__, #code " throws " #exctype); \
+        if (msg_ != NULL)                                                       \
+          acutest_message_("%s", msg_);                                         \
       } while (0)
 #    define TEST_EXCEPTION_(code, exctype, ...)                   \
       do {                                                        \
@@ -330,8 +327,7 @@ void acutest_abort_(void) ACUTEST_ATTRIBUTE_(noreturn);
 #  include <stdio.h>
 #  include <string.h>
 
-#  if defined(unix) || defined(__unix__) || defined(__unix) || \
-      defined(__APPLE__)
+#  if defined(unix) || defined(__unix__) || defined(__unix) || defined(__APPLE__)
 #    define ACUTEST_UNIX_ 1
 #    include <errno.h>
 #    include <libgen.h>
@@ -438,8 +434,9 @@ static int acutest_count_(enum acutest_state_ state) {
   int i, n;
 
   for (i = 0, n = 0; i < acutest_list_size_; i++) {
-    if (acutest_test_data_[i].state == state)
+    if (acutest_test_data_[i].state == state) {
       n++;
+    }
   }
 
   return n;
@@ -458,13 +455,9 @@ static LARGE_INTEGER acutest_timer_freq_;
 static acutest_timer_type_ acutest_timer_start_;
 static acutest_timer_type_ acutest_timer_end_;
 
-static void acutest_timer_init_(void) {
-  QueryPerformanceFrequency(&acutest_timer_freq_);
-}
+static void acutest_timer_init_(void) { QueryPerformanceFrequency(&acutest_timer_freq_); }
 
-static void acutest_timer_get_time_(LARGE_INTEGER *ts) {
-  QueryPerformanceCounter(ts);
-}
+static void acutest_timer_get_time_(LARGE_INTEGER *ts) { QueryPerformanceCounter(ts); }
 
 static double acutest_timer_diff_(LARGE_INTEGER start, LARGE_INTEGER end) {
   double duration = (double)(end.QuadPart - start.QuadPart);
@@ -473,8 +466,7 @@ static double acutest_timer_diff_(LARGE_INTEGER start, LARGE_INTEGER end) {
 }
 
 static void acutest_timer_print_diff_(void) {
-  printf("%.6lf secs",
-         acutest_timer_diff_(acutest_timer_start_, acutest_timer_end_));
+  printf("%.6lf secs", acutest_timer_diff_(acutest_timer_start_, acutest_timer_end_));
 }
 #  elif defined ACUTEST_HAS_POSIX_TIMER_
 static clockid_t acutest_timer_id_;
@@ -483,24 +475,21 @@ static acutest_timer_type_ acutest_timer_start_;
 static acutest_timer_type_ acutest_timer_end_;
 
 static void acutest_timer_init_(void) {
-  if (acutest_timer_ == 1)
+  if (acutest_timer_ == 1) {
     acutest_timer_id_ = CLOCK_MONOTONIC;
-  else if (acutest_timer_ == 2)
+  } else if (acutest_timer_ == 2) {
     acutest_timer_id_ = CLOCK_PROCESS_CPUTIME_ID;
+  }
 }
 
-static void acutest_timer_get_time_(struct timespec *ts) {
-  clock_gettime(acutest_timer_id_, ts);
-}
+static void acutest_timer_get_time_(struct timespec *ts) { clock_gettime(acutest_timer_id_, ts); }
 
 static double acutest_timer_diff_(struct timespec start, struct timespec end) {
-  return (double)(end.tv_sec - start.tv_sec) +
-         (double)(end.tv_nsec - start.tv_nsec) / 1e9;
+  return (double)(end.tv_sec - start.tv_sec) + (double)(end.tv_nsec - start.tv_nsec) / 1e9;
 }
 
 static void acutest_timer_print_diff_(void) {
-  printf("%.6lf secs",
-         acutest_timer_diff_(acutest_timer_start_, acutest_timer_end_));
+  printf("%.6lf secs", acutest_timer_diff_(acutest_timer_start_, acutest_timer_end_));
 }
 #  else
 typedef int acutest_timer_type_;
@@ -529,8 +518,8 @@ static void acutest_timer_print_diff_(void) {}
 #  define ACUTEST_COLOR_GREEN_INTENSIVE_   12
 #  define ACUTEST_COLOR_YELLOW_INTENSIVE_  13
 
-static int ACUTEST_ATTRIBUTE_(format(printf, 2, 3))
-    acutest_colored_printf_(int color, const char *fmt, ...) {
+static int
+ACUTEST_ATTRIBUTE_(format(printf, 2, 3)) acutest_colored_printf_(int color, const char *fmt, ...) {
   va_list args;
   char buffer[256];
   int n;
@@ -604,8 +593,7 @@ static int ACUTEST_ATTRIBUTE_(format(printf, 2, 3))
       attr = FOREGROUND_GREEN | FOREGROUND_INTENSITY;
       break;
     case ACUTEST_COLOR_DEFAULT_INTENSIVE_:
-      attr = FOREGROUND_BLUE | FOREGROUND_GREEN | FOREGROUND_RED |
-             FOREGROUND_INTENSITY;
+      attr = FOREGROUND_BLUE | FOREGROUND_GREEN | FOREGROUND_RED | FOREGROUND_INTENSITY;
       break;
     case ACUTEST_COLOR_YELLOW_INTENSIVE_:
       attr = FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY;
@@ -614,8 +602,9 @@ static int ACUTEST_ATTRIBUTE_(format(printf, 2, 3))
       attr = 0;
       break;
     }
-    if (attr != 0)
+    if (attr != 0) {
       SetConsoleTextAttribute(h, attr);
+    }
     n = printf("%s", buffer);
     SetConsoleTextAttribute(h, info.wAttributes);
     return n;
@@ -630,23 +619,26 @@ static const char *acutest_basename_(const char *path) {
   const char *name;
 
   name = strrchr(path, '/');
-  if (name != NULL)
+  if (name != NULL) {
     name++;
-  else
+  } else {
     name = path;
+  }
 
 #  ifdef ACUTEST_WIN_
   {
     const char *alt_name;
 
     alt_name = strrchr(path, '\\');
-    if (alt_name != NULL)
+    if (alt_name != NULL) {
       alt_name++;
-    else
+    } else {
       alt_name = path;
+    }
 
-    if (alt_name > name)
+    if (alt_name > name) {
       name = alt_name;
+    }
   }
 #  endif
 
@@ -656,18 +648,17 @@ static const char *acutest_basename_(const char *path) {
 static void acutest_begin_test_line_(const struct acutest_test_ *test) {
   if (!acutest_tap_) {
     if (acutest_verbose_level_ >= 3) {
-      acutest_colored_printf_(ACUTEST_COLOR_DEFAULT_INTENSIVE_, "Test %s:\n",
-                              test->name);
+      acutest_colored_printf_(ACUTEST_COLOR_DEFAULT_INTENSIVE_, "Test %s:\n", test->name);
       acutest_test_already_logged_++;
     } else if (acutest_verbose_level_ >= 1) {
       int n;
       char spaces[48];
 
-      n = acutest_colored_printf_(ACUTEST_COLOR_DEFAULT_INTENSIVE_,
-                                  "Test %s... ", test->name);
+      n = acutest_colored_printf_(ACUTEST_COLOR_DEFAULT_INTENSIVE_, "Test %s... ", test->name);
       memset(spaces, ' ', sizeof(spaces));
-      if (n < (int)sizeof(spaces))
+      if (n < (int)sizeof(spaces)) {
         printf("%.*s", (int)sizeof(spaces) - n, spaces);
+      }
     } else {
       acutest_test_already_logged_ = 1;
     }
@@ -676,12 +667,12 @@ static void acutest_begin_test_line_(const struct acutest_test_ *test) {
 
 static void acutest_finish_test_line_(enum acutest_state_ state) {
   if (acutest_tap_) {
-    printf("%s %d - %s%s\n",
-           (state == ACUTEST_STATE_SUCCESS || state == ACUTEST_STATE_SKIPPED)
-               ? "ok"
-               : "not ok",
-           acutest_current_index_ + 1, acutest_current_test_->name,
-           (state == ACUTEST_STATE_SKIPPED) ? " # SKIP" : "");
+    printf(
+      "%s %d - %s%s\n",
+      (state == ACUTEST_STATE_SUCCESS || state == ACUTEST_STATE_SKIPPED) ? "ok" : "not ok",
+      acutest_current_index_ + 1, acutest_current_test_->name,
+      (state == ACUTEST_STATE_SKIPPED) ? " # SKIP" : ""
+    );
 
     if (state == ACUTEST_STATE_SUCCESS && acutest_timer_) {
       printf("# Duration: ");
@@ -737,21 +728,22 @@ static void acutest_line_indent_(int level) {
   printf("%.*s", n, spaces);
 }
 
-void ACUTEST_ATTRIBUTE_(format(printf, 3, 4))
-    acutest_skip_(const char *file, int line, const char *fmt, ...) {
+void ACUTEST_ATTRIBUTE_(format(printf, 3, 4)) acutest_skip_(
+  const char *file, int line, const char *fmt, ...
+) {
   va_list args;
   size_t reason_len;
 
   va_start(args, fmt);
-  vsnprintf(acutest_test_skip_reason_, sizeof(acutest_test_skip_reason_), fmt,
-            args);
+  vsnprintf(acutest_test_skip_reason_, sizeof(acutest_test_skip_reason_), fmt, args);
   va_end(args);
   acutest_test_skip_reason_[sizeof(acutest_test_skip_reason_) - 1] = '\0';
 
   /* Remove final dot, if provided; that collides with our other logic. */
   reason_len = strlen(acutest_test_skip_reason_);
-  if (acutest_test_skip_reason_[reason_len - 1] == '.')
+  if (acutest_test_skip_reason_[reason_len - 1] == '.') {
     acutest_test_skip_reason_[reason_len - 1] = '\0';
+  }
 
   if (acutest_test_check_count_ > 0) {
     acutest_check_(0, file, line, "Cannot skip, already performed some checks");
@@ -762,8 +754,9 @@ void ACUTEST_ATTRIBUTE_(format(printf, 3, 4))
     const char *result_str = "skipped";
     int result_color       = ACUTEST_COLOR_YELLOW_;
 
-    if (!acutest_test_already_logged_ && acutest_current_test_ != NULL)
+    if (!acutest_test_already_logged_ && acutest_current_test_ != NULL) {
       acutest_finish_test_line_(ACUTEST_STATE_SKIPPED);
+    }
     acutest_test_already_logged_++;
 
     acutest_line_indent_(1);
@@ -782,8 +775,9 @@ void ACUTEST_ATTRIBUTE_(format(printf, 3, 4))
   acutest_test_skip_count_++;
 }
 
-int ACUTEST_ATTRIBUTE_(format(printf, 4, 5))
-    acutest_check_(int cond, const char *file, int line, const char *fmt, ...) {
+int ACUTEST_ATTRIBUTE_(format(printf, 4, 5)) acutest_check_(
+  int cond, const char *file, int line, const char *fmt, ...
+) {
   const char *result_str;
   int result_color;
   int verbose_level;
@@ -801,8 +795,9 @@ int ACUTEST_ATTRIBUTE_(format(printf, 4, 5))
     result_color  = ACUTEST_COLOR_GREEN_;
     verbose_level = 3;
   } else {
-    if (!acutest_test_already_logged_ && acutest_current_test_ != NULL)
+    if (!acutest_test_already_logged_ && acutest_current_test_ != NULL) {
       acutest_finish_test_line_(ACUTEST_STATE_FAILED);
+    }
 
     acutest_test_failures_++;
     acutest_test_already_logged_++;
@@ -817,8 +812,7 @@ int ACUTEST_ATTRIBUTE_(format(printf, 4, 5))
 
     if (!acutest_case_already_logged_ && acutest_case_name_[0]) {
       acutest_line_indent_(1);
-      acutest_colored_printf_(ACUTEST_COLOR_DEFAULT_INTENSIVE_, "Case %s:\n",
-                              acutest_case_name_);
+      acutest_colored_printf_(ACUTEST_COLOR_DEFAULT_INTENSIVE_, "Case %s:\n", acutest_case_name_);
       acutest_test_already_logged_++;
       acutest_case_already_logged_++;
     }
@@ -846,20 +840,21 @@ skip_check:
   return !acutest_cond_failed_;
 }
 
-void ACUTEST_ATTRIBUTE_(format(printf, 1, 2))
-    acutest_case_(const char *fmt, ...) {
+void ACUTEST_ATTRIBUTE_(format(printf, 1, 2)) acutest_case_(const char *fmt, ...) {
   va_list args;
 
-  if (acutest_verbose_level_ < 2)
+  if (acutest_verbose_level_ < 2) {
     return;
+  }
 
   if (acutest_case_name_[0]) {
     acutest_case_already_logged_ = 0;
     acutest_case_name_[0]        = '\0';
   }
 
-  if (fmt == NULL)
+  if (fmt == NULL) {
     return;
+  }
 
   va_start(args, fmt);
   vsnprintf(acutest_case_name_, sizeof(acutest_case_name_) - 1, fmt, args);
@@ -868,27 +863,27 @@ void ACUTEST_ATTRIBUTE_(format(printf, 1, 2))
 
   if (acutest_verbose_level_ >= 3) {
     acutest_line_indent_(1);
-    acutest_colored_printf_(ACUTEST_COLOR_DEFAULT_INTENSIVE_, "Case %s:\n",
-                            acutest_case_name_);
+    acutest_colored_printf_(ACUTEST_COLOR_DEFAULT_INTENSIVE_, "Case %s:\n", acutest_case_name_);
     acutest_test_already_logged_++;
     acutest_case_already_logged_++;
   }
 }
 
-void ACUTEST_ATTRIBUTE_(format(printf, 1, 2))
-    acutest_message_(const char *fmt, ...) {
+void ACUTEST_ATTRIBUTE_(format(printf, 1, 2)) acutest_message_(const char *fmt, ...) {
   char buffer[TEST_MSG_MAXSIZE];
   char *line_beg;
   char *line_end;
   va_list args;
 
-  if (acutest_verbose_level_ < 2)
+  if (acutest_verbose_level_ < 2) {
     return;
+  }
 
   /* We allow extra message only when something is already wrong in the
    * current test. */
-  if (acutest_current_test_ == NULL || !acutest_cond_failed_)
+  if (acutest_current_test_ == NULL || !acutest_cond_failed_) {
     return;
+  }
 
   va_start(args, fmt);
   vsnprintf(buffer, TEST_MSG_MAXSIZE, fmt, args);
@@ -898,8 +893,9 @@ void ACUTEST_ATTRIBUTE_(format(printf, 1, 2))
   line_beg = buffer;
   while (1) {
     line_end = strchr(line_beg, '\n');
-    if (line_end == NULL)
+    if (line_end == NULL) {
       break;
+    }
     acutest_line_indent_(acutest_case_name_[0] ? 3 : 2);
     printf("%.*s\n", (int)(line_end - line_beg), line_beg);
     line_beg = line_end + 1;
@@ -915,13 +911,15 @@ void acutest_dump_(const char *title, const void *addr, size_t size) {
   size_t line_beg;
   size_t truncate = 0;
 
-  if (acutest_verbose_level_ < 2)
+  if (acutest_verbose_level_ < 2) {
     return;
+  }
 
   /* We allow extra message only when something is already wrong in the
    * current test. */
-  if (acutest_current_test_ == NULL || !acutest_cond_failed_)
+  if (acutest_current_test_ == NULL || !acutest_cond_failed_) {
     return;
+  }
 
   if (size > TEST_DUMP_MAXSIZE) {
     truncate = size - TEST_DUMP_MAXSIZE;
@@ -938,19 +936,21 @@ void acutest_dump_(const char *title, const void *addr, size_t size) {
     acutest_line_indent_(acutest_case_name_[0] ? 4 : 3);
     printf("%08lx: ", (unsigned long)line_beg);
     for (off = line_beg; off < line_end; off++) {
-      if (off < size)
+      if (off < size) {
         printf(" %02x", ((const unsigned char *)addr)[off]);
-      else
+      } else {
         printf("   ");
+      }
     }
 
     printf("  ");
     for (off = line_beg; off < line_end; off++) {
       unsigned char byte = ((const unsigned char *)addr)[off];
-      if (off < size)
+      if (off < size) {
         printf("%c", (iscntrl(byte) ? '.' : byte));
-      else
+      } else {
         break;
+      }
     }
 
     printf("\n");
@@ -986,8 +986,9 @@ void acutest_abort_(void) {
   if (acutest_abort_has_jmp_buf_) {
     longjmp(acutest_abort_jmp_buf_, 1);
   } else {
-    if (acutest_current_test_ != NULL)
+    if (acutest_current_test_ != NULL) {
       acutest_fini_(acutest_current_test_->name);
+    }
     fflush(stdout);
     fflush(stderr);
     acutest_exit_(ACUTEST_STATE_FAILED);
@@ -998,8 +999,9 @@ static void acutest_list_names_(void) {
   const struct acutest_test_ *test;
 
   printf("Unit tests:\n");
-  for (test = &acutest_list_[0]; test->func != NULL; test++)
+  for (test = &acutest_list_[0]; test->func != NULL; test++) {
     printf("  %s\n", test->name);
+  }
 }
 
 static int acutest_name_contains_word_(const char *name, const char *pattern) {
@@ -1011,14 +1013,13 @@ static int acutest_name_contains_word_(const char *name, const char *pattern) {
 
   substr = strstr(name, pattern);
   while (substr != NULL) {
-    int starts_on_word_boundary =
-        (substr == name || strchr(word_delim, substr[-1]) != NULL);
+    int starts_on_word_boundary = (substr == name || strchr(word_delim, substr[-1]) != NULL);
     int ends_on_word_boundary =
-        (substr[pattern_len] == '\0' ||
-         strchr(word_delim, substr[pattern_len]) != NULL);
+      (substr[pattern_len] == '\0' || strchr(word_delim, substr[pattern_len]) != NULL);
 
-    if (starts_on_word_boundary && ends_on_word_boundary)
+    if (starts_on_word_boundary && ends_on_word_boundary) {
       return 1;
+    }
 
     substr = strstr(substr + 1, pattern);
   }
@@ -1038,8 +1039,9 @@ static int acutest_select_(const char *pattern) {
       break;
     }
   }
-  if (n > 0)
+  if (n > 0) {
     return n;
+  }
 
   /* Try word match. */
   for (i = 0; i < acutest_list_size_; i++) {
@@ -1048,8 +1050,9 @@ static int acutest_select_(const char *pattern) {
       n++;
     }
   }
-  if (n > 0)
+  if (n > 0) {
     return n;
+  }
 
   /* Try relaxed match. */
   for (i = 0; i < acutest_list_size_; i++) {
@@ -1065,17 +1068,18 @@ static int acutest_select_(const char *pattern) {
 /* Called if anything goes bad in Acutest, or if the unit test ends in other
  * way then by normal returning from its function (e.g. exception or some
  * abnormal child process termination). */
-static void ACUTEST_ATTRIBUTE_(format(printf, 1, 2))
-    acutest_error_(const char *fmt, ...) {
-  if (acutest_verbose_level_ == 0)
+static void ACUTEST_ATTRIBUTE_(format(printf, 1, 2)) acutest_error_(const char *fmt, ...) {
+  if (acutest_verbose_level_ == 0) {
     return;
+  }
 
   if (acutest_verbose_level_ >= 2) {
     va_list args;
 
     acutest_line_indent_(1);
-    if (acutest_verbose_level_ >= 3)
+    if (acutest_verbose_level_ >= 3) {
       acutest_colored_printf_(ACUTEST_COLOR_RED_INTENSIVE_, "ERROR: ");
+    }
     va_start(args, fmt);
     vprintf(fmt, args);
     va_end(args);
@@ -1088,8 +1092,7 @@ static void ACUTEST_ATTRIBUTE_(format(printf, 1, 2))
 }
 
 /* Call directly the given test unit function. */
-static enum acutest_state_ acutest_do_run_(const struct acutest_test_ *test,
-                                           int index) {
+static enum acutest_state_ acutest_do_run_(const struct acutest_test_ *test, int index) {
   enum acutest_state_ state = ACUTEST_STATE_FAILED;
 
   acutest_current_test_        = test;
@@ -1114,8 +1117,9 @@ static enum acutest_state_ acutest_do_run_(const struct acutest_test_ *test,
 
     if (!acutest_worker_) {
       acutest_abort_has_jmp_buf_ = 1;
-      if (setjmp(acutest_abort_jmp_buf_) != 0)
+      if (setjmp(acutest_abort_jmp_buf_) != 0) {
         goto aborted;
+      }
     }
 
     acutest_timer_get_time_(&acutest_timer_start_);
@@ -1125,15 +1129,17 @@ static enum acutest_state_ acutest_do_run_(const struct acutest_test_ *test,
     acutest_abort_has_jmp_buf_ = 0;
     acutest_timer_get_time_(&acutest_timer_end_);
 
-    if (acutest_test_failures_ > 0)
+    if (acutest_test_failures_ > 0) {
       state = ACUTEST_STATE_FAILED;
-    else if (acutest_test_skip_count_ > 0)
+    } else if (acutest_test_skip_count_ > 0) {
       state = ACUTEST_STATE_SKIPPED;
-    else
+    } else {
       state = ACUTEST_STATE_SUCCESS;
+    }
 
-    if (!acutest_test_already_logged_)
+    if (!acutest_test_already_logged_) {
       acutest_finish_test_line_(state);
+    }
 
     if (acutest_verbose_level_ >= 3) {
       acutest_line_indent_(1);
@@ -1157,9 +1163,10 @@ static enum acutest_state_ acutest_do_run_(const struct acutest_test_ *test,
 
       default:
         acutest_colored_printf_(ACUTEST_COLOR_RED_INTENSIVE_, "FAILED: ");
-        printf("%d condition%s %s failed.\n", acutest_test_failures_,
-               (acutest_test_failures_ == 1) ? "" : "s",
-               (acutest_test_failures_ == 1) ? "has" : "have");
+        printf(
+          "%d condition%s %s failed.\n", acutest_test_failures_,
+          (acutest_test_failures_ == 1) ? "" : "s", (acutest_test_failures_ == 1) ? "has" : "have"
+        );
         break;
       }
       printf("\n");
@@ -1170,8 +1177,9 @@ static enum acutest_state_ acutest_do_run_(const struct acutest_test_ *test,
   } catch (std::exception &e) {
     const char *what = e.what();
     acutest_check_(0, NULL, 0, "Threw std::exception");
-    if (what != NULL)
+    if (what != NULL) {
       acutest_message_("std::exception::what(): %s", what);
+    }
 
     if (acutest_verbose_level_ >= 3) {
       acutest_line_indent_(1);
@@ -1200,8 +1208,7 @@ static enum acutest_state_ acutest_do_run_(const struct acutest_test_ *test,
 /* Trigger the unit test. If possible (and not suppressed) it starts a child
  * process who calls acutest_do_run_(), otherwise it calls acutest_do_run_()
  * directly. */
-static void acutest_run_(const struct acutest_test_ *test, int index,
-                         int master_index) {
+static void acutest_run_(const struct acutest_test_ *test, int index, int master_index) {
   enum acutest_state_ state = ACUTEST_STATE_FAILED;
   acutest_timer_type_ start, end;
 
@@ -1281,16 +1288,18 @@ static void acutest_run_(const struct acutest_test_ *test, int index,
 
     /* Windows has no fork(). So we propagate all info into the child
      * through a command line arguments. */
-    snprintf(buffer, sizeof(buffer),
-             "%s --worker=%d %s --no-exec --no-summary %s --verbose=%d "
-             "--color=%s -- \"%s\"",
-             acutest_argv0_, index, acutest_timer_ ? "--time" : "",
-             acutest_tap_ ? "--tap" : "", acutest_verbose_level_,
-             acutest_colorize_ ? "always" : "never", test->name);
+    snprintf(
+      buffer, sizeof(buffer),
+      "%s --worker=%d %s --no-exec --no-summary %s --verbose=%d "
+      "--color=%s -- \"%s\"",
+      acutest_argv0_, index, acutest_timer_ ? "--time" : "", acutest_tap_ ? "--tap" : "",
+      acutest_verbose_level_, acutest_colorize_ ? "always" : "never", test->name
+    );
     memset(&startupInfo, 0, sizeof(startupInfo));
     startupInfo.cb = sizeof(STARTUPINFO);
-    if (CreateProcessA(NULL, buffer, NULL, NULL, FALSE, 0, NULL, NULL,
-                       &startupInfo, &processInfo)) {
+    if (
+      CreateProcessA(NULL, buffer, NULL, NULL, FALSE, 0, NULL, NULL, &startupInfo, &processInfo)
+    ) {
       WaitForSingleObject(processInfo.hProcess, INFINITE);
       GetExitCodeProcess(processInfo.hProcess, &exitCode);
       CloseHandle(processInfo.hThread);
@@ -1316,8 +1325,7 @@ static void acutest_run_(const struct acutest_test_ *test, int index,
         break;
       }
     } else {
-      acutest_error_("Cannot create unit test subprocess [%ld].",
-                     GetLastError());
+      acutest_error_("Cannot create unit test subprocess [%ld].", GetLastError());
     }
 
 #  else
@@ -1343,10 +1351,8 @@ static void acutest_run_(const struct acutest_test_ *test, int index,
 /* Callback for SEH events. */
 static LONG CALLBACK acutest_seh_exception_filter_(EXCEPTION_POINTERS *ptrs) {
   acutest_check_(0, NULL, 0, "Unhandled SEH exception");
-  acutest_message_("Exception code:    0x%08lx",
-                   ptrs->ExceptionRecord->ExceptionCode);
-  acutest_message_("Exception address: 0x%p",
-                   ptrs->ExceptionRecord->ExceptionAddress);
+  acutest_message_("Exception code:    0x%08lx", ptrs->ExceptionRecord->ExceptionCode);
+  acutest_message_("Exception address: 0x%p", ptrs->ExceptionRecord->ExceptionAddress);
 
   fflush(stdout);
   fflush(stderr);
@@ -1371,16 +1377,18 @@ typedef struct acutest_test_CMDLINE_OPTION_ {
 } ACUTEST_CMDLINE_OPTION_;
 
 static int acutest_cmdline_handle_short_opt_group_(
-    const ACUTEST_CMDLINE_OPTION_ *options, const char *arggroup,
-    int (*callback)(int /*optval*/, const char * /*arg*/)) {
+  const ACUTEST_CMDLINE_OPTION_ *options, const char *arggroup,
+  int (*callback)(int /*optval*/, const char * /*arg*/)
+) {
   const ACUTEST_CMDLINE_OPTION_ *opt;
   int i;
   int ret = 0;
 
   for (i = 0; arggroup[i] != '\0'; i++) {
     for (opt = options; opt->id != 0; opt++) {
-      if (arggroup[i] == opt->shortname)
+      if (arggroup[i] == opt->shortname) {
         break;
+      }
     }
 
     if (opt->id != 0 && !(opt->flags & ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_)) {
@@ -1391,13 +1399,15 @@ static int acutest_cmdline_handle_short_opt_group_(
       badoptname[0] = '-';
       badoptname[1] = arggroup[i];
       badoptname[2] = '\0';
-      ret           = callback((opt->id != 0 ? ACUTEST_CMDLINE_OPTID_MISSINGARG_
-                                             : ACUTEST_CMDLINE_OPTID_UNKNOWN_),
-                               badoptname);
+      ret           = callback(
+        (opt->id != 0 ? ACUTEST_CMDLINE_OPTID_MISSINGARG_ : ACUTEST_CMDLINE_OPTID_UNKNOWN_),
+        badoptname
+      );
     }
 
-    if (ret != 0)
+    if (ret != 0) {
       break;
+    }
   }
 
   return ret;
@@ -1405,10 +1415,10 @@ static int acutest_cmdline_handle_short_opt_group_(
 
 #  define ACUTEST_CMDLINE_AUXBUF_SIZE_ 32
 
-static int acutest_cmdline_read_(const ACUTEST_CMDLINE_OPTION_ *options,
-                                 int argc, char **argv,
-                                 int (*callback)(int /*optval*/,
-                                                 const char * /*arg*/)) {
+static int acutest_cmdline_read_(
+  const ACUTEST_CMDLINE_OPTION_ *options, int argc, char **argv,
+  int (*callback)(int /*optval*/, const char * /*arg*/)
+) {
 
   const ACUTEST_CMDLINE_OPTION_ *opt;
   char auxbuf[ACUTEST_CMDLINE_AUXBUF_SIZE_ + 1];
@@ -1436,15 +1446,18 @@ static int acutest_cmdline_read_(const ACUTEST_CMDLINE_OPTION_ *options,
             /* Regular long option. */
             if (argv[i][2 + len] == '\0') {
               /* with no argument provided. */
-              if (!(opt->flags & ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_))
+              if (!(opt->flags & ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_)) {
                 ret = callback(opt->id, NULL);
-              else
+              } else {
                 ret = callback(ACUTEST_CMDLINE_OPTID_MISSINGARG_, argv[i]);
+              }
               break;
             } else if (argv[i][2 + len] == '=') {
               /* with an argument provided. */
-              if (opt->flags & (ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_ |
-                                ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_)) {
+              if (
+                opt->flags &
+                (ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_ | ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_)
+              ) {
                 ret = callback(opt->id, argv[i] + 2 + len + 1);
               } else {
                 snprintf(auxbuf, sizeof(auxbuf), "--%s", opt->longname);
@@ -1459,21 +1472,22 @@ static int acutest_cmdline_read_(const ACUTEST_CMDLINE_OPTION_ *options,
           if (argv[i][1] == opt->shortname) {
             /* Regular short option. */
             if (opt->flags & ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_) {
-              if (argv[i][2] != '\0')
+              if (argv[i][2] != '\0') {
                 ret = callback(opt->id, argv[i] + 2);
-              else if (i + 1 < argc)
+              } else if (i + 1 < argc) {
                 ret = callback(opt->id, argv[++i]);
-              else
+              } else {
                 ret = callback(ACUTEST_CMDLINE_OPTID_MISSINGARG_, argv[i]);
+              }
               break;
             } else {
               ret = callback(opt->id, NULL);
 
               /* There might be more (argument-less) short options
                * grouped together. */
-              if (ret == 0 && argv[i][2] != '\0')
-                ret = acutest_cmdline_handle_short_opt_group_(
-                    options, argv[i] + 2, callback);
+              if (ret == 0 && argv[i][2] != '\0') {
+                ret = acutest_cmdline_handle_short_opt_group_(options, argv[i] + 2, callback);
+              }
               break;
             }
           }
@@ -1493,8 +1507,9 @@ static int acutest_cmdline_read_(const ACUTEST_CMDLINE_OPTION_ *options,
             char *assignment = strchr(badoptname, '=');
             if (assignment != NULL) {
               size_t len = (size_t)(assignment - badoptname);
-              if (len > ACUTEST_CMDLINE_AUXBUF_SIZE_)
+              if (len > ACUTEST_CMDLINE_AUXBUF_SIZE_) {
                 len = ACUTEST_CMDLINE_AUXBUF_SIZE_;
+              }
               strncpy(auxbuf, badoptname, len);
               auxbuf[len] = '\0';
               badoptname  = auxbuf;
@@ -1506,8 +1521,9 @@ static int acutest_cmdline_read_(const ACUTEST_CMDLINE_OPTION_ *options,
       }
     }
 
-    if (ret != 0)
+    if (ret != 0) {
       return ret;
+    }
     i++;
   }
 
@@ -1517,19 +1533,23 @@ static int acutest_cmdline_read_(const ACUTEST_CMDLINE_OPTION_ *options,
 static void acutest_help_(void) {
   printf("Usage: %s [options] [test...]\n", acutest_argv0_);
   printf("\n");
-  printf("Run the specified unit tests; or if the option '--exclude' is used, "
-         "run all\n");
-  printf("tests in the suite but those listed.  By default, if no tests are "
-         "specified\n");
+  printf(
+    "Run the specified unit tests; or if the option '--exclude' is used, "
+    "run all\n"
+  );
+  printf(
+    "tests in the suite but those listed.  By default, if no tests are "
+    "specified\n"
+  );
   printf("on the command line, all unit tests in the suite are run.\n");
   printf("\n");
   printf("Options:\n");
+  printf("  -X, --exclude         Execute all unit tests but the listed ones\n");
   printf(
-      "  -X, --exclude         Execute all unit tests but the listed ones\n");
-  printf("      --exec[=WHEN]     If supported, execute unit tests as child "
-         "processes\n");
-  printf(
-      "                          (WHEN is one of 'auto', 'always', 'never')\n");
+    "      --exec[=WHEN]     If supported, execute unit tests as child "
+    "processes\n"
+  );
+  printf("                          (WHEN is one of 'auto', 'always', 'never')\n");
   printf("  -E, --no-exec         Same as --exec=never\n");
 #  if defined ACUTEST_WIN_
   printf("  -t, --time            Measure test duration\n");
@@ -1546,16 +1566,21 @@ static void acutest_help_(void) {
   printf("  -v, --verbose         Make output more verbose\n");
   printf("      --verbose=LEVEL   Set verbose level to LEVEL:\n");
   printf("                          0 ... Be silent\n");
-  printf("                          1 ... Output one line per test (and "
-         "summary)\n");
-  printf("                          2 ... As 1 and failed conditions (this is "
-         "default)\n");
-  printf("                          3 ... As 1 and all conditions (and "
-         "extended summary)\n");
+  printf(
+    "                          1 ... Output one line per test (and "
+    "summary)\n"
+  );
+  printf(
+    "                          2 ... As 1 and failed conditions (this is "
+    "default)\n"
+  );
+  printf(
+    "                          3 ... As 1 and all conditions (and "
+    "extended summary)\n"
+  );
   printf("  -q, --quiet           Same as --verbose=0\n");
   printf("      --color[=WHEN]    Enable colorized output\n");
-  printf(
-      "                          (WHEN is one of 'auto', 'always', 'never')\n");
+  printf("                          (WHEN is one of 'auto', 'always', 'never')\n");
   printf("      --no-color        Same as --color=never\n");
   printf("  -h, --help            Display this help and exit\n");
 
@@ -1566,29 +1591,29 @@ static void acutest_help_(void) {
 }
 
 static const ACUTEST_CMDLINE_OPTION_ acutest_cmdline_options_[] = {
-    {'X', "exclude", 'X', 0},
-    {'s', "skip", 'X', 0}, /* kept for compatibility, use --exclude instead */
-    {0, "exec", 'e', ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_},
-    {'E', "no-exec", 'E', 0},
+  {'X', "exclude", 'X', 0},
+  {'s', "skip", 'X', 0}, /* kept for compatibility, use --exclude instead */
+  {0, "exec", 'e', ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_},
+  {'E', "no-exec", 'E', 0},
 #  if defined ACUTEST_WIN_
-    {'t', "time", 't', 0},
-    {0, "timer", 't', 0}, /* kept for compatibility */
+  {'t', "time", 't', 0},
+  {0, "timer", 't', 0}, /* kept for compatibility */
 #  elif defined ACUTEST_HAS_POSIX_TIMER_
-    {'t', "time", 't', ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_},
-    {0, "timer", 't',
-     ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_}, /* kept for compatibility */
+  {'t', "time", 't', ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_},
+  {0, "timer", 't', ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_}, /* kept for compatibility */
 #  endif
-    {0, "no-summary", 'S', 0},
-    {0, "tap", 'T', 0},
-    {'l', "list", 'l', 0},
-    {'v', "verbose", 'v', ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_},
-    {'q', "quiet", 'q', 0},
-    {0, "color", 'c', ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_},
-    {0, "no-color", 'C', 0},
-    {'h', "help", 'h', 0},
-    {0, "worker", 'w', ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_}, /* internal */
-    {'x', "xml-output", 'x', ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_},
-    {0, NULL, 0, 0}};
+  {0, "no-summary", 'S', 0},
+  {0, "tap", 'T', 0},
+  {'l', "list", 'l', 0},
+  {'v', "verbose", 'v', ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_},
+  {'q', "quiet", 'q', 0},
+  {0, "color", 'c', ACUTEST_CMDLINE_OPTFLAG_OPTIONALARG_},
+  {0, "no-color", 'C', 0},
+  {'h', "help", 'h', 0},
+  {0, "worker", 'w', ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_}, /* internal */
+  {'x', "xml-output", 'x', ACUTEST_CMDLINE_OPTFLAG_REQUIREDARG_},
+  {0, NULL, 0, 0}
+};
 
 static int acutest_cmdline_callback_(int id, const char *arg) {
   switch (id) {
@@ -1604,10 +1629,8 @@ static int acutest_cmdline_callback_(int id, const char *arg) {
     } else if (strcmp(arg, "auto") == 0) {
       /*noop*/
     } else {
-      fprintf(stderr, "%s: Unrecognized argument '%s' for option --exec.\n",
-              acutest_argv0_, arg);
-      fprintf(stderr, "Try '%s --help' for more information.\n",
-              acutest_argv0_);
+      fprintf(stderr, "%s: Unrecognized argument '%s' for option --exec.\n", acutest_argv0_, arg);
+      fprintf(stderr, "Try '%s --help' for more information.\n", acutest_argv0_);
       acutest_exit_(2);
     }
     break;
@@ -1625,10 +1648,8 @@ static int acutest_cmdline_callback_(int id, const char *arg) {
       acutest_timer_ = 2;
 #    endif
     } else {
-      fprintf(stderr, "%s: Unrecognized argument '%s' for option --time.\n",
-              acutest_argv0_, arg);
-      fprintf(stderr, "Try '%s --help' for more information.\n",
-              acutest_argv0_);
+      fprintf(stderr, "%s: Unrecognized argument '%s' for option --time.\n", acutest_argv0_, arg);
+      fprintf(stderr, "Try '%s --help' for more information.\n", acutest_argv0_);
       acutest_exit_(2);
     }
 #  endif
@@ -1648,8 +1669,7 @@ static int acutest_cmdline_callback_(int id, const char *arg) {
     break;
 
   case 'v':
-    acutest_verbose_level_ =
-        (arg != NULL ? atoi(arg) : acutest_verbose_level_ + 1);
+    acutest_verbose_level_ = (arg != NULL ? atoi(arg) : acutest_verbose_level_ + 1);
     break;
 
   case 'q':
@@ -1664,10 +1684,8 @@ static int acutest_cmdline_callback_(int id, const char *arg) {
     } else if (strcmp(arg, "auto") == 0) {
       /*noop*/
     } else {
-      fprintf(stderr, "%s: Unrecognized argument '%s' for option --color.\n",
-              acutest_argv0_, arg);
-      fprintf(stderr, "Try '%s --help' for more information.\n",
-              acutest_argv0_);
+      fprintf(stderr, "%s: Unrecognized argument '%s' for option --color.\n", acutest_argv0_, arg);
+      fprintf(stderr, "Try '%s --help' for more information.\n", acutest_argv0_);
       acutest_exit_(2);
     }
     break;
@@ -1696,8 +1714,7 @@ static int acutest_cmdline_callback_(int id, const char *arg) {
   case 0:
     if (acutest_select_(arg) == 0) {
       fprintf(stderr, "%s: Unrecognized unit test '%s'\n", acutest_argv0_, arg);
-      fprintf(stderr, "Try '%s --list' for list of unit tests.\n",
-              acutest_argv0_);
+      fprintf(stderr, "Try '%s --list' for list of unit tests.\n", acutest_argv0_);
       acutest_exit_(2);
     }
     break;
@@ -1709,15 +1726,13 @@ static int acutest_cmdline_callback_(int id, const char *arg) {
     break;
 
   case ACUTEST_CMDLINE_OPTID_MISSINGARG_:
-    fprintf(stderr, "The command line option '%s' requires an argument.\n",
-            arg);
+    fprintf(stderr, "The command line option '%s' requires an argument.\n", arg);
     fprintf(stderr, "Try '%s --help' for more information.\n", acutest_argv0_);
     acutest_exit_(2);
     break;
 
   case ACUTEST_CMDLINE_OPTID_BOGUSARG_:
-    fprintf(stderr,
-            "The command line option '%s' does not expect an argument.\n", arg);
+    fprintf(stderr, "The command line option '%s' does not expect an argument.\n", arg);
     fprintf(stderr, "Try '%s --help' for more information.\n", acutest_argv0_);
     acutest_exit_(2);
     break;
@@ -1752,8 +1767,9 @@ static int acutest_under_debugger_(void) {
           ssize_t n;
 
           n = read(fd, buf + n_read, sizeof(buf) - 1 - n_read);
-          if (n <= 0)
+          if (n <= 0) {
             break;
+          }
           n_read += (size_t)n;
         }
         buf[n_read] = '\0';
@@ -1778,8 +1794,9 @@ static int acutest_under_debugger_(void) {
 
       close(fd);
 
-      if (tracer_pid != 0)
+      if (tracer_pid != 0) {
         return 1;
+      }
     }
   }
 #  endif
@@ -1800,21 +1817,24 @@ static int acutest_under_debugger_(void) {
     info.kp_proc.p_flag = 0;
     sysctl(mib, sizeof(mib) / sizeof(*mib), &info, &size, NULL, 0);
 
-    if (info.kp_proc.p_flag & P_TRACED)
+    if (info.kp_proc.p_flag & P_TRACED) {
       return 1;
+    }
   }
 #  endif
 
 #  ifdef ACUTEST_WIN_
-  if (IsDebuggerPresent())
+  if (IsDebuggerPresent()) {
     return 1;
+  }
 #  endif
 
 #  ifdef RUNNING_ON_VALGRIND
   /* We treat Valgrind as a debugger of sorts.
    * (Macro RUNNING_ON_VALGRIND is provided by <valgrind.h>, if available.) */
-  if (RUNNING_ON_VALGRIND)
+  if (RUNNING_ON_VALGRIND) {
     return 1;
+  }
 #  endif
 
   return 0;
@@ -1840,19 +1860,19 @@ int main(int argc, char **argv) {
 
   /* Count all test units */
   acutest_list_size_ = 0;
-  for (i = 0; acutest_list_[i].func != NULL; i++)
+  for (i = 0; acutest_list_[i].func != NULL; i++) {
     acutest_list_size_++;
+  }
 
-  acutest_test_data_ = (struct acutest_test_data_ *)calloc(
-      acutest_list_size_, sizeof(struct acutest_test_data_));
+  acutest_test_data_ =
+    (struct acutest_test_data_ *)calloc(acutest_list_size_, sizeof(struct acutest_test_data_));
   if (acutest_test_data_ == NULL) {
     fprintf(stderr, "Out of memory.\n");
     acutest_exit_(2);
   }
 
   /* Parse options */
-  acutest_cmdline_read_(acutest_cmdline_options_, argc, argv,
-                        acutest_cmdline_callback_);
+  acutest_cmdline_read_(acutest_cmdline_options_, argc, argv, acutest_cmdline_callback_);
 
   /* Initialize the proper timer. */
   acutest_timer_init_();
@@ -1878,46 +1898,51 @@ int main(int argc, char **argv) {
     }
 
     for (i = 0; acutest_list_[i].func != NULL; i++) {
-      if (acutest_test_data_[i].state == ACUTEST_STATE_SELECTED)
+      if (acutest_test_data_[i].state == ACUTEST_STATE_SELECTED) {
         acutest_test_data_[i].state = if_selected;
-      else
+      } else {
         acutest_test_data_[i].state = if_unselected;
+      }
     }
   } else {
     /* By default, we want to run all tests. */
-    for (i = 0; acutest_list_[i].func != NULL; i++)
+    for (i = 0; acutest_list_[i].func != NULL; i++) {
       acutest_test_data_[i].state = ACUTEST_STATE_NEEDTORUN;
+    }
   }
 
   /* By default, we want to suppress running tests as child processes if we
    * run just one test, or if we're under debugger: Debugging tests is then
    * so much easier. */
   if (acutest_no_exec_ < 0) {
-    if (acutest_count_(ACUTEST_STATE_NEEDTORUN) <= 1 ||
-        acutest_under_debugger_())
+    if (acutest_count_(ACUTEST_STATE_NEEDTORUN) <= 1 || acutest_under_debugger_()) {
       acutest_no_exec_ = 1;
-    else
+    } else {
       acutest_no_exec_ = 0;
+    }
   }
 
   if (acutest_tap_) {
     /* TAP requires we know test result ("ok", "not ok") before we output
      * anything about the test, and this gets problematic for larger verbose
      * levels. */
-    if (acutest_verbose_level_ > 2)
+    if (acutest_verbose_level_ > 2) {
       acutest_verbose_level_ = 2;
+    }
 
     /* TAP harness should provide some summary. */
     acutest_no_summary_ = 1;
 
-    if (!acutest_worker_)
+    if (!acutest_worker_) {
       printf("1..%d\n", acutest_count_(ACUTEST_STATE_NEEDTORUN));
+    }
   }
 
   index = acutest_worker_index_;
   for (i = 0; acutest_list_[i].func != NULL; i++) {
-    if (acutest_test_data_[i].state == ACUTEST_STATE_NEEDTORUN)
+    if (acutest_test_data_[i].state == ACUTEST_STATE_NEEDTORUN) {
       acutest_run_(&acutest_list_[i], index++, i);
+    }
   }
 
   /* Write a summary */
@@ -1941,30 +1966,33 @@ int main(int argc, char **argv) {
       printf(" No unit tests have failed.\n");
     } else {
       acutest_colored_printf_(ACUTEST_COLOR_RED_INTENSIVE_, "FAILED:");
-      printf(" %d of %d unit tests %s failed.\n", n_failed, n_run,
-             (n_failed == 1) ? "has" : "have");
+      printf(
+        " %d of %d unit tests %s failed.\n", n_failed, n_run, (n_failed == 1) ? "has" : "have"
+      );
     }
 
-    if (acutest_verbose_level_ >= 3)
+    if (acutest_verbose_level_ >= 3) {
       printf("\n");
+    }
   }
 
   if (acutest_xml_output_) {
     const char *suite_name = acutest_basename_(argv[0]);
-    fprintf(acutest_xml_output_,
-            "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
-    fprintf(acutest_xml_output_,
-            "<testsuite name=\"%s\" tests=\"%d\" errors=\"0\" failures=\"%d\" "
-            "skip=\"%d\">\n",
-            suite_name, (int)acutest_list_size_,
-            acutest_count_(ACUTEST_STATE_FAILED),
-            acutest_count_(ACUTEST_STATE_SKIPPED) +
-                acutest_count_(ACUTEST_STATE_EXCLUDED));
+    fprintf(acutest_xml_output_, "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n");
+    fprintf(
+      acutest_xml_output_,
+      "<testsuite name=\"%s\" tests=\"%d\" errors=\"0\" failures=\"%d\" "
+      "skip=\"%d\">\n",
+      suite_name, (int)acutest_list_size_, acutest_count_(ACUTEST_STATE_FAILED),
+      acutest_count_(ACUTEST_STATE_SKIPPED) + acutest_count_(ACUTEST_STATE_EXCLUDED)
+    );
     for (i = 0; acutest_list_[i].func != NULL; i++) {
       struct acutest_test_data_ *details = &acutest_test_data_[i];
       const char *str_state;
-      fprintf(acutest_xml_output_, "  <testcase name=\"%s\" time=\"%.2f\">\n",
-              acutest_list_[i].name, details->duration);
+      fprintf(
+        acutest_xml_output_, "  <testcase name=\"%s\" time=\"%.2f\">\n", acutest_list_[i].name,
+        details->duration
+      );
 
       switch (details->state) {
       case ACUTEST_STATE_SUCCESS:
@@ -1980,16 +2008,16 @@ int main(int argc, char **argv) {
         break;
       }
 
-      if (str_state != NULL)
+      if (str_state != NULL) {
         fprintf(acutest_xml_output_, "    %s\n", str_state);
+      }
       fprintf(acutest_xml_output_, "  </testcase>\n");
     }
     fprintf(acutest_xml_output_, "</testsuite>\n");
     fclose(acutest_xml_output_);
   }
 
-  if (acutest_worker_ &&
-      acutest_count_(ACUTEST_STATE_EXCLUDED) + 1 == acutest_list_size_) {
+  if (acutest_worker_ && acutest_count_(ACUTEST_STATE_EXCLUDED) + 1 == acutest_list_size_) {
     /* If we are the child process, we need to propagate the test state
      * without any moderation. */
     for (i = 0; acutest_list_[i].func != NULL; i++) {
@@ -1999,10 +2027,11 @@ int main(int argc, char **argv) {
       }
     }
   } else {
-    if (acutest_count_(ACUTEST_STATE_FAILED) > 0)
+    if (acutest_count_(ACUTEST_STATE_FAILED) > 0) {
       exit_code = 1;
-    else
+    } else {
       exit_code = 0;
+    }
   }
 
   acutest_cleanup_();

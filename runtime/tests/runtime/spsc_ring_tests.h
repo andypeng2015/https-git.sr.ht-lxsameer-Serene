@@ -27,12 +27,12 @@
 #include "acutest.h"
 #include "base.h"
 
-#define SPSC_RING_TESTS(X)                                        \
-  X("spsc_ring::make_valid", test_spsc_ring_make_valid),          \
-      X("spsc_ring::make_out_of_range", test_spsc_ring_make_oor), \
-      X("spsc_ring::fill_drain_wrap", test_spsc_ring_fill_drain), \
-      X("spsc_ring::elem_bytes", test_spsc_ring_elem_bytes),      \
-      X("spsc_ring::spsc_stress", test_spsc_ring_spsc_stress)
+#define SPSC_RING_TESTS(X)                                      \
+  X("spsc_ring::make_valid", test_spsc_ring_make_valid),        \
+    X("spsc_ring::make_out_of_range", test_spsc_ring_make_oor), \
+    X("spsc_ring::fill_drain_wrap", test_spsc_ring_fill_drain), \
+    X("spsc_ring::elem_bytes", test_spsc_ring_elem_bytes),      \
+    X("spsc_ring::spsc_stress", test_spsc_ring_spsc_stress)
 
 // A valid magnitude yields a power-of-two capacity, no error, and an empty
 // ring.
@@ -163,8 +163,7 @@ static void test_spsc_ring_spsc_stress() {
   constexpr uint64_t n  = 100000;
   spsc_producer_arg arg = {.ring = r, .count = n};
   srn_thread_t producer;
-  TEST_ASSERT(srn_thread_spawn(&producer, spsc_producer, &arg) ==
-              SRN_THREAD_OK);
+  TEST_ASSERT(srn_thread_spawn(&producer, spsc_producer, &arg) == SRN_THREAD_OK);
 
   bool in_order = true;
   for (uint64_t i = 0; i < n; i++) {

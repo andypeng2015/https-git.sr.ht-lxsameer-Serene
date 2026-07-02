@@ -96,9 +96,8 @@ srn_error_t *srn_jit_add_module(srn_context_t *ctx, srn_jit_module_t *module) {
 
     // LLVM owns the string message, but we want to own it
     char *jit_err_msg = LLVMGetErrorMessage(err);
-    char *msg =
-        srn_copy_bytes(ctx, jit_err_msg, strlen(jit_err_msg), alignof(char));
-    srn_err = srn_errors_make(ctx, FAILED_TO_ADD_MODULE, msg);
+    char *msg         = srn_copy_bytes(ctx, jit_err_msg, strlen(jit_err_msg), alignof(char));
+    srn_err           = srn_errors_make(ctx, FAILED_TO_ADD_MODULE, msg);
     LLVMDisposeErrorMessage(jit_err_msg);
   }
   return srn_err;

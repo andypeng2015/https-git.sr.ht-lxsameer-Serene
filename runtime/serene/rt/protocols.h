@@ -27,8 +27,7 @@ typedef struct srn_value_t srn_value_t;
 // in Serene and use them to implement `eq` functionality.
 
 /// Check to values for equality. Return a boolean
-srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a,
-                          const srn_value_t *b);
+srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a, const srn_value_t *b);
 
 /// Compute the xxHash32 of a value using the engine seed. The invariant
 /// srn_value_eq(a, b) == true_v  =>  srn_value_hash(a) == srn_value_hash(b)

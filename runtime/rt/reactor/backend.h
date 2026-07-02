@@ -66,8 +66,7 @@ typedef struct srn_reactor_backend_t {
 
   /// Submit a new request to the backend. Failures are reported to the waiting
   /// fiber by posting a completion, not returned, so there is nothing to check.
-  void (*submit)(srn_reactor_t *reactor, size_t channel,
-                 const srn_reactor_io_request_t *req);
+  void (*submit)(srn_reactor_t *reactor, size_t channel, const srn_reactor_io_request_t *req);
 
   /// Wait for readiness and complete any ready operations. Errors here are
   /// either benign (EINTR) or setup bugs, so nothing is returned.

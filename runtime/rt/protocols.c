@@ -33,12 +33,9 @@
 #include "serene/rt/symbols.h"
 #include "serene/utils.h"
 
-static inline srn_value_t *equality_to_value(bool cond) {
-  return (int)cond ? &true_v : &false_v;
-}
+static inline srn_value_t *equality_to_value(bool cond) { return (int)cond ? &true_v : &false_v; }
 
-srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a,
-                          const srn_value_t *b) {
+srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a, const srn_value_t *b) {
   PANIC_IF_NULL(ctx);
   if (a == nullptr || b == nullptr || (a->type != b->type)) {
     return &false_v;
@@ -105,8 +102,7 @@ srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a,
       if (ra.maybe_error != nullptr || rb.maybe_error != nullptr) {
         return &false_v;
       }
-      if (srn_value_eq(ctx, (srn_value_t *)ra.data, (srn_value_t *)rb.data) ==
-          &false_v) {
+      if (srn_value_eq(ctx, (srn_value_t *)ra.data, (srn_value_t *)rb.data) == &false_v) {
         return &false_v;
       }
     }
@@ -134,8 +130,7 @@ srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a,
 }
 
 // Combine two 32-bit hashes by hashing their concatenation. Order-sensitive.
-static inline srn_hash_t combine2(srn_engine_t *engine, srn_hash_t a,
-                                  srn_hash_t b) {
+static inline srn_hash_t combine2(srn_engine_t *engine, srn_hash_t a, srn_hash_t b) {
   srn_hash_t buf[2] = {a, b};
   return srn_hash(engine, buf, sizeof(buf));
 }

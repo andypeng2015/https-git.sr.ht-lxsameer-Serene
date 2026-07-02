@@ -46,8 +46,7 @@ typedef struct srn_fiber_frame {
 } srn_fiber_frame_t;
 
 // NOLINTBEGIN(readability-magic-numbers)
-_Static_assert(sizeof(srn_fiber_frame_t) == 72,
-               "srn_fiber_frame must match switch_x86_64.S");
+_Static_assert(sizeof(srn_fiber_frame_t) == 72, "srn_fiber_frame must match switch_x86_64.S");
 _Static_assert(offsetof(srn_fiber_frame_t, fcw) == 8, "fcw offset");
 _Static_assert(offsetof(srn_fiber_frame_t, r13) == 32, "r13 (fn) offset");
 _Static_assert(offsetof(srn_fiber_frame_t, r12) == 40, "r12 (arg) offset");

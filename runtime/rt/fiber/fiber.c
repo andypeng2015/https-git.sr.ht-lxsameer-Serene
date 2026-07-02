@@ -29,11 +29,9 @@
 /// execution moves between stacks, so it does not mistake a fiber switch for
 /// corruption.
 // NOLINTBEGIN(bugprone-*, cert-dcl*)
-extern void __sanitizer_start_switch_fiber(void **fake_save, const void *bottom,
-                                           size_t size);
-extern void __sanitizer_finish_switch_fiber(void *fake_save,
-                                            const void **bottom_old,
-                                            size_t *size_old);
+extern void __sanitizer_start_switch_fiber(void **fake_save, const void *bottom, size_t size);
+extern void
+__sanitizer_finish_switch_fiber(void *fake_save, const void **bottom_old, size_t *size_old);
 // NOLINTEND(bugprone-*, cert-dcl*)
 #endif
 
@@ -61,8 +59,8 @@ extern void __tsan_switch_to_fiber(void *fiber, unsigned flags);
 /// Not instrumented by either sanitizer: the stack swaps mid-function, which
 /// confuses ASan's fake stack and TSan's shadow stack. The explicit annotations
 /// keep each sanitizer's fiber tracking correct across the swap instead.
-[[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]] void
-srn_fiber_switch(srn_fiber_t *from, srn_fiber_t *to) {
+[[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]]
+void srn_fiber_switch(srn_fiber_t *from, srn_fiber_t *to) {
 
 #if SRN_ASAN
   const size_t size = srn_fiber_stack_size(to->stack);
@@ -83,8 +81,8 @@ srn_fiber_switch(srn_fiber_t *from, srn_fiber_t *to) {
 #endif
 }
 
-[[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]] void
-srn_fiber_switch_final(srn_fiber_t *to) {
+[[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]]
+void srn_fiber_switch_final(srn_fiber_t *to) {
 #if SRN_ASAN
   // A nullptr fake-stack tells ASan the current fiber is finished and will not
   // resume, so it can discard the bookkeeping rather than leak it.
@@ -106,7 +104,8 @@ srn_fiber_switch_final(srn_fiber_t *to) {
   SHOULD_NOT_HAPPEN;
 }
 
-[[gnu::no_sanitize_address]] void srn_fiber_on_entry(srn_fiber_t *from) {
+[[gnu::no_sanitize_address]]
+void srn_fiber_on_entry(srn_fiber_t *from) {
 #if SRN_ASAN
   // A nullptr fake-stack: a fresh fiber has no previously saved bookkeeping.
   // The out-params report the stack this fiber was started from -- this is the
@@ -168,9 +167,9 @@ static void srn_fiber_launcher(void *fiber_ptr) {
   srn_fiber_switch_final(srn_fiber_worker_loop());
 }
 
-srn_fiber_t *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched,
-                            srn_fiber_entry_t entry, void *arg,
-                            size_t stack_size) {
+srn_fiber_t *srn_fiber_make(
+  srn_context_t *ctx, srn_scheduler_t *sched, srn_fiber_entry_t entry, void *arg, size_t stack_size
+) {
 
   srn_fiber_t *f = ALLOC(ctx, srn_fiber_t);
   memset((void *)f, 0, sizeof(srn_fiber_t));

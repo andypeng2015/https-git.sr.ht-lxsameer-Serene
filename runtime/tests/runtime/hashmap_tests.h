@@ -26,15 +26,13 @@
 #include "acutest.h"
 #include "base.h"
 
-#define HMAP_TESTS(X)                                                     \
-  X("hashmap::empty", test_hashmap_empty),                                \
-      X("hashmap::deterministic_hash_fn",                                 \
-        test_hashmap_make_sure_hash_is_deterministic),                    \
-      X("hashmap::insert_new_kv", test_hashmap_insert_kv),                \
-      X("hashmap::many_insert_and_lookup",                                \
-        test_hashmap_many_insert_and_lookup),                             \
-      X("hashmap::collision_lookup", test_hashmap_collision_node_lookup), \
-      X("hashmap::update", test_hashmap_update)
+#define HMAP_TESTS(X)                                                                  \
+  X("hashmap::empty", test_hashmap_empty),                                             \
+    X("hashmap::deterministic_hash_fn", test_hashmap_make_sure_hash_is_deterministic), \
+    X("hashmap::insert_new_kv", test_hashmap_insert_kv),                               \
+    X("hashmap::many_insert_and_lookup", test_hashmap_many_insert_and_lookup),         \
+    X("hashmap::collision_lookup", test_hashmap_collision_node_lookup),                \
+    X("hashmap::update", test_hashmap_update)
 
 #define HMAP_TEST_LOG(...) DBG("HMAP_TEST", __VA_ARGS__)
 

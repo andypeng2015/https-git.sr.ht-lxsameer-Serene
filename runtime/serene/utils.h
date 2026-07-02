@@ -47,8 +47,8 @@ typedef struct srn_mm_t srn_mm_t;
 // -----------------------------------------------------------------------------
 // Panic Helpers
 // -----------------------------------------------------------------------------
-[[noreturn]] void srn_panic(const char *msg, const char *file, size_t line,
-                            const char *fn);
+[[noreturn]]
+void srn_panic(const char *msg, const char *file, size_t line, const char *fn);
 
 #define PANIC(msg) srn_panic(msg, __FILE__, __LINE__, __func__)
 #define TODO(msg)  PANIC(msg)
@@ -116,21 +116,19 @@ typedef struct srn_mm_t srn_mm_t;
 /// default output
 #  define SRN_DBG_OUT stdout
 
-SRN_ATTR_COLD static inline void srn_dbg_prefix(FILE *out, const char *prefix,
-                                                const char *file, int line,
-                                                const char *func) {
+SRN_ATTR_COLD static inline void
+srn_dbg_prefix(FILE *out, const char *prefix, const char *file, int line, const char *func) {
 
-  int res = fprintf(out, "[%s]%s:%d:(%s): ", prefix == nullptr ? "SRN" : prefix,
-                    file, line, func);
+  int res = fprintf(out, "[%s]%s:%d:(%s): ", prefix == nullptr ? "SRN" : prefix, file, line, func);
   if (res < 0) {
     SHOULD_NOT_HAPPEN;
   }
 }
 
-SRN_ATTR_COLD static inline void srn_dbg_vlog(FILE *out, const char *prefix,
-                                              const char *file, int line,
-                                              const char *func, const char *fmt,
-                                              va_list ap) {
+SRN_ATTR_COLD static inline void srn_dbg_vlog(
+  FILE *out, const char *prefix, const char *file, int line, const char *func, const char *fmt,
+  va_list ap
+) {
   // atomic line writes
   srn_dbg_prefix(out, prefix, file, line, func);
   PANIC_ON_ERR(vfprintf(out, fmt, ap));
@@ -138,8 +136,8 @@ SRN_ATTR_COLD static inline void srn_dbg_vlog(FILE *out, const char *prefix,
 }
 
 SRN_ATTR_COLD SRN_ATTR_FMT(6, 7) static inline void srn_dbg_log(
-    FILE *out, const char *prefix, const char *file, int line, const char *func,
-    const char *fmt, ...) {
+  FILE *out, const char *prefix, const char *file, int line, const char *func, const char *fmt, ...
+) {
 
   va_list ap;
   va_start(ap, fmt);
@@ -147,9 +145,9 @@ SRN_ATTR_COLD SRN_ATTR_FMT(6, 7) static inline void srn_dbg_log(
   va_end(ap);
 }
 
-SRN_ATTR_COLD static inline void
-srn_dbg_hexdump_here(FILE *out, const char *file, int line, const char *func,
-                     const void *data, size_t len) {
+SRN_ATTR_COLD static inline void srn_dbg_hexdump_here(
+  FILE *out, const char *file, int line, const char *func, const void *data, size_t len
+) {
   const unsigned char *p = (const unsigned char *)data;
   srn_dbg_prefix(out, "Hexdump", file, line, func);
   UNUSED(fprintf(out, "hexdump %zu bytes\n", len));
@@ -172,12 +170,10 @@ srn_dbg_hexdump_here(FILE *out, const char *file, int line, const char *func,
   }
 }
 
-#  define DBG(PREFIX, FMT, ...)                                    \
-    srn_dbg_log(SRN_DBG_OUT, PREFIX, __FILE__, __LINE__, __func__, \
-                FMT __VA_OPT__(, ) __VA_ARGS__)
-#  define DBG_HEX(PTR, LEN)                                                \
-    srn_dbg_hexdump_here(SRN_DBG_OUT, __FILE__, __LINE__, __func__, (PTR), \
-                         (LEN))
+#  define DBG(PREFIX, FMT, ...) \
+    srn_dbg_log(SRN_DBG_OUT, PREFIX, __FILE__, __LINE__, __func__, FMT __VA_OPT__(, ) __VA_ARGS__)
+#  define DBG_HEX(PTR, LEN) \
+    srn_dbg_hexdump_here(SRN_DBG_OUT, __FILE__, __LINE__, __func__, (PTR), (LEN))
 
 #else // if SERENE_DEBUG
 #  define DBG(...) \
@@ -225,12 +221,10 @@ static inline uint64_t srn_popcnt64(uint64_t x) {
 /// The long list of preprocessors is there thanks to:
 /// https://github.com/goodcleanfun/cpu_relax
 static inline void cpu_relax(void) {
-#if defined(_M_IX86) || defined(__I86__) || defined(i686) ||  \
-    defined(__i686) || defined(__i686__) || defined(i586) ||  \
-    defined(__i586) || defined(__i586__) || defined(i486) ||  \
-    defined(__i486) || defined(__i486__) || defined(i386) ||  \
-    defined(__i386) || defined(__i386__) || defined(_X86_) || \
-    defined(__X86__) || defined(__THW_INTEL__)
+#if defined(_M_IX86) || defined(__I86__) || defined(i686) || defined(__i686) ||                    \
+  defined(__i686__) || defined(i586) || defined(__i586) || defined(__i586__) || defined(i486) ||   \
+  defined(__i486) || defined(__i486__) || defined(i386) || defined(__i386) || defined(__i386__) || \
+  defined(_X86_) || defined(__X86__) || defined(__THW_INTEL__)
 #  if defined(__SSE2__)
   _mm_pause();
 #  elif defined(_MSC_VER)
@@ -238,8 +232,8 @@ static inline void cpu_relax(void) {
 #  else
   __asm__ __volatile__("pause");
 #  endif
-#elif defined(__amd64__) || defined(__amd64) || defined(__x86_64__) || \
-    defined(__x86_64) || defined(_M_X64) || defined(_M_AMD64)
+#elif defined(__amd64__) || defined(__amd64) || defined(__x86_64__) || defined(__x86_64) || \
+  defined(_M_X64) || defined(_M_AMD64)
 #  if defined(__SSE2__)
   _mm_pause();
 #  endif
@@ -249,16 +243,15 @@ static inline void cpu_relax(void) {
 #  else
   __asm__ __volatile__("isb\n");
 #  endif
-#elif defined(__ARM_ARCH) || defined(_M_ARM) || defined(__arm__) || \
-    defined(__thumb__) || defined(__TARGET_ARCH_ARM) || defined(_ARM)
+#elif defined(__ARM_ARCH) || defined(_M_ARM) || defined(__arm__) || defined(__thumb__) || \
+  defined(__TARGET_ARCH_ARM) || defined(_ARM)
 #  if defined(_MSC_VER)
   __yield();
 #  else
   __asm__ __volatile__("yield");
 #  endif
-#elif defined(__powerpc) || defined(__powerpc__) || defined(__POWERPC__) || \
-    defined(__ppc__) || defined(__PPC__) || defined(_ARCH_PPC) ||           \
-    defined(__ppc)
+#elif defined(__powerpc) || defined(__powerpc__) || defined(__POWERPC__) || defined(__ppc__) || \
+  defined(__PPC__) || defined(_ARCH_PPC) || defined(__ppc)
   __asm__ __volatile__("or 27,27,27" ::: "memory");
 #elif defined(__riscv) || defined(__riscv__)
 #  if defined(__riscv_pause)
@@ -299,12 +292,12 @@ static inline void srn_spinlock_lock(srn_spinlock_t *lock) {
 // -----------------------------------------------------------------------------
 // Strings and buffers related helpers
 // -----------------------------------------------------------------------------
-char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len,
-                     size_t alignment);
+char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len, size_t alignment);
 
 /// Copy a null terminated C string into a fresh allocation made through
 /// `mm`. Returns nullptr on allocation failure.
-[[gnu::nonnull(1, 2)]] char *srn_dup_str(srn_mm_t *mm, const char *s);
+[[gnu::nonnull(1, 2)]]
+char *srn_dup_str(srn_mm_t *mm, const char *s);
 
 // -----------------------------------------------------------------------------
 // Time helpers

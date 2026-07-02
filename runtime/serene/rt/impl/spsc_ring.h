@@ -64,8 +64,7 @@ typedef struct srn_spsc_ring_t {
  * Set up a ring by allocating the `buf` to be the size of `cap * elem_size`.
  * And it will choose the `cap` to be `2 ^ magnitude`.
  */
-srn_spsc_ring_t *srn_spsc_ring_make(srn_context_t *ctx, size_t magnitude,
-                                    size_t elem_size);
+srn_spsc_ring_t *srn_spsc_ring_make(srn_context_t *ctx, size_t magnitude, size_t elem_size);
 
 /**
  * Producer side. Copy `*elem` into the ring. Returns false when the ring is

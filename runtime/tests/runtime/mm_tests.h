@@ -22,15 +22,14 @@
 #include "base.h"
 #include "serene/utils.h"
 
-#define MM_TESTS(X)                                                        \
-  X("mm::allocation", test_mm_allocation),                                 \
-      X("mm::block_allocation", test_mm_allocation_in_block),              \
-      X("mm::multiblock_allocation", test_mm_allocation_multiblock),       \
-      X("mm::block_bitmap", test_mm_block_bitmap),                         \
-      X("mm::block_size_properties", test_mm_block_size_properties),       \
-      X("mm::aligned_block_allocation", test_mm_aligned_block_allocation), \
-      X("mm::immortal_multiblock", test_mm_immortal_multiblock),           \
-      X("mm::get_block_out_of_range", test_mm_get_block_out_of_range)
+#define MM_TESTS(X)                                                                                \
+  X("mm::allocation", test_mm_allocation), X("mm::block_allocation", test_mm_allocation_in_block), \
+    X("mm::multiblock_allocation", test_mm_allocation_multiblock),                                 \
+    X("mm::block_bitmap", test_mm_block_bitmap),                                                   \
+    X("mm::block_size_properties", test_mm_block_size_properties),                                 \
+    X("mm::aligned_block_allocation", test_mm_aligned_block_allocation),                           \
+    X("mm::immortal_multiblock", test_mm_immortal_multiblock),                                     \
+    X("mm::get_block_out_of_range", test_mm_get_block_out_of_range)
 
 #if defined(MM_DEBUG)
 #  define MM_TEST_LOG(...) DBG("MM_TEST", __VA_ARGS__)
@@ -120,9 +119,9 @@ static void test_mm_allocation_multiblock() {
   TEST_CHECK(block->next->next == nullptr);
   TEST_CHECK((uintptr_t)&block->next->base == (uintptr_t)d2);
 
-  TEST_CHECK((uintptr_t)&block->base + 0xffff +
-                 padding(sizeof(mm_64k), alignof(mm_64k)) ==
-             (uintptr_t)d3);
+  TEST_CHECK(
+    (uintptr_t)&block->base + 0xffff + padding(sizeof(mm_64k), alignof(mm_64k)) == (uintptr_t)d3
+  );
 
   /* DBG_HEX(block, 600); */
   /* DBG_HEX(((char *)(uintptr_t)&block->base + (uintptr_t)0xfff0), 600); */
@@ -145,8 +144,7 @@ static void test_mm_block_bitmap(void) {
   srn_block_id_t b1 = srn_mm_allocate_block(mm);
   srn_block_id_t b2 = srn_mm_allocate_block(mm);
 
-  MM_TEST_LOG("Allocated block ids: %zu, %zu, %zu", (size_t)b0, (size_t)b1,
-              (size_t)b2);
+  MM_TEST_LOG("Allocated block ids: %zu, %zu, %zu", (size_t)b0, (size_t)b1, (size_t)b2);
 
   TEST_CHECK(b0 == 0);
   TEST_CHECK(b1 == 1);
@@ -243,8 +241,7 @@ static void test_mm_immortal_multiblock(void) {
   TEST_CHECK(root != nullptr);
   TEST_CHECK(root->next != nullptr);
 
-  MM_TEST_LOG("immortal root = %p, next = %p", (void *)root,
-              (void *)root->next);
+  MM_TEST_LOG("immortal root = %p, next = %p", (void *)root, (void *)root->next);
 
   srn_mm_shutdown(mm);
 }

@@ -26,7 +26,7 @@
 
 #define PQMH_TESTS(X)                                                         \
   X("pqmh::empty", test_pqmh_empty), X("pqmh::ordering", test_pqmh_ordering), \
-      X("pqmh::peek", test_pqmh_peek), X("pqmh::grow", test_pqmh_grow)
+    X("pqmh::peek", test_pqmh_peek), X("pqmh::grow", test_pqmh_grow)
 
 // Elements are stored by pointer; the tests stuff small ints into the pointer
 // so no per-element allocation is needed.

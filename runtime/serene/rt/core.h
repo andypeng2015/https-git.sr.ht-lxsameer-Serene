@@ -43,8 +43,7 @@ typedef struct srn_map_t srn_map_t;
 // In C we can't mark fastcc portably; we treat codeptrs as plain fn ptrs.
 // LLVM IR will set calling convention = fastcc on definitions & calls.
 // -----------------------------------------------------------------------------
-typedef srn_value_t *(*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv,
-                                    uint32_t argc);
+typedef srn_value_t *(*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv, uint32_t argc);
 
 typedef struct srn_src_location_t {
   /// ID of the source buffer that is registered with the source manager
@@ -150,8 +149,9 @@ typedef struct srn_value_t {
 } srn_value_t;
 
 #define SIZE_OF_VALUE_PALYLOAD 8
-_Static_assert(sizeof(((srn_value_t *)0)->as) == SIZE_OF_VALUE_PALYLOAD,
-               "srn_value_t's union has the wrong size");
+_Static_assert(
+  sizeof(((srn_value_t *)0)->as) == SIZE_OF_VALUE_PALYLOAD, "srn_value_t's union has the wrong size"
+);
 
 // Shared tag-only sentinels, defined once in core.c. Declared extern (rather
 // than defined here) so every TU shares one instance with a stable address --
@@ -183,8 +183,8 @@ extern srn_value_t false_v;
 /// Creates a new serene value. We always heap allocate the values. So, ANY
 /// value creation should go through this function
 [[nodiscard]] [[gnu::nonnull(1)]] [[gnu::returns_nonnull]]
-srn_value_t *srn_value_make(srn_context_t *ctx, srn_value_tag_t tag,
-                            srn_metadata_t *metadata, void *payload);
+srn_value_t *
+srn_value_make(srn_context_t *ctx, srn_value_tag_t tag, srn_metadata_t *metadata, void *payload);
 
 /// LLVM type for srn_value_t in LLVM IR. { i64, ptr, i64 }
 static inline LLVMTypeRef srn_llvm_value_t(LLVMContextRef llctx) {

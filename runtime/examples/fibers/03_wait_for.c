@@ -50,8 +50,9 @@ static srn_fiber_result_t waiter(srn_context_t *ctx, void *arg) {
   (void)arg;
   printf("waiter: blocking on the worker\n");
   srn_fiber_result_t result = srn_fiber_wait_for(worker_fiber);
-  printf("waiter: worker produced %s\n",
-         result == &answer ? "the expected value" : "an unexpected value");
+  printf(
+    "waiter: worker produced %s\n", result == &answer ? "the expected value" : "an unexpected value"
+  );
   return &answer;
 }
 

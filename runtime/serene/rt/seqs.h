@@ -28,10 +28,9 @@ typedef struct srn_seq_t {
   seq_t inner;
 } srn_seq_t;
 
-[[gnu::nonnull(1)]] srn_value_t *srn_seq_empty(srn_context_t *ctx,
-                                               srn_metadata_t *metadata);
+[[gnu::nonnull(1)]]
+srn_value_t *srn_seq_empty(srn_context_t *ctx, srn_metadata_t *metadata);
 
-[[gnu::nonnull(1, 3, 4)]] srn_value_t *srn_seq_conj(srn_context_t *ctx,
-                                                    srn_metadata_t *metadata,
-                                                    srn_value_t *seq,
-                                                    srn_value_t *value);
+[[gnu::nonnull(1, 3, 4)]]
+srn_value_t *
+srn_seq_conj(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *seq, srn_value_t *value);

@@ -34,19 +34,19 @@
 #include "rt/reactor/internal.h"
 #include "serene/rt/impl/spsc_ring.h"
 
-#define REACTOR_TESTS(X)                                               \
-  X("reactor::lifecycle", test_reactor_lifecycle),                     \
-      X("reactor::activate_shutdown", test_reactor_activate_shutdown), \
-      X("reactor::fresh_state", test_reactor_fresh_state),             \
-      X("reactor::nop_roundtrip", test_reactor_nop_roundtrip),         \
-      X("reactor::channel_routing", test_reactor_channel_routing),     \
-      X("reactor::cq_spsc_stress", test_reactor_cq_spsc_stress),       \
-      X("reactor::sleep", test_reactor_sleep)
+#define REACTOR_TESTS(X)                                             \
+  X("reactor::lifecycle", test_reactor_lifecycle),                   \
+    X("reactor::activate_shutdown", test_reactor_activate_shutdown), \
+    X("reactor::fresh_state", test_reactor_fresh_state),             \
+    X("reactor::nop_roundtrip", test_reactor_nop_roundtrip),         \
+    X("reactor::channel_routing", test_reactor_channel_routing),     \
+    X("reactor::cq_spsc_stress", test_reactor_cq_spsc_stress),       \
+    X("reactor::sleep", test_reactor_sleep)
 
 // Push a request straight onto a channel's SQ, the way srn_reactor_submit will.
 // Spins if the SQ is momentarily full (the reactor thread is the consumer).
-static void reactor_test_submit(srn_reactor_t *r, size_t channel,
-                                const srn_reactor_io_request_t *req) {
+static void
+reactor_test_submit(srn_reactor_t *r, size_t channel, const srn_reactor_io_request_t *req) {
   while (!srn_spsc_ring_push(r->channels[channel].sq, req)) {
     // SQ full: the reactor thread will drain it; retry. Yield so valgrind's
     // serial scheduler can run the reactor thread rather than spin here.
@@ -56,8 +56,7 @@ static void reactor_test_submit(srn_reactor_t *r, size_t channel,
 }
 
 // Spin on reap until one completion arrives on `channel`.
-static srn_reactor_io_completion_t reactor_test_await(srn_reactor_t *r,
-                                                      size_t channel) {
+static srn_reactor_io_completion_t reactor_test_await(srn_reactor_t *r, size_t channel) {
   srn_reactor_io_completion_t c;
   while (srn_reactor_reap(r, channel, &c, 1) == 0) {
     // Wait for the reactor thread to post the completion. Yield so valgrind's
@@ -123,8 +122,7 @@ static void test_reactor_nop_roundtrip() {
   reactor_test_start(r, 1);
 
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_NOP,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {.op = SRN_REACTOR_IO_NOP, .fiber_data = &marker};
   reactor_test_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = reactor_test_await(r, 0);
@@ -141,8 +139,7 @@ static void test_reactor_channel_routing() {
   reactor_test_start(r, 2);
 
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_NOP,
-                                  .fiber_data = &marker};
+  srn_reactor_io_request_t req = {.op = SRN_REACTOR_IO_NOP, .fiber_data = &marker};
   reactor_test_submit(r, 1, &req);
 
   srn_reactor_io_completion_t c = reactor_test_await(r, 1);
@@ -163,9 +160,9 @@ static void test_reactor_sleep() {
   uint64_t delay  = 50ULL * SRN_NS_PER_MS; // 50ms
 
   int marker                   = 0;
-  srn_reactor_io_request_t req = {.op          = SRN_REACTOR_IO_SLEEP,
-                                  .deadline_ns = before + delay,
-                                  .fiber_data  = &marker};
+  srn_reactor_io_request_t req = {
+    .op = SRN_REACTOR_IO_SLEEP, .deadline_ns = before + delay, .fiber_data = &marker
+  };
   reactor_test_submit(r, 0, &req);
 
   srn_reactor_io_completion_t c = reactor_test_await(r, 0);
@@ -193,15 +190,15 @@ static void test_reactor_cq_spsc_stress() {
   // it to keep making progress (the test thread is both sides).
   while (got < N) {
     while (sent < N) {
-      srn_reactor_io_request_t req = {.op         = SRN_REACTOR_IO_NOP,
-                                      .fiber_data = (void *)(uintptr_t)sent};
+      srn_reactor_io_request_t req = {
+        .op = SRN_REACTOR_IO_NOP, .fiber_data = (void *)(uintptr_t)sent
+      };
       if (!srn_spsc_ring_push(r->channels[0].sq, &req)) {
         break; // SQ full; go drain the CQ
       }
       sent++;
     }
-    r->backend->wake(
-        r); // nudge the reactor to drain this batch (waits forever)
+    r->backend->wake(r); // nudge the reactor to drain this batch (waits forever)
     srn_reactor_io_completion_t c;
     while (srn_reactor_reap(r, 0, &c, 1) == 1) {
       if ((uintptr_t)c.fiber_data != got || c.result != 0) {

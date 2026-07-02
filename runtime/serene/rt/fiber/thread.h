@@ -74,8 +74,7 @@ typedef enum srn_thread_status_t {
 /// Run `fn(arg)` on a new OS thread. Returns SRN_THREAD_OK, or a status
 /// describing why the thread could not be created. The caller owns `t` and must
 /// keep it alive until `srn_thread_join` returns.
-srn_thread_status_t srn_thread_spawn(srn_thread_t *t, void (*fn)(void *),
-                                     void *arg);
+srn_thread_status_t srn_thread_spawn(srn_thread_t *t, void (*fn)(void *), void *arg);
 
 /// Block until the thread started for `t` returns.
 srn_thread_status_t srn_thread_join(srn_thread_t *t);

@@ -39,8 +39,7 @@
 srn_context_t *srn_context_make(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
   srn_block_id_t block_id = srn_mm_allocate_block(engine->mm);
-  srn_context_t *ctx =
-      srn_mm_allocate_in_block(engine->mm, block_id, srn_context_t);
+  srn_context_t *ctx      = srn_mm_allocate_in_block(engine->mm, block_id, srn_context_t);
   PANIC_IF_NULL(ctx);
   ctx->parent   = nullptr;
   ctx->engine   = engine;
@@ -73,8 +72,7 @@ int srn_context_release(srn_context_t *ctx) {
 
 void *srn_allocate(const srn_context_t *ctx, size_t size, size_t alignment) {
   PANIC_IF_NULL(ctx);
-  return srn_mm_allocate_in_block_aligned(ctx->engine->mm, ctx->block_id, size,
-                                          alignment);
+  return srn_mm_allocate_in_block_aligned(ctx->engine->mm, ctx->block_id, size, alignment);
 }
 
 void srn_release(const srn_context_t *ctx, void *ptr) {
@@ -83,8 +81,7 @@ void srn_release(const srn_context_t *ctx, void *ptr) {
 }
 
 #ifdef SRN_WITH_SERENE
-srn_error_t *srn_context_register_namespace(srn_context_t *ctx,
-                                            srn_namespace_t *ns) {
+srn_error_t *srn_context_register_namespace(srn_context_t *ctx, srn_namespace_t *ns) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(ns);
 
@@ -93,23 +90,19 @@ srn_error_t *srn_context_register_namespace(srn_context_t *ctx,
   // no null terminator). Allocate it through the context so the hmap
   // can hold on to the pointer after this function returns. Find by C
   // string must use the same byte range as the key.
-  hmap_key_t *k =
-      hmap_make_key(ctx, (void *)ns->name->buffer, srn_string_length(ns->name));
+  hmap_key_t *k = hmap_make_key(ctx, (void *)ns->name->buffer, srn_string_length(ns->name));
   // The new hmap_t shares structure with the previous version through the
   // persistent CHAMT representation, so assigning the result back into the
   // engine slot is a constant-time pointer/length update.
-  ctx->engine->namespaces =
-      hmap_insert(ctx, &ctx->engine->namespaces, k, (void *)ns);
+  ctx->engine->namespaces = hmap_insert(ctx, &ctx->engine->namespaces, k, (void *)ns);
   srn_spinlock_unlock(&ctx->engine->ns_lock);
   return nullptr;
 }
 
-srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx,
-                                            const char *name) {
+srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx, const char *name) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(name);
   hmap_key_t k = {.data = (void *)name, .len = strlen(name)};
-  return (srn_namespace_t *)hmap_lookup(ctx, &ctx->engine->namespaces, &k,
-                                        nullptr);
+  return (srn_namespace_t *)hmap_lookup(ctx, &ctx->engine->namespaces, &k, nullptr);
 }
 #endif

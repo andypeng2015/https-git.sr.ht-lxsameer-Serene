@@ -26,8 +26,9 @@
 #include "serene/rt/fiber/arch/stack_x86_64.h"
 
 // NOLINTBEGIN(performance-no-int-to-ptr)
-void srn_fiber_ctx_make(srn_fiber_ctx_t *fiber_ctx, srn_fiber_stack_t stack,
-                        void (*fn)(void *), void *arg) {
+void srn_fiber_ctx_make(
+  srn_fiber_ctx_t *fiber_ctx, srn_fiber_stack_t stack, void (*fn)(void *), void *arg
+) {
   // Lay srn_fiber_swap's frame (see rt/fiber/stack.h and switch_x86_64.S) at
   // the top of `stack`, rounded down to SRN_FIBER_STACK_ALIGN so the
   // return-address slot -- and thus the trampoline's entry rsp -- is correctly
@@ -36,15 +37,14 @@ void srn_fiber_ctx_make(srn_fiber_ctx_t *fiber_ctx, srn_fiber_stack_t stack,
   // function-pointer-to-integer conversion (allowed), not the
   // function-to-object-pointer conversion that -Wpedantic forbids.
   uintptr_t top = (uintptr_t)stack.start;
-  uintptr_t sp  = (top - sizeof(srn_fiber_frame_t)) &
-                  ~(uintptr_t)(SRN_FIBER_STACK_ALIGN - 1);
+  uintptr_t sp  = (top - sizeof(srn_fiber_frame_t)) & ~(uintptr_t)(SRN_FIBER_STACK_ALIGN - 1);
 
   *(srn_fiber_frame_t *)sp = (srn_fiber_frame_t){
-      .mxcsr    = SRN_FIBER_MXCSR_DEFAULT,
-      .fcw      = SRN_FIBER_FCW_DEFAULT,
-      .r13      = (uintptr_t)fn,
-      .r12      = (uintptr_t)arg,
-      .ret_addr = (uintptr_t)srn_fiber_trampoline,
+    .mxcsr    = SRN_FIBER_MXCSR_DEFAULT,
+    .fcw      = SRN_FIBER_FCW_DEFAULT,
+    .r13      = (uintptr_t)fn,
+    .r12      = (uintptr_t)arg,
+    .ret_addr = (uintptr_t)srn_fiber_trampoline,
   };
 
   fiber_ctx->sp = (void *)sp;

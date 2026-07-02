@@ -24,8 +24,7 @@
 #include "serene/rt/symbols.h"
 #include "serene/utils.h"
 
-srn_value_t *srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                                srn_string_t *name) {
+srn_value_t *srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata, srn_string_t *name) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(name);
 

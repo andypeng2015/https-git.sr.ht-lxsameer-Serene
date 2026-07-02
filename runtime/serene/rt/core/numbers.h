@@ -21,7 +21,6 @@
 #include "serene/rt/core.h"
 #include "serene/utils.h"
 
-static inline srn_value_t *srn_make_i64(srn_context_t *ctx,
-                                        srn_metadata_t *metadata, int64_t x) {
+static inline srn_value_t *srn_make_i64(srn_context_t *ctx, srn_metadata_t *metadata, int64_t x) {
   return srn_value_make(ctx, VI64, metadata, (void *)&x);
 }

@@ -59,12 +59,14 @@ typedef struct srn_context_t {
 
 /// Make an empty context, by allocating a new memory block. The returning
 /// context is a root context (no parent).
-[[gnu::nonnull(1)]] srn_context_t *srn_context_make(srn_engine_t *engine);
+[[gnu::nonnull(1)]]
+srn_context_t *srn_context_make(srn_engine_t *engine);
 /* [[gnu::nonnull(1)]] srn_context_t * */
 /* srn_context_make_subcontext(srn_context_t *parent, srn_block_id_t block_id);
  */
 
-[[gnu::nonnull(1)]] int srn_context_release(srn_context_t *ctx);
+[[gnu::nonnull(1)]]
+int srn_context_release(srn_context_t *ctx);
 
 // -----------------------------------------------------------------------------
 // Memory Management
@@ -87,12 +89,10 @@ void srn_release(const srn_context_t *ctx, void *ptr);
 // Namespace operations
 // -----------------------------------------------------------------------------
 [[gnu::nonnull(1, 2)]]
-srn_error_t *srn_context_register_namespace(srn_context_t *ctx,
-                                            srn_namespace_t *ns);
+srn_error_t *srn_context_register_namespace(srn_context_t *ctx, srn_namespace_t *ns);
 
 /// Look up a previously registered namespace by its name (a C string).
 /// Returns the namespace or nullptr if none is registered under `name`.
 [[gnu::nonnull(1, 2)]]
-srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx,
-                                            const char *name);
+srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx, const char *name);
 #endif

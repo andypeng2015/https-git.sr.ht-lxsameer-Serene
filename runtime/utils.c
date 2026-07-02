@@ -53,8 +53,7 @@ uint64_t srn_now_ns(void) {
   return ((uint64_t)ts.tv_sec * SRN_NS_PER_SEC) + (uint64_t)ts.tv_nsec;
 }
 
-char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len,
-                     size_t alignment) {
+char *srn_copy_bytes(srn_context_t *ctx, const char *src, size_t len, size_t alignment) {
   PANIC_IF_NULL(ctx);
 
   char *dst = srn_allocate(ctx, len, alignment);

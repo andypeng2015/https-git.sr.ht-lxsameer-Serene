@@ -173,9 +173,10 @@ typedef struct seq_t {
 // -----------------------------------------------------------------------------
 // Public API
 // -----------------------------------------------------------------------------
-[[nodiscard]] [[gnu::nonnull(1)]] seq_t seq_empty(const srn_context_t *ctx);
-[[nodiscard]] [[gnu::nonnull(1, 2)]] seq_t
-seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x);
+[[nodiscard]] [[gnu::nonnull(1)]]
+seq_t seq_empty(const srn_context_t *ctx);
+[[nodiscard]] [[gnu::nonnull(1, 2)]]
+seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x);
 
-[[nodiscard]] [[gnu::nonnull(1, 2)]] seq_lookup_result_t
-seq_get(const srn_context_t *ctx, const seq_t *seq, size_t n);
+[[nodiscard]] [[gnu::nonnull(1, 2)]]
+seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq, size_t n);

@@ -20,8 +20,7 @@
 
 #include "base.h"
 
-#define CTX_TESTS(X) \
-  X("engine::make", test_engine_make), X("engine::srn_hash", test_srn_hash)
+#define CTX_TESTS(X) X("engine::make", test_engine_make), X("engine::srn_hash", test_srn_hash)
 
 static void test_engine_make() {
   MAKE_ENGINE(mm, engine);

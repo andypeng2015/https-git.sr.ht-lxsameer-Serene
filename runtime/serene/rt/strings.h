@@ -41,8 +41,8 @@ typedef struct srn_string_t {
 
 /// Create a string from a null terminated C string. IT HAS TO BE NULL
 /// TERMINATED
-[[gnu::nonnull(1)]] srn_value_t *
-srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata, const char *src);
+[[gnu::nonnull(1)]]
+srn_value_t *srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata, const char *src);
 
 [[gnu::nonnull(1)]]
 size_t srn_string_size(const srn_string_t *s);

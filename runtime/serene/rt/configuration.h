@@ -174,17 +174,21 @@ typedef struct srn_configuration_t {
  * A configuration with every field set to its default. Use as an initializer:
  * `srn_configuration_t cfg = SRN_CONFIG_DEFAULTS;`.
  */
-#define SRN_CONFIG_DEFAULTS                                                \
-  ((srn_configuration_t){                                                  \
-      .mm    = {.block_size = SRN_CONFIG_DEFAULT_BLOCK_SIZE},              \
-      .fiber = {.stack_size  = SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE,        \
-                .workers     = SRN_CONFIG_DEFAULT_WORKERS,                 \
-                .max_workers = SRN_CONFIG_DEFAULT_MAX_WORKERS},            \
-      .reactor =                                                           \
-          {                                                                \
-              .ring_magnitude = SRN_CONFIG_DEFAULT_REACTOR_RING_MAGNITUDE, \
-              .reap_batch     = SRN_CONFIG_DEFAULT_REACTOR_REAP_BATCH,     \
-              .backend        = SRN_CHOOSE_BACKEND,                        \
-          },                                                               \
-      .limits = {.string_max_len  = SRN_CONFIG_DEFAULT_STRING_MAX_LEN,     \
-                 .ns_name_max_len = SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN}})
+#define SRN_CONFIG_DEFAULTS                                          \
+  ((srn_configuration_t){                                            \
+    .mm = {.block_size = SRN_CONFIG_DEFAULT_BLOCK_SIZE},             \
+    .fiber =                                                         \
+      {.stack_size  = SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE,           \
+       .workers     = SRN_CONFIG_DEFAULT_WORKERS,                    \
+       .max_workers = SRN_CONFIG_DEFAULT_MAX_WORKERS},               \
+    .reactor =                                                       \
+      {                                                              \
+        .ring_magnitude = SRN_CONFIG_DEFAULT_REACTOR_RING_MAGNITUDE, \
+        .reap_batch     = SRN_CONFIG_DEFAULT_REACTOR_REAP_BATCH,     \
+        .backend        = SRN_CHOOSE_BACKEND,                        \
+      },                                                             \
+    .limits = {                                                      \
+      .string_max_len  = SRN_CONFIG_DEFAULT_STRING_MAX_LEN,          \
+      .ns_name_max_len = SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN          \
+    }                                                                \
+  })

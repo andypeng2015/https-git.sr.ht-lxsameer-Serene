@@ -19,7 +19,6 @@
 
 #include "serene/rt/engine.h"
 
-srn_value_t *srn_keyword_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                              const char *name) {
+srn_value_t *srn_keyword_make(srn_context_t *ctx, srn_metadata_t *metadata, const char *name) {
   return srn_engine_intern_keyword(ctx, metadata, name);
 }

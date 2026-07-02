@@ -60,8 +60,7 @@ static void *posix_trampoline(void *arg) {
   return nullptr;
 }
 
-srn_thread_status_t srn_thread_spawn(srn_thread_t *t, void (*fn)(void *),
-                                     void *arg) {
+srn_thread_status_t srn_thread_spawn(srn_thread_t *t, void (*fn)(void *), void *arg) {
   PANIC_IF_NULL(t);
   PANIC_IF_NULL(fn);
 

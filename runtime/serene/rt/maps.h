@@ -49,9 +49,11 @@ typedef struct srn_map_t {
 // value silently corrupts later lookups and iterations.
 // ---------------------------------------------------------------------------
 
-[[gnu::nonnull(1)]] srn_value_t *srn_map_empty(srn_context_t *ctx,
-                                               srn_metadata_t *metadata);
+[[gnu::nonnull(1)]]
+srn_value_t *srn_map_empty(srn_context_t *ctx, srn_metadata_t *metadata);
 
-[[gnu::nonnull(1, 3, 4, 5)]] srn_value_t *
-srn_map_assoc(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *map,
-              srn_value_t *key, srn_value_t *value);
+[[gnu::nonnull(1, 3, 4, 5)]]
+srn_value_t *srn_map_assoc(
+  srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *map, srn_value_t *key,
+  srn_value_t *value
+);

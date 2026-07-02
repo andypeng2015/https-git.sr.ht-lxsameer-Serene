@@ -21,8 +21,9 @@
 #include "serene/rt/core.h"
 #include "serene/utils.h"
 
-srn_value_t *srn_list_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                           srn_value_t *const *items, size_t count) {
+srn_value_t *srn_list_make(
+  srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *const *items, size_t count
+) {
   PANIC_IF_NULL(ctx);
   if (count == 0) {
     return &nil_v;
@@ -45,8 +46,8 @@ srn_value_t *srn_list_make(srn_context_t *ctx, srn_metadata_t *metadata,
   return srn_value_make(ctx, VList, metadata, (void *)list);
 }
 
-srn_value_t *srn_list_cons(srn_context_t *ctx, srn_metadata_t *metadata,
-                           srn_value_t *value, srn_value_t *list) {
+srn_value_t *
+srn_list_cons(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *value, srn_value_t *list) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(value);
   PANIC_IF_NULL(list);

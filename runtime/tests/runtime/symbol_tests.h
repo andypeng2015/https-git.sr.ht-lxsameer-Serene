@@ -25,20 +25,18 @@
 #include "serene/rt/strings.h"
 #include "serene/rt/symbols.h"
 
-#define SYMBOL_TESTS(X)                               \
-  X("symbol::make", test_symbol_make),                \
-      X("symbol::intern_symbol", test_symbol_intern), \
-      X("symbol::gensym", test_gensym)
+#define SYMBOL_TESTS(X)                                                                \
+  X("symbol::make", test_symbol_make), X("symbol::intern_symbol", test_symbol_intern), \
+    X("symbol::gensym", test_gensym)
 
 static void test_symbol_make() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
 
-  srn_value_t *name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
-  srn_value_t *ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
+  srn_value_t *name        = srn_string_make(ctx, &absurd_metadata, "serene.tests");
+  srn_value_t *ns          = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
   srn_value_t *symbol_name = srn_string_make(ctx, &absurd_metadata, "foo");
-  srn_value_t *sym =
-      srn_symbol_make(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(symbol_name));
+  srn_value_t *sym = srn_symbol_make(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(symbol_name));
 
   TEST_CHECK(IS_A(sym, VSymbol));
   TEST_CHECK(AS_SYMBOL(sym)->ns == AS_NS(ns));
@@ -59,15 +57,13 @@ static void test_symbol_intern() {
   srn_value_t *ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
   TEST_CHECK(ns->type == VNamespace);
 
-  srn_value_t *symbol =
-      srn_symbol_intern(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(symname));
+  srn_value_t *symbol = srn_symbol_intern(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(symname));
 
   TEST_CHECK(AS_NS(ns)->sym_table.len == 1);
   TEST_CHECK(IS_A(symbol, VSymbol));
   TEST_CHECK(srn_string_eq(AS_SYMBOL(symbol)->name, AS_STRING(symname)));
 
-  srn_value_t *symbol1 =
-      srn_symbol_intern(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(symname));
+  srn_value_t *symbol1 = srn_symbol_intern(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(symname));
   TEST_CHECK(AS_NS(ns)->sym_table.len == 1);
   TEST_CHECK(IS_A(symbol1, VSymbol));
   TEST_CHECK(srn_string_eq(AS_SYMBOL(symbol1)->name, AS_STRING(symname)));
@@ -83,7 +79,7 @@ static void test_gensym() {
   MAKE_CONTEXT(engine, ctx);
 
   srn_value_t *name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
-  srn_value_t *ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
+  srn_value_t *ns   = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
 
   srn_value_t *sym1 = srn_symbol_gen(ctx, &absurd_metadata, AS_NS(ns), nullptr);
   srn_value_t *sym2 = srn_symbol_gen(ctx, &absurd_metadata, AS_NS(ns), nullptr);

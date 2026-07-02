@@ -32,7 +32,7 @@ static void test_ns_make() {
   MAKE_CONTEXT(engine, ctx);
 
   srn_value_t *name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
-  srn_value_t *ns = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
+  srn_value_t *ns   = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
 
   TEST_CHECK(IS_A(ns, VNamespace));
   // ns should has it's own context

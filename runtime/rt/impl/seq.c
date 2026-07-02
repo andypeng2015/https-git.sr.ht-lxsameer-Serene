@@ -32,8 +32,7 @@
 /// Find the array index of the given `index`, considering the given `depth`.
 /// depth can be thought of, as which 5 bits of the index are we looking at.
 /// (SEQ_SHIFT is 5).
-static inline uint16_t seq_depth_index(const uint8_t depth,
-                                       const uint64_t index) {
+static inline uint16_t seq_depth_index(const uint8_t depth, const uint64_t index) {
   return (uint16_t)((index >> (uint8_t)(depth * SEQ_SHIFT)) & SEQ_MASK);
 }
 
@@ -56,8 +55,7 @@ static inline seq_node_t *seq_new_node(const srn_context_t *ctx) {
 
 /// Walk from the root to a possible leaf node and create all the inner
 /// and leaf nodes if necessary. We use this only when we insert new data
-static seq_node_t *seq_new_path(const srn_context_t *ctx, uint8_t depth,
-                                seq_node_t *leaf) {
+static seq_node_t *seq_new_path(const srn_context_t *ctx, uint8_t depth, seq_node_t *leaf) {
   if (depth == 0) {
     return leaf;
   }
@@ -68,8 +66,7 @@ static seq_node_t *seq_new_path(const srn_context_t *ctx, uint8_t depth,
 }
 
 /// Get or create the next node of the tree
-static inline seq_node_t *seq_next_child(const srn_context_t *ctx,
-                                         seq_node_t *n, uint16_t index) {
+static inline seq_node_t *seq_next_child(const srn_context_t *ctx, seq_node_t *n, uint16_t index) {
   if (n->children[index] == nullptr) {
     n->children[index] = seq_new_node(ctx);
   }
@@ -91,7 +88,7 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
   if (seq->len >= SIZE_MAX) {
     seq_t failed_seq;
     failed_seq.maybe_error =
-        ERR(ctx, SEQ_LIMIT_REACHED, "Can't fit more elements in this sequence");
+      ERR(ctx, SEQ_LIMIT_REACHED, "Can't fit more elements in this sequence");
     failed_seq.tail_len = 0;
     failed_seq.len      = 0;
     return failed_seq;
@@ -104,8 +101,7 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
     // new_seq.tail_len++;
     new_seq.len++;
     new_seq.tail[new_seq.tail_len++] = x;
-    SEQ_LOG("Tail has space, TL: %d, L: %zu, D: %d", new_seq.tail_len,
-            new_seq.len, new_seq.depth);
+    SEQ_LOG("Tail has space, TL: %d, L: %zu, D: %d", new_seq.tail_len, new_seq.len, new_seq.depth);
     return new_seq;
   }
 
@@ -128,8 +124,7 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
     new_seq.tail[new_seq.tail_len - 1] = x;
     new_seq.root                       = leaf;
     new_seq.depth                      = 0;
-    SEQ_LOG("Root is null, TL: %d, L: %zu, D: %d", new_seq.tail_len,
-            new_seq.len, new_seq.depth);
+    SEQ_LOG("Root is null, TL: %d, L: %zu, D: %d", new_seq.tail_len, new_seq.len, new_seq.depth);
 
     return new_seq;
   }
@@ -162,7 +157,7 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
   }
 
   // Now at d == 1: use the correct child slot to insert the leaf
-  uint16_t leaf_parent_idx = seq_depth_index(1, (uint64_t)sz_without_tail);
+  uint16_t leaf_parent_idx          = seq_depth_index(1, (uint64_t)sz_without_tail);
   parent->children[leaf_parent_idx] = (seq_elem_t)leaf;
 
   // Start a fresh tail with the pushed element
@@ -175,8 +170,7 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
 }
 
 /// Negative index is not supported
-seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq,
-                            size_t n) {
+seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq, size_t n) {
   seq_lookup_result_t result = {.data = nullptr, .maybe_error = nullptr};
 
   if (n >= seq->len) {
@@ -197,8 +191,7 @@ seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq,
     return result;
   }
 
-  SEQ_LOG("Looking up in trie: TL: %d, L: %zu N: %zu", seq->tail_len, seq->len,
-          n);
+  SEQ_LOG("Looking up in trie: TL: %d, L: %zu N: %zu", seq->tail_len, seq->len, n);
   seq_node_t *node = seq->root;
   for (int16_t d = seq->depth; d >= 0; d--) {
     uint16_t index = seq_depth_index(d, n);

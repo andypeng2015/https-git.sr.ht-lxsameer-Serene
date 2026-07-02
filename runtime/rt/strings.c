@@ -47,14 +47,14 @@ srn_string_t *srn_string_copy(srn_context_t *ctx, const srn_string_t *src) {
 
 bool srn_string_is_empty(const srn_string_t *s) { return s->len == 0; }
 
-srn_value_t *srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                             const char *src) {
+srn_value_t *srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata, const char *src) {
   PANIC_IF_NULL(ctx);
   size_t size = strnlen(src, SRN_STRING_MAX_LEN);
   if (size == SRN_STRING_MAX_LEN) {
     return srn_errors_make_error(
-        ctx, metadata, STRING_LENGTH_LIMIT_EXCEEDED,
-        "Check your string to be null terminated and smaller than (1 << 20)");
+      ctx, metadata, STRING_LENGTH_LIMIT_EXCEEDED,
+      "Check your string to be null terminated and smaller than (1 << 20)"
+    );
   }
 
   // The one is there for '\0'. We include the null terminator to have easier
@@ -70,8 +70,7 @@ srn_value_t *srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata,
   // Inject the null terminator at the end of the buffer to make it C friendly
   string->buffer[string->len] = '\0';
 
-  srn_value_t *string_value =
-      srn_value_make(ctx, VString, metadata, (void *)string);
+  srn_value_t *string_value = srn_value_make(ctx, VString, metadata, (void *)string);
   return string_value;
 }
 

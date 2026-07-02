@@ -75,37 +75,40 @@ typedef struct pqmh_t {
  * (a small default is used when 0). The backing array comes from the manual
  * allocator, so the queue must later be released with `pqmh_free`.
  */
-[[nodiscard]] [[gnu::nonnull(1, 2)]] pqmh_t
-pqmh_make(srn_context_t *ctx, const pqmh_control_t *ctl, size_t initial_cap);
+[[nodiscard]] [[gnu::nonnull(1, 2)]]
+pqmh_t pqmh_make(srn_context_t *ctx, const pqmh_control_t *ctl, size_t initial_cap);
 
 /**
  * Insert `elem`, growing the backing array (doubling) if it is full. Panics if
  * the growth allocation fails.
  */
-[[gnu::nonnull(1, 2)]] void pqmh_push(srn_context_t *ctx, pqmh_t *pq,
-                                      void *elem);
+[[gnu::nonnull(1, 2)]]
+void pqmh_push(srn_context_t *ctx, pqmh_t *pq, void *elem);
 
 /**
  * Remove the highest priority element into `*out` and return true, or return
  * false (leaving `*out` untouched) when the queue is empty.
  */
-[[nodiscard]] [[gnu::nonnull(1, 2, 3)]] bool pqmh_pop(srn_context_t *ctx,
-                                                      pqmh_t *pq, void **out);
+[[nodiscard]] [[gnu::nonnull(1, 2, 3)]]
+bool pqmh_pop(srn_context_t *ctx, pqmh_t *pq, void **out);
 
 /**
  * The highest priority element without removing it, or NULL when the queue is
  * empty. (A queue holding NULL elements cannot tell empty from a NULL root via
  * this call; use `pqmh_len` if that matters.)
  */
-[[nodiscard]] [[gnu::nonnull(1)]] void *pqmh_peek(const pqmh_t *pq);
+[[nodiscard]] [[gnu::nonnull(1)]]
+void *pqmh_peek(const pqmh_t *pq);
 
 /**
  * The number of elements currently in the queue.
  */
-[[nodiscard]] [[gnu::nonnull(1)]] size_t pqmh_len(const pqmh_t *pq);
+[[nodiscard]] [[gnu::nonnull(1)]]
+size_t pqmh_len(const pqmh_t *pq);
 
 /**
  * Release the backing array and reset the queue to empty. The elements
  * themselves are not touched -- their lifetime belongs to the caller.
  */
-[[gnu::nonnull(1, 2)]] void pqmh_free(srn_context_t *ctx, pqmh_t *pq);
+[[gnu::nonnull(1, 2)]]
+void pqmh_free(srn_context_t *ctx, pqmh_t *pq);

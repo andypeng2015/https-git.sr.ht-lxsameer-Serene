@@ -25,10 +25,9 @@
 
 #include "base.h"
 
-#define SEQ_TESTS(X)                                           \
-  X("seq::empty", test_seq_empty),                             \
-      X("seq::push_less_than_32", test_seq_push_less_than_32), \
-      X("seq::push_more_than_32", test_seq_push_more_than_32)
+#define SEQ_TESTS(X)                                                                        \
+  X("seq::empty", test_seq_empty), X("seq::push_less_than_32", test_seq_push_less_than_32), \
+    X("seq::push_more_than_32", test_seq_push_more_than_32)
 
 #if defined(SEQ_DEBUG)
 #  define SEQ_TEST_LOG(...) DBG("SEQ_TEST", __VA_ARGS__)

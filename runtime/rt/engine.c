@@ -73,8 +73,7 @@ static inline srn_seed_t srn_generate_seed() {
 #elif defined(__APPLE__)
   arc4random_buf(&s, sizeof(s));
 #elif defined(_WIN32)
-  NTSTATUS st = BCryptGenRandom(nullptr, (PUCHAR)&s, sizeof(s),
-                                BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+  NTSTATUS st = BCryptGenRandom(nullptr, (PUCHAR)&s, sizeof(s), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
   if (st != 0) {
     PANIC("Couldn't allocate a seed");
   }
@@ -160,14 +159,12 @@ srn_hash_t srn_hash(const srn_engine_t *engine, const void *data, size_t len) {
 
 srn_object_id_t srn_allocate_object_id(srn_engine_t *engine) {
   PANIC_IF_NULL(engine);
-  return atomic_fetch_add_explicit(&engine->object_id_counter, 1,
-                                   memory_order_relaxed);
+  return atomic_fetch_add_explicit(&engine->object_id_counter, 1, memory_order_relaxed);
 }
 
 #ifdef SRN_WITH_SERENE
-srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx,
-                                       srn_metadata_t *metadata,
-                                       const char *name) {
+srn_value_t *
+srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata, const char *name) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(name);
 
@@ -190,8 +187,8 @@ srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx,
   if (name_len == SRN_STRING_MAX_LEN) {
     srn_spinlock_unlock(&engine->keywords_lock);
     return srn_errors_make_error(
-        ctx, metadata, STRING_LENGTH_LIMIT_EXCEEDED,
-        "Keyword name exceeds the string length limit");
+      ctx, metadata, STRING_LENGTH_LIMIT_EXCEEDED, "Keyword name exceeds the string length limit"
+    );
   }
 
   // Interned keywords must outlive any individual context, so every piece of
@@ -201,8 +198,8 @@ srn_value_t *srn_engine_intern_keyword(srn_context_t *ctx,
 
   // Name string.
   size_t name_alloc_size = sizeof(srn_string_t) + name_len + 1;
-  srn_string_t *name_str = srn_mm_immortal_allocate_aligned(
-      mm, name_alloc_size, alignof(srn_string_t));
+  srn_string_t *name_str =
+    srn_mm_immortal_allocate_aligned(mm, name_alloc_size, alignof(srn_string_t));
   name_str->len  = name_len;
   name_str->size = name_len + 1;
   memcpy(name_str->buffer, name, name_len);

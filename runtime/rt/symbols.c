@@ -26,8 +26,9 @@
 #include "serene/rt/strings.h"
 #include "serene/utils.h"
 
-srn_value_t *srn_symbol_make(srn_context_t *ctx, srn_metadata_t *metadata,
-                             srn_namespace_t *ns, srn_string_t *name) {
+srn_value_t *srn_symbol_make(
+  srn_context_t *ctx, srn_metadata_t *metadata, srn_namespace_t *ns, srn_string_t *name
+) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(ns);
   PANIC_IF_NULL(name);
@@ -40,8 +41,9 @@ srn_value_t *srn_symbol_make(srn_context_t *ctx, srn_metadata_t *metadata,
   return srn_value_make(ctx, VSymbol, metadata, (void *)sym);
 }
 
-srn_value_t *srn_symbol_intern(srn_context_t *ctx, srn_metadata_t *metadata,
-                               srn_namespace_t *ns, srn_string_t *symbol_name) {
+srn_value_t *srn_symbol_intern(
+  srn_context_t *ctx, srn_metadata_t *metadata, srn_namespace_t *ns, srn_string_t *symbol_name
+) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(ns);
   PANIC_IF_NULL(symbol_name);
@@ -50,8 +52,7 @@ srn_value_t *srn_symbol_intern(srn_context_t *ctx, srn_metadata_t *metadata,
     return srn_errors_make_error(ctx, metadata, EMPTY_SYMBOL_NAME, nullptr);
   };
 
-  hmap_key_t *lookup_key =
-      hmap_make_key(ctx, &symbol_name->buffer, symbol_name->size);
+  hmap_key_t *lookup_key = hmap_make_key(ctx, &symbol_name->buffer, symbol_name->size);
 
   void *result = hmap_lookup(ctx, &ns->sym_table, lookup_key, nullptr);
 
@@ -70,8 +71,9 @@ srn_value_t *srn_symbol_intern(srn_context_t *ctx, srn_metadata_t *metadata,
   return sym;
 }
 
-srn_value_t *srn_symbol_gen(srn_context_t *ctx, srn_metadata_t *metadata,
-                            srn_namespace_t *ns, srn_string_t *optional_name) {
+srn_value_t *srn_symbol_gen(
+  srn_context_t *ctx, srn_metadata_t *metadata, srn_namespace_t *ns, srn_string_t *optional_name
+) {
   // We don't use the optional name for now
   UNUSED(optional_name);
   PANIC_IF_NULL(ctx);

@@ -36,8 +36,8 @@ srn_value_t *srn_seq_empty(srn_context_t *ctx, srn_metadata_t *metadata) {
   return srn_value_make(ctx, VSeq, metadata, (void *)s);
 }
 
-srn_value_t *srn_seq_conj(srn_context_t *ctx, srn_metadata_t *metadata,
-                          srn_value_t *seq, srn_value_t *value) {
+srn_value_t *
+srn_seq_conj(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *seq, srn_value_t *value) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(seq);
   PANIC_IF_NULL(value);

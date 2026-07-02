@@ -96,8 +96,7 @@ typedef struct srn_block_t {
   uint8_t base[];
 } srn_block_t;
 
-_Static_assert(offsetof(srn_block_t, base) % 16 == 0,
-               "srn_block_t::base must be 16-byte aligned");
+_Static_assert(offsetof(srn_block_t, base) % 16 == 0, "srn_block_t::base must be 16-byte aligned");
 
 #if SERENE_DEBUG
 typedef struct srn_allocation_stats_t {
@@ -153,32 +152,34 @@ size_t srn_mm_get_block_size(void);
  * The client code can use the ID to allocate memory on the block
  * and when it's done, just use the same ID to release the block
  */
-[[nodiscard]] [[gnu::nonnull(1)]] srn_block_id_t
-srn_mm_allocate_block(srn_mm_t *mm);
+[[nodiscard]] [[gnu::nonnull(1)]]
+srn_block_id_t srn_mm_allocate_block(srn_mm_t *mm);
 
 /**
  * Release the given block id and free the memory for later allocations.
  */
-[[gnu::nonnull(1)]] void srn_mm_release_block(srn_mm_t *mm, srn_block_id_t id);
+[[gnu::nonnull(1)]]
+void srn_mm_release_block(srn_mm_t *mm, srn_block_id_t id);
 
 /**
  * Return the block object associated by the given `block_id`
  */
-[[gnu::nonnull(1)]] srn_block_t *srn_mm_get_block(srn_mm_t *mm,
-                                                  srn_block_id_t block_id);
+[[gnu::nonnull(1)]]
+srn_block_t *srn_mm_get_block(srn_mm_t *mm, srn_block_id_t block_id);
 
 /**
  * Allocate memory on a block with the given `block_id`.
  */
-[[nodiscard]] [[gnu::nonnull(1)]] void *
-srn_mm_allocate_in_block_aligned(srn_mm_t *mm, srn_block_id_t block_id,
-                                 size_t size, size_t alignment);
+[[nodiscard]] [[gnu::nonnull(1)]]
+void *srn_mm_allocate_in_block_aligned(
+  srn_mm_t *mm, srn_block_id_t block_id, size_t size, size_t alignment
+);
 
 /**
  * Allocate memory on the importal block which will never gets freed.
  */
-[[nodiscard]] [[gnu::nonnull(1)]] void *
-srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignment);
+[[nodiscard]] [[gnu::nonnull(1)]]
+void *srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignment);
 
 #define srn_mm_allocate_in_block(mm, id, T) \
   (T *)srn_mm_allocate_in_block_aligned(mm, id, sizeof(T), alignof(T))
@@ -196,19 +197,22 @@ srn_mm_t *srn_mm_init(void);
  * Technically it should be the final piece of clean up that we call.
  * Note: Shutdown is not thread safe at has to execute on the main thread.
  */
-[[gnu::nonnull(1)]] void srn_mm_shutdown(srn_mm_t *mm);
+[[gnu::nonnull(1)]]
+void srn_mm_shutdown(srn_mm_t *mm);
 
 /**
  * Unocks the memory manager.
  */
-[[gnu::nonnull(1)]] void srn_unlock_memory_manager(srn_mm_t *mm);
+[[gnu::nonnull(1)]]
+void srn_unlock_memory_manager(srn_mm_t *mm);
 
 /**
  * Locks the memory manager. We have to lock the memory manager when allocating
  * blocks.
  * TODO(lxsameer): Do we need to support thread local blocks?
  */
-[[gnu::nonnull(1)]] void srn_lock_memory_manager(srn_mm_t *mm);
+[[gnu::nonnull(1)]]
+void srn_lock_memory_manager(srn_mm_t *mm);
 
 // ---------------------------------------------------------------------------
 // Manual allocation
@@ -221,18 +225,19 @@ srn_mm_t *srn_mm_init(void);
  * `mm` is reserved for future per manager routing and is currently
  * unused inside the implementation.
  */
-[[nodiscard]] [[gnu::nonnull(1)]] void *srn_mm_malloc(srn_mm_t *mm,
-                                                      size_t size);
+[[nodiscard]] [[gnu::nonnull(1)]]
+void *srn_mm_malloc(srn_mm_t *mm, size_t size);
 
-[[nodiscard]] [[gnu::nonnull(1)]] void *
-srn_mm_reallocate(srn_mm_t *mm, void *ptr, size_t new_size);
+[[nodiscard]] [[gnu::nonnull(1)]]
+void *srn_mm_reallocate(srn_mm_t *mm, void *ptr, size_t new_size);
 
 /**
  * Release a pointer previously returned by srn_mm_malloc or
  * srn_mm_reallocate. `ptr` may be nullptr, in which case the call is a
  * no-op.
  */
-[[gnu::nonnull(1)]] void srn_mm_free(srn_mm_t *mm, void *ptr);
+[[gnu::nonnull(1)]]
+void srn_mm_free(srn_mm_t *mm, void *ptr);
 
 #if SERENE_DEBUG
 void srn_mm_print_block_summary(srn_mm_t *mm, srn_block_id_t id);
