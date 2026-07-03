@@ -168,6 +168,14 @@ static inline size_t block_capacity(const srn_block_t *block) {
   return block->size - offsetof(srn_block_t, base);
 }
 
+/**
+ * Return the number of unused payload bytes left in the block
+ */
+[[maybe_unused]]
+static inline size_t block_remaining(const srn_block_t *block) {
+  return block_capacity(block) - block->offset;
+}
+
 static inline void init_block(srn_mm_t *mm, srn_block_t *block) {
   PANIC_IF_NULL(mm);
   block->next   = nullptr;
@@ -378,14 +386,13 @@ void srn_unlock_memory_manager(srn_mm_t *mm) { srn_spinlock_unlock(&mm->lock); }
 void srn_lock_memory_manager(srn_mm_t *mm) { srn_spinlock_lock(&mm->lock); }
 
 srn_block_id_t srn_mm_allocate_block(srn_mm_t *mm) {
-  PANIC_IF(mm->block_count >= MAX_NUMBER_OF_BLOCKS - 1, "Out of memory");
+  PANIC_IF(mm->block_count >= MAX_NUMBER_OF_BLOCKS, "Out of memory");
 
   srn_lock_memory_manager(mm);
   srn_block_t *block = alloc_block_internal(mm);
   int index          = find_a_free_block_id(mm);
   PANIC_IF(index == -1, "Couldn't allocate a block id. This is a bug!");
 
-  init_block(mm, block);
   mm->block_count++;
   PANIC_IF(
     !is_block_id_free(mm, (uint16_t)index),
