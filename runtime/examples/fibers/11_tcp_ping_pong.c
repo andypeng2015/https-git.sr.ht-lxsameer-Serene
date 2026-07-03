@@ -45,7 +45,7 @@
 
 static int ok;
 
-#define ROUNDS 4
+#define ROUNDS 4000
 
 typedef struct {
   int listener;

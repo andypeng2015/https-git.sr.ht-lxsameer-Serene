@@ -24,7 +24,7 @@
 #include "serene/utils.h"
 
 srn_value_t *srn_apply_c(srn_context_t *ctx, srn_value_t *fn, srn_value_t *argv, uint32_t argc) {
-  if (IS_A(fn, VClosure)) {
+  if (!IS_A(fn, VClosure)) {
     PANIC_WITH_CTX(ctx, "apply: not a function");
   }
   srn_closure_t *cl = AS_CLOSURE(fn);
