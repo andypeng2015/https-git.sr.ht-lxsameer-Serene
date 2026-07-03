@@ -74,15 +74,20 @@ values are made together and freed together.
 
 ## Concurrency
 
-Two lock scopes that never nest, so there is no lock ordering to keep and no
-deadlock between them:
+Two lock scopes:
 
 - **Manager lock** (`srn_mm_t.lock`) — guards the block table, the bitmap, and
   `block_count` while a block is allocated or a chain released.
-- **Per-block lock** (`srn_block_t.lock`) — guards one block's bump pointer during
-  the allocation walk. The root block's lock stands for the whole chain.
+- **Chain lock** (`srn_mm_t.chain_locks[id]`, one per block id, plus
+  `immortal_lock` for the immortal chain) — held for the whole allocation walk
+  on that chain. The locks live in the manager rather than inside the blocks,
+  so a release can hold the chain's lock while freeing the chain itself.
 
-The rule is that the manager lock is never taken to touch the contents of a block.
+Allocation takes only the chain lock. Release takes the manager lock and then the
+chain lock, so an allocation racing a release either finishes before the chain is
+freed or resolves the released id to nothing and panics. That is the only place
+the two scopes nest, and it always nests in the same order.
+
 This split fits the M:N scheduler (@ref fiber_overview): independent contexts own
 independent chains and never contend, and only fibers sharing one context serialize
 on that chain's lock. Both locks are atomic-flag spinlocks, right for the tiny

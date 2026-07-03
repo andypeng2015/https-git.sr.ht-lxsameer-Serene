@@ -38,6 +38,7 @@
 #  define MM_LOG(FMT, ...)
 #endif
 
+// NOLINTBEGIN(readability-magic-numbers)
 // -----------------------------------------------------------------------------
 // Helper functions
 // -----------------------------------------------------------------------------
@@ -106,7 +107,9 @@ static inline int find_a_free_block_id(const srn_mm_t *mm) {
  * An abstraction over ID->Block operation
  */
 static inline srn_block_t *get_block(const srn_mm_t *mm, srn_block_id_t block_id) {
-  if (block_id < mm->block_count) {
+  // Ids are reused, so the array slot decides liveness: a released or never
+  // allocated id holds a nullptr.
+  if (block_id < MAX_NUMBER_OF_BLOCKS) {
     return mm->blocks[block_id];
   }
   return nullptr;
@@ -128,7 +131,15 @@ static void *stdlib_allocator(size_t size, size_t alignment) {
 #endif
 }
 
-static void stdlib_releaser(void *ptr) { free(ptr); }
+static void stdlib_releaser(void *ptr) {
+#if defined(_WIN32)
+  // _aligned_malloc memory must go back through _aligned_free; plain free
+  // corrupts the CRT heap.
+  _aligned_free(ptr);
+#else
+  free(ptr);
+#endif
+}
 
 static srn_memory_provider_t stdlib_provider = {
   .allocate = &stdlib_allocator,
@@ -181,8 +192,6 @@ static inline void init_block(srn_mm_t *mm, srn_block_t *block) {
   block->next   = nullptr;
   block->size   = mm->block_size;
   block->offset = 0;
-  srn_spinlock_init(&block->lock);
-  srn_spinlock_unlock(&block->lock);
 }
 
 /**
@@ -200,62 +209,77 @@ static inline void *alloc_block_internal(srn_mm_t *mm) {
 }
 
 static inline void destroy_chain(srn_mm_t *mm, srn_block_id_t root_id) {
+  srn_lock_memory_manager(mm);
 
+  // The liveness check happens under the manager lock, so two racing
+  // releases of the same id cannot both pass it and double free the chain.
   if (is_block_id_free(mm, root_id)) {
+    srn_unlock_memory_manager(mm);
     return;
   }
-  srn_block_t *block = get_block(mm, root_id);
 
-  srn_lock_memory_manager(mm);
+  // Holding the chain lock closes the race against an allocation walking
+  // this chain: the walk either finishes before the free, or starts after
+  // the slot is nulled and panics on the dead id.
+  srn_spinlock_t *chain_lock = &mm->chain_locks[root_id];
+  srn_spinlock_lock(chain_lock);
+
+  srn_block_t *block = get_block(mm, root_id);
   while (block != nullptr) {
     srn_block_t *tmp = block;
     block            = tmp->next;
 
     mm->provider->release(tmp);
   }
+
+  mm->blocks[root_id] = nullptr;
+  mm->block_count--;
   deallocated_block_id(mm, root_id);
+  srn_spinlock_unlock(chain_lock);
   srn_unlock_memory_manager(mm);
 }
 
 /**
  * This is the main allocation logic that allocates the space in the given
  * block. Other public functions have to use this fuction to operate.
+ * The caller must hold the chain's lock for the whole call.
  */
 static inline void *
 alloc_in_block(srn_mm_t *mm, srn_block_t *root_block, size_t size, size_t alignment) {
+  PANIC_IF(
+    alignment == 0 || (alignment & (alignment - 1)) != 0,
+    "'alignment' must be a nonzero power of two"
+  );
 
-  if (size > block_capacity(root_block)) {
+  if (size > block_capacity(root_block) || alignment > block_capacity(root_block)) {
     // Since all the blocks in a block chain have the same size,
     // if user is asking for an allocation larger than the block size,
     // there is no way we can find it in this chain, so a larger block
     // size is required
     TODO("We need to allocate a larger block");
   }
-  MM_LOG("Allocating %ld with %ld alignment", size, alignment);
+  MM_LOG("Allocating %zu with %zu alignment", size, alignment);
 
   MM_LOG("Root block: %p", (void *)root_block);
   srn_block_t *target_block = root_block;
   MM_LOG("Walking the block chain");
   for (;;) {
-    srn_spinlock_t *lock = &target_block->lock;
-    srn_spinlock_lock(lock);
-
     MM_LOG("Next block: %p", (void *)target_block);
-    MM_LOG(
-      "Base: %p | Offset: 0x%lx | Space: %ld | Total size: %ld", (void *)&target_block->base,
-      target_block->offset, block_remaining(target_block), target_block->size
-    );
 
-    size_t base_offset    = target_block->offset;
-    size_t aligned_offset = (base_offset + (alignment - 1)) & ~(alignment - 1);
+    // Align the absolute address, not the offset. The payload base is only
+    // guaranteed DEFAULT_BLOCK_ALIGNMENT, so offset arithmetic alone returns
+    // misaligned pointers for larger alignments.
+    uintptr_t base = (uintptr_t)target_block->base;
+    uintptr_t aligned =
+      (base + target_block->offset + (alignment - 1)) & ~((uintptr_t)alignment - 1);
+    size_t aligned_offset = (size_t)(aligned - base);
     size_t capacity       = block_capacity(target_block);
 
-    MM_LOG("Calculated aligned offset 0x%lx", aligned_offset);
+    MM_LOG("Calculated aligned offset 0x%zx", aligned_offset);
 
     if (aligned_offset + size > capacity) {
       MM_LOG("We can't allocate in this block");
       if (target_block->next != nullptr) {
-        srn_spinlock_unlock(lock);
         // let's try the next block in the chain
         target_block = target_block->next;
         continue;
@@ -263,24 +287,17 @@ alloc_in_block(srn_mm_t *mm, srn_block_t *root_block, size_t size, size_t alignm
       // We need to create a new block for this chain.
       MM_LOG("We have to allocate a new block");
 
-      srn_block_t *b = alloc_block_internal(mm);
-      init_block(mm, b);
+      srn_block_t *b     = alloc_block_internal(mm);
       target_block->next = b;
       target_block       = b;
-      srn_spinlock_unlock(lock);
       MM_LOG("New block: %p", (void *)target_block);
       continue;
     }
     MM_LOG("We have found enough space");
 
-    void *ptr            = target_block->base + aligned_offset;
+    void *ptr            = (void *)aligned;
     target_block->offset = aligned_offset + size;
-    MM_LOG(
-      "Allocated 0x%lx bytes from %p to 0x%lx", target_block->offset, ptr,
-      (uintptr_t)ptr + (uintptr_t)target_block->offset
-    );
 
-    srn_spinlock_unlock(lock);
     return ptr;
   }
 }
@@ -329,6 +346,10 @@ srn_mm_t *srn_mm_init() {
   );
 
   srn_spinlock_init(&mm->lock);
+  for (size_t i = 0; i < MAX_NUMBER_OF_BLOCKS; i++) {
+    srn_spinlock_init(&mm->chain_locks[i]);
+  }
+  srn_spinlock_init(&mm->immortal_lock);
 
   srn_block_t *immortal =
     (srn_block_t *)mm->provider->allocate(mm->block_size, DEFAULT_BLOCK_ALIGNMENT);
@@ -349,7 +370,7 @@ void srn_mm_shutdown(srn_mm_t *mm) {
   PANIC_IF_NULL(mm);
   assert(mm->provider != nullptr);
 
-  for (size_t i = 0; i < mm->block_count; i++) {
+  for (size_t i = 0; i < MAX_NUMBER_OF_BLOCKS; i++) {
     if (mm->blocks[i] != nullptr) {
       destroy_chain(mm, i);
     }
@@ -370,15 +391,27 @@ void srn_mm_shutdown(srn_mm_t *mm) {
 void *srn_mm_allocate_in_block_aligned(
   srn_mm_t *mm, srn_block_id_t block_id, size_t size, size_t alignment
 ) {
-  MM_LOG("Allocating %ld bytes with 16 bytes alignment in block: %zu", size, block_id);
+  MM_LOG("Allocating %zu bytes with %zu bytes alignment in block: %zu", size, alignment, block_id);
+  PANIC_IF(block_id >= MAX_NUMBER_OF_BLOCKS, "Block id out of range");
+
+  // The id resolves to a block only under the chain lock, so a release
+  // cannot free the chain out from under this walk.
+  srn_spinlock_t *chain_lock = &mm->chain_locks[block_id];
+  srn_spinlock_lock(chain_lock);
+
   srn_block_t *block = get_block(mm, block_id);
   PANIC_IF_NULL(block);
 
-  return alloc_in_block(mm, block, size, alignment);
+  void *ptr = alloc_in_block(mm, block, size, alignment);
+  srn_spinlock_unlock(chain_lock);
+  return ptr;
 }
 
 void *srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignment) {
-  return alloc_in_block(mm, mm->immortal_block, size, alignment);
+  srn_spinlock_lock(&mm->immortal_lock);
+  void *ptr = alloc_in_block(mm, mm->immortal_block, size, alignment);
+  srn_spinlock_unlock(&mm->immortal_lock);
+  return ptr;
 }
 
 void srn_unlock_memory_manager(srn_mm_t *mm) { srn_spinlock_unlock(&mm->lock); }
@@ -386,12 +419,12 @@ void srn_unlock_memory_manager(srn_mm_t *mm) { srn_spinlock_unlock(&mm->lock); }
 void srn_lock_memory_manager(srn_mm_t *mm) { srn_spinlock_lock(&mm->lock); }
 
 srn_block_id_t srn_mm_allocate_block(srn_mm_t *mm) {
-  PANIC_IF(mm->block_count >= MAX_NUMBER_OF_BLOCKS, "Out of memory");
-
   srn_lock_memory_manager(mm);
+  // Ids are reused after release, so exhaustion means every id is live
+  // right now, not that this many allocations ever happened.
+  int index = find_a_free_block_id(mm);
+  PANIC_IF(index == -1, "Out of memory: all block ids are in use");
   srn_block_t *block = alloc_block_internal(mm);
-  int index          = find_a_free_block_id(mm);
-  PANIC_IF(index == -1, "Couldn't allocate a block id. This is a bug!");
 
   mm->block_count++;
   PANIC_IF(
@@ -431,8 +464,11 @@ void srn_mm_print_block_summary(srn_mm_t *mm, srn_block_id_t id) {
 }
 
 void srn_mm_print_blocks_summary(srn_mm_t *mm) {
-  for (size_t d = 0; d <= mm->block_count; d++) {
-    srn_mm_print_block_summary(mm, d);
+  for (size_t d = 0; d < MAX_NUMBER_OF_BLOCKS; d++) {
+    if (mm->blocks[d] != nullptr) {
+      srn_mm_print_block_summary(mm, d);
+    }
   }
 }
 #endif
+// NOLINTEND(readability-magic-numbers)

@@ -29,7 +29,10 @@
     X("mm::block_size_properties", test_mm_block_size_properties),                                 \
     X("mm::aligned_block_allocation", test_mm_aligned_block_allocation),                           \
     X("mm::immortal_multiblock", test_mm_immortal_multiblock),                                     \
-    X("mm::get_block_out_of_range", test_mm_get_block_out_of_range)
+    X("mm::get_block_out_of_range", test_mm_get_block_out_of_range),                               \
+    X("mm::block_release_reuse", test_mm_block_release_reuse),                                     \
+    X("mm::get_block_after_release", test_mm_get_block_after_release),                             \
+    X("mm::over_aligned_allocation", test_mm_over_aligned_allocation)
 
 #if defined(MM_DEBUG)
 #  define MM_TEST_LOG(...) DBG("MM_TEST", __VA_ARGS__)
@@ -198,10 +201,10 @@ static void test_mm_aligned_block_allocation(void) {
 
   TEST_CHECK(p1 != NULL);
   TEST_CHECK(p2 != NULL);
-  // Basically we should ignore the provided alignment and just use
-  // DEFAULT_BLOCK_ALIGNMENT
-  TEST_CHECK(((uintptr_t)p1 % DEFAULT_BLOCK_ALIGNMENT) == 0);
-  TEST_CHECK(((uintptr_t)p2 % DEFAULT_BLOCK_ALIGNMENT) == 0);
+  // The requested alignment is honored, which implies the default block
+  // alignment as well.
+  TEST_CHECK(((uintptr_t)p1 % alignment) == 0);
+  TEST_CHECK(((uintptr_t)p2 % alignment) == 0);
 
   // Quick sanity: both allocations must belong to the same root block
   srn_block_t *block = srn_mm_get_block(mm, b);
@@ -242,6 +245,62 @@ static void test_mm_immortal_multiblock(void) {
   TEST_CHECK(root->next != nullptr);
 
   MM_TEST_LOG("immortal root = %p, next = %p", (void *)root, (void *)root->next);
+
+  srn_mm_shutdown(mm);
+}
+
+/// Block ids are reused after release, so a release must also retire every
+/// piece of allocation bookkeeping. These cycles exceed
+/// MAX_NUMBER_OF_BLOCKS; only live blocks may count against the limit.
+static void test_mm_block_release_reuse(void) {
+  srn_mm_t *mm = srn_mm_init();
+  ASSERT_NOT_NULL(mm);
+
+  for (size_t i = 0; i < MAX_NUMBER_OF_BLOCKS + 44; i++) {
+    srn_block_id_t b = srn_mm_allocate_block(mm);
+    void *p          = srn_mm_allocate_in_block_aligned(mm, b, 64, 16);
+    TEST_CHECK(p != nullptr);
+    srn_mm_release_block(mm, b);
+  }
+
+  srn_mm_shutdown(mm);
+}
+
+/// A released id must not resolve to a block anymore. Handing back the stale
+/// pointer lets callers bump allocate into freed memory.
+static void test_mm_get_block_after_release(void) {
+  srn_mm_t *mm = srn_mm_init();
+  ASSERT_NOT_NULL(mm);
+
+  srn_block_id_t b = srn_mm_allocate_block(mm);
+  TEST_CHECK(srn_mm_get_block(mm, b) != nullptr);
+
+  srn_mm_release_block(mm, b);
+  TEST_CHECK(srn_mm_get_block(mm, b) == nullptr);
+
+  srn_mm_shutdown(mm);
+}
+
+/// Alignments above DEFAULT_BLOCK_ALIGNMENT must be honored on the returned
+/// pointer. Aligning the bump offset alone leaves the result at
+/// base modulo the requested alignment, and base is only guaranteed to be
+/// 16 byte aligned.
+static void test_mm_over_aligned_allocation(void) {
+  srn_mm_t *mm = srn_mm_init();
+  ASSERT_NOT_NULL(mm);
+
+  srn_block_id_t b = srn_mm_allocate_block(mm);
+
+  // Skew the bump offset first so the aligned request cannot start at zero.
+  void *skew = srn_mm_allocate_in_block_aligned(mm, b, 1, 1);
+  TEST_CHECK(skew != nullptr);
+
+  for (size_t alignment = 32; alignment <= 256; alignment *= 2) {
+    void *p = srn_mm_allocate_in_block_aligned(mm, b, 24, alignment);
+    TEST_CHECK(p != nullptr);
+    TEST_MSG("alignment %zu, remainder %zu", alignment, (size_t)((uintptr_t)p % alignment));
+    TEST_CHECK(((uintptr_t)p % alignment) == 0);
+  }
 
   srn_mm_shutdown(mm);
 }

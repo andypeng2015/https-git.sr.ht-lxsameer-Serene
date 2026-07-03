@@ -29,8 +29,10 @@
     - Never give out any pointer to intermediate blocks in a block chain to
       user.
     - Always lock the memory manager when operating only on `srn_mm_t`.
-    - Always lock the  block when operating on it
-    - Never lock the memory manager to operate on a block in it.
+    - Chain locks live in the manager, keyed by block id. An allocation holds
+      the chain's lock for the whole walk; a release holds the manager lock
+      and then the chain lock before freeing, so an allocation racing a
+      release either completes first or resolves the id to nothing.
     - To the user a chain of blocks are just one block, so deallocation
       happens on the chain level not per block
     - It's users responsibility to copy the data between different chains.
@@ -75,12 +77,6 @@ typedef struct srn_memory_provider_t {
 } srn_memory_provider_t;
 
 typedef struct srn_block_t {
-  /// This lock will protect only the block level operations and NOT
-  /// the memory manager. We lock only the root block when operating on
-  /// block chains. Intermediate blocks considered as part of the root
-  /// block.
-  srn_spinlock_t lock;
-
   /// when the block does not have space to allocate a request, we will
   /// allocate a new block and point to it here, a simple link list.
   struct srn_block_t *next;
@@ -92,8 +88,10 @@ typedef struct srn_block_t {
 
   /// Offset from the base
   size_t offset;
-  /// Where the data area starts
-  uint8_t base[];
+  /// Where the data area starts. Blocks carry no lock of their own; the
+  /// owning chain's lock lives in `srn_mm_t.chain_locks`, outside the memory
+  /// being freed on release.
+  alignas(DEFAULT_BLOCK_ALIGNMENT) uint8_t base[];
 } srn_block_t;
 
 _Static_assert(offsetof(srn_block_t, base) % 16 == 0, "srn_block_t::base must be 16-byte aligned");
@@ -127,8 +125,18 @@ typedef struct srn_mm_t {
   /// is occupied for allocation. otherwise it is free.
   uint64_t block_bitmap[4];
   size_t block_size;
+  /// Number of live chains. Incremented on block allocation and decremented
+  /// on release, both under `lock`.
   size_t block_count;
   srn_block_t *blocks[MAX_NUMBER_OF_BLOCKS];
+
+  /// One lock per chain, keyed by block id. Held for the whole allocation
+  /// walk and by release before freeing the chain. Living here rather than
+  /// inside the blocks keeps the lock valid while the chain is being freed.
+  srn_spinlock_t chain_locks[MAX_NUMBER_OF_BLOCKS];
+
+  /// The immortal chain has no block id, so it gets its own chain lock.
+  srn_spinlock_t immortal_lock;
 
   /// Immortal block is a chain of blocks which will never die. We will
   /// free the chain at exit. it is there to allocate objects that will
