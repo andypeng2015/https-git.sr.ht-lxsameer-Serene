@@ -171,6 +171,9 @@ Ready-to-copy templates for **Make**, **Meson**, and **CMake** live in
 
 ## Memory, FFI, and JIT
 
+- **Overview:** @ref mm_overview "the memory manager implementation overview" —
+  the block mechanism, the three lifetimes (arena, immortal, manual), and the two
+  lock scopes. Pairs with the "The Memory Manager" chapter of the language report.
 - `mm/interface.h` — the block-based memory-manager interface; the default
   provider is in `rt/mm/default.c`.
 - `abi.h` — calling into C (`srn_apply_c`, `srn_call_cprimitive`).

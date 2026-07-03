@@ -4,8 +4,7 @@ This page is the implementation map for the fiber subsystem: the files, the
 objects, and how a fiber is created, switched, scheduled, and torn down. For the
 *design* and its rationale — why stackful, why fixed stacks with a guard page, why
 a reason-agnostic suspend/ready pair, why a work-stealing deque — see the "Fibers",
-"The Scheduler", and "The Work-Stealing Deque" sections of the language report
-(`docs/spec/fibers.typ`). The I/O reactor this subsystem waits on is documented in
+chapter of the language report. The I/O reactor this subsystem waits on is documented in
 @ref reactor_overview.
 
 ## Module map
@@ -56,7 +55,7 @@ goes quiescent or a stop is requested.
 - **Suspend / ready / yield.** The reason-agnostic core: `srn_fiber_suspend` parks
   the running fiber via a *park-commit* the worker runs after the fiber is off its
   stack (race-free); `srn_fiber_ready` flips a suspended fiber back to `READY` with
-  a CAS; `srn_fiber_yield` re-enqueues and picks the next. This is the seam the
+  a CAS; `srn_fiber_yield` re-enqueues and picks the next. This is the interface the
   reactor wakes fibers through.
 - **Quiescence.** The pool is done when nothing is runnable, every worker is
   parked, *and* the reactor has no operations in flight (`srn_reactor_idle`).

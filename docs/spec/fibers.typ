@@ -291,12 +291,12 @@ by letting a caller that knows it will recurse deeply ask for a larger stack, an
 in time by the evaluator's tail-call handling, which keeps many computations
 shallow that would otherwise grow without bound.
 
-== The Stack Provider Seam
+== The Stack Provider
 
 `mmap` is a POSIX idiom, but the runtime is not a POSIX program; it must also run
 on Windows and, eventually, inside WebAssembly. So getting a stack is hidden
 behind a narrow internal interface, and the platform detail never reaches
-`fiber.c`. This seam pays off twice. It keeps the fiber core portable, and it
+`fiber.c`. This interface pays off twice. It keeps the fiber core portable, and it
 leaves room for the _source_ of stacks to change later --- per-thread caches for
 a multi-threaded scheduler, a stack pool in the memory manager, a WebAssembly
 backend --- without touching anything above it. It is the small, composable rule
@@ -344,7 +344,7 @@ macOS does not define it at all. Windows offers native OS fibers through
 keep the hand-rolled switch everywhere for uniformity, so we debug one mechanism
 rather than several. The first implementation builds the POSIX provider --- `mmap`
 plus `mprotect`, with `MAP_STACK` where the platform honours it --- and stubs the
-Windows and WebAssembly providers behind the same two-function seam.
+Windows and WebAssembly providers behind the same two-function interface.
 
 That leaves the size. A stack is fixed at creation, guarded, and faults on
 overflow. The size is a per-fiber parameter, so a caller that knows it needs depth
@@ -536,7 +536,7 @@ __sanitizer_finish_switch_fiber(from->fake_stack, NULL, NULL);
 ```
 
 The `start` call tells the sanitiser that execution is about to move to `to`'s
-stack, hands it the clean `[base, size)` span the provider seam kept, and saves
+stack, hands it the clean `[base, size)` span the provider kept, and saves
 the outgoing fiber's shadow bookkeeping in `from->fake_stack` for when it resumes.
 The matching `finish` call, run once `from` is scheduled again, restores that
 bookkeeping. The two calls must sit right around the swap --- `start` the last
@@ -904,10 +904,10 @@ and the fiber data on a request comes back on its completion.],
 
 When the reactor finishes an operation it puts the result on the owning channel
 and then tells the scheduler that _that channel has events_ --- nothing more. It
-calls a single seam, `notify(channel_id)`, and the scheduler decides what that
+calls a single hook, `notify(channel_id)`, and the scheduler decides what that
 means. The reactor knows channels; it does not know workers, parking, or how a
 sleeping thread is woken. The scheduler owns the map from channel to worker and the
-wake primitive, and hides both behind the seam. This keeps the reactor as unaware
+wake primitive, and hides both behind the hook. This keeps the reactor as unaware
 of scheduling as the scheduler is of I/O --- neither side knows the other's
 business, both ways across the boundary.
 
@@ -1072,7 +1072,7 @@ The design comes down to a small set of commitments.
   [Execution model], [Stackful, cooperative],
   [Stack size], [Fixed; no growth],
   [Overflow], [Guard page; deterministic fault],
-  [Stack memory], [`mmap` + `mprotect` (POSIX), behind a provider seam],
+  [Stack memory], [`mmap` + `mprotect` (POSIX), behind a provider interface],
   [Scheduler], [M:N work-stealing --- per-worker Chase--Lev deques, a shared global queue, idle workers steal],
   [I/O], [A separate completion-based reactor on its own thread; the scheduler itself stays reason-agnostic],
   [Sanitiser], [`__sanitizer_*_switch_fiber` around every switch],

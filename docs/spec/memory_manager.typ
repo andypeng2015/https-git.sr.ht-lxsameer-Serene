@@ -282,7 +282,7 @@ free individually.
   Releasing the context walks the chain and frees every slab at once.],
 )
 
-== The Page Provider Seam
+== The Page Provider
 
 The manager does not call the operating system for a slab directly. It goes through
 a small interface, the _provider_, with one function to get raw memory and one to
@@ -298,7 +298,7 @@ typedef struct srn_memory_provider_t {
 The manager holds a pointer to one provider and asks it for every slab. The only
 provider today wraps the C library's aligned allocation --- `aligned_alloc` and
 `free` on POSIX, the matching aligned pair on Windows. That is enough to run, and
-the seam means the source of slabs can change without the manager noticing. A pool
+the provider lets the source of slabs change without the manager noticing. A pool
 that recycles freed slabs, an allocator tuned to the platform, or a hand-written
 replacement for `malloc` all fit behind the same two function pointers. This is
 composition rather than a fixed backend --- the manager depends on the capability
@@ -354,7 +354,7 @@ exactly --- a scope's values are made together and die together, and the allocat
 frees them the same way, which means a dangling free of one object is not a bug the
 caller can even write. The two lock scopes suit the scheduler, letting independent
 work allocate without ever contending and confining contention to the deliberate
-case of a shared context. The provider seam isolates the source of memory, so the
+case of a shared context. The provider interface isolates the source of memory, so the
 backend can improve without disturbing anything above it. Slabs are large and
 contiguous, so allocations made together sit together and read well from cache. And
 the three explicit lifetimes let a caller say plainly how long a value should live
@@ -377,7 +377,7 @@ The costs are the other face of the same choices.
   for state that truly lasts the whole program.
 - The manual allocator is presently just the C library's allocator. Its `mm`
   argument is reserved for later routing and is currently unused, so the promised
-  ability to swap its backend is a seam that has not yet been filled.
+  ability to swap its backend is not yet realized.
 - Alignment requests are bounded in practice by the slab's 16-byte base. The walk
   will honour a larger alignment by rounding the offset up, but the guarantees rest
   on a payload that starts at 16, so an alignment above that is served only as far
@@ -413,7 +413,7 @@ the context all reduce to that same walk over the same block structure, with onl
 the ownership differing. There is one idea to understand, and the rest is how that
 idea is put to use.
 
-And the design favours composition over a fixed backend. The provider seam makes
+And the design favours composition over a fixed backend. The provider interface makes
 the source of raw memory a part that can be swapped, so the manager is built by
 composing a bump allocator over an interchangeable page source rather than by
 wiring one particular allocator into its core.
@@ -434,6 +434,6 @@ The memory manager comes down to a handful of commitments.
   [Immortal lifetime], [One chain that lives until shutdown],
   [Manual lifetime], [`malloc` / `realloc` / `free` for resizable buffers],
   [Ownership handle], [A context owns one chain; release frees it all],
-  [Page source], [Behind a provider seam; the current one wraps aligned `malloc`],
+  [Page source], [Behind a provider interface; the current one wraps aligned `malloc`],
   [Locking], [A manager-wide lock for the table, a per-block lock for the bump pointer, never nested],
 )

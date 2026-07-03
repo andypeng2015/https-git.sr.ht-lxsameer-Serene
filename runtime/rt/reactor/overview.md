@@ -4,7 +4,7 @@ This page is the implementation map for the I/O reactor: the files, the reactor
 thread, the data flow, and the contract a new backend must satisfy. For the
 *design* and its rationale — why completion over readiness, why a thread of its
 own, why quiescence gains an in-flight clause — see the "The Reactor" and "Fiber
-I/O" sections of the language report (`docs/spec/fibers.typ`). The fiber-facing
+I/O" sections of the language report. The fiber-facing
 side of the bridge is documented in @ref fiber_overview.
 
 ## Module map
@@ -66,7 +66,7 @@ holds only its channel index.
 - **Submit** (`srn_reactor_submit`, worker side): bump `inflight`, push onto the
   SQ, then `backend->wake` to nudge the reactor.
 - **Complete** (`srn_reactor_post_completion`, reactor thread only): push onto the
-  CQ and call the scheduler's `notify(channel)` seam. This is the *sole* producer
+  CQ and call the scheduler's `notify(channel)` hook. This is the *sole* producer
   of the CQ — see the contract below.
 - **Consume** (`srn_reactor_consume`, worker side): the owning worker drains its
   CQ, copies each completion into the waiting fiber's on-stack waiter, readies the
