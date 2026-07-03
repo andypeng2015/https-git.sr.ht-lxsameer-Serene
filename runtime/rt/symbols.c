@@ -52,21 +52,27 @@ srn_value_t *srn_symbol_intern(
     return srn_errors_make_error(ctx, metadata, EMPTY_SYMBOL_NAME, nullptr);
   };
 
-  hmap_key_t *lookup_key = hmap_make_key(ctx, &symbol_name->buffer, symbol_name->size);
+  hmap_key_t k = {.data = &symbol_name->buffer, .len = symbol_name->size};
 
-  void *result = hmap_lookup(&ns->sym_table, lookup_key, nullptr);
+  // The lock covers the lookup as well as the insert. Two interners racing
+  // on the same new name would otherwise both miss and insert two distinct
+  // symbols for one name, and symbol equality is pointer identity. Holding
+  // the lock for the read also pairs it with the non-atomic replacement of
+  // the sym_table struct below.
+  srn_spinlock_lock(&ns->sym_table_lock);
 
+  void *result = hmap_lookup(&ns->sym_table, &k, nullptr);
   if (result != nullptr) {
-    // found the symbol, we just have to return it.
+    srn_spinlock_unlock(&ns->sym_table_lock);
     return (srn_value_t *)result;
   }
 
-  srn_spinlock_lock(&ns->sym_table_lock);
-  // Couldn't find the symbol in the sym table, so it's a new symbol, insert it
-  // in the table and return it
-  srn_value_t *sym = srn_symbol_make(ctx, metadata, ns, symbol_name);
+  // The table retains the symbol for the namespace's lifetime, so the value
+  // and its name copy are allocated through the namespace's root context,
+  // not the interning caller's transient one.
+  srn_value_t *sym = srn_symbol_make(ns->root_context, metadata, ns, symbol_name);
 
-  ns->sym_table = hmap_insert(&ns->sym_table, lookup_key, (void *)sym);
+  ns->sym_table = hmap_insert(&ns->sym_table, &k, (void *)sym);
   srn_spinlock_unlock(&ns->sym_table_lock);
   return sym;
 }
