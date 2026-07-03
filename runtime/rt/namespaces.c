@@ -38,8 +38,11 @@ srn_value_t *srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata, sr
 
   ns->id           = srn_allocate_object_id(ctx->engine);
   ns->root_context = srn_context_make(ctx->engine);
-  ns->sym_table    = hmap_empty(ctx);
-  ns->src_buffer   = nullptr;
+  // The symbol table outlives the creating context, so it is pinned to the
+  // namespace's own root context; the table's keys and trie nodes land in
+  // that chain rather than in the creating caller's block.
+  ns->sym_table  = hmap_empty(ns->root_context);
+  ns->src_buffer = nullptr;
 
   srn_spinlock_init(&ns->sym_table_lock);
   srn_spinlock_init(&ns->src_buffer_lock);

@@ -127,12 +127,14 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm, const srn_configuration_t *config) {
   engine->reactor   = srn_reactor_init(engine);
 
 #ifdef SRN_WITH_SERENE
-  // Both registries start empty. An empty hmap_t is just {.len = 0,
-  // .root = nullptr} and matches what hmap_empty would return, so we can
-  // initialize them inline without needing a context here.
-  engine->namespaces = (hmap_t){.len = 0, .root = nullptr};
+  // Both registries outlive every user context, so they are pinned to a
+  // context the engine itself owns. Every trie node an insert creates lands
+  // in this context's block chain, which is released only at engine
+  // shutdown.
+  engine->root_context = srn_context_make(engine);
+  engine->namespaces   = hmap_empty(engine->root_context);
   srn_spinlock_init(&engine->ns_lock);
-  engine->keywords = (hmap_t){.len = 0, .root = nullptr};
+  engine->keywords = hmap_empty(engine->root_context);
   srn_spinlock_init(&engine->keywords_lock);
 #endif
   atomic_init(&engine->object_id_counter, ENGINE_FIRST_OBJECT_ID);
@@ -148,6 +150,7 @@ void srn_engine_shutdown(srn_engine_t *engine) {
 
 #ifdef SRN_WITH_SERENE
   srn_jit_shutdown(engine->jit);
+  srn_context_release(engine->root_context);
 #endif
 }
 
@@ -178,7 +181,7 @@ srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata, const ch
 
   // Fast path: return any existing entry under the same name.
   hmap_key_t lookup = {.data = (void *)name, .len = name_len};
-  void *found       = hmap_lookup(ctx, &engine->keywords, &lookup, nullptr);
+  void *found       = hmap_lookup(&engine->keywords, &lookup, nullptr);
   if (found != nullptr) {
     srn_spinlock_unlock(&engine->keywords_lock);
     return (srn_value_t *)found;
@@ -191,10 +194,10 @@ srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata, const ch
     );
   }
 
-  // Interned keywords must outlive any individual context, so every piece of
-  // the value lives in the engine's immortal memory: the name buffer, the
-  // keyword payload, the value wrapper, and the hmap key that references the
-  // name buffer.
+  // Interned keywords must outlive any individual context, so the name
+  // buffer, the keyword payload, and the value wrapper live in the engine's
+  // immortal memory. The table key and the trie nodes are handled by the map
+  // itself, which copies and allocates them in its pinned context.
 
   // Name string.
   size_t name_alloc_size = sizeof(srn_string_t) + name_len + 1;
@@ -215,13 +218,8 @@ srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata, const ch
   v->metadata    = metadata;
   v->as.keyword  = kw;
 
-  // The hmap_key_t holds a pointer to the key bytes, not a copy of them.
-  // Both the key struct and its bytes must outlive any context, so allocate
-  // the key struct immortally and point it at the interned name buffer.
-  hmap_key_t *k    = srn_mm_immortal_allocate(mm, hmap_key_t);
-  k->data          = (void *)name_str->buffer;
-  k->len           = name_str->len;
-  engine->keywords = hmap_insert(ctx, &engine->keywords, k, (void *)v);
+  hmap_key_t k     = {.data = (void *)name_str->buffer, .len = name_str->len};
+  engine->keywords = hmap_insert(&engine->keywords, &k, (void *)v);
 
   srn_spinlock_unlock(&engine->keywords_lock);
   return v;

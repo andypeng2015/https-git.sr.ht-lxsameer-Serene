@@ -163,8 +163,8 @@ typedef struct epoll_state_t {
  * Compare two fd keys. The fd lives in `data` itself, so identity of the value
  * is identity of the key.
  */
-static bool fdmap_cmp(srn_context_t *ctx, const hmap_key_t *a, const hmap_key_t *b) {
-  UNUSED(ctx);
+static bool fdmap_cmp(const hmap_t *hmap, const hmap_key_t *a, const hmap_key_t *b) {
+  UNUSED(hmap);
   assert(a != nullptr);
   assert(b != nullptr);
   assert(a->data != nullptr);
@@ -178,19 +178,31 @@ static bool fdmap_cmp(srn_context_t *ctx, const hmap_key_t *a, const hmap_key_t 
  * the trie's low-order 5-bit chunks. Running them through a scrambling hash
  * would only add cost and could manufacture collisions the raw value avoids.
  */
-static hmap_hash_t fdmap_hash(srn_context_t *ctx, const hmap_key_t *k) {
-  UNUSED(ctx);
+static hmap_hash_t fdmap_hash(const hmap_t *hmap, const hmap_key_t *k) {
+  UNUSED(hmap);
   assert(k != nullptr);
   assert(k->data != nullptr);
   // just to shutup the linter
   return (hmap_hash_t)(intptr_t)k->data;
 }
 
+/**
+ * Copy an fd key into the map's context. The fd lives in `data` by value, so
+ * cloning the struct is enough; the default byte copier would dereference it
+ * as a pointer.
+ */
+static hmap_key_t *fdmap_copy_key(const hmap_t *hmap, const hmap_key_t *k) {
+  hmap_key_t *copy = ALLOC(hmap->map_ctx, hmap_key_t);
+  *copy            = *k;
+  return copy;
+}
+
 static hmap_control_t fdmap_control = {
-  .cmp    = fdmap_cmp,
-  .hash   = fdmap_hash,
-  .insert = hmap_insert_ctl,
-  .lookup = hmap_lookup_ctl,
+  .cmp      = fdmap_cmp,
+  .hash     = fdmap_hash,
+  .insert   = hmap_insert_ctl,
+  .lookup   = hmap_lookup_ctl,
+  .copy_key = fdmap_copy_key,
 };
 
 /**
@@ -205,7 +217,7 @@ static epoll_op_list_t *fd_list(srn_context_t *ctx, epoll_state_t *st, int fd) {
 
   hmap_key_t probe = {.data = (void *)(intptr_t)fd, .len = sizeof(int)};
 
-  epoll_op_list_t *l = hmap_lookup_ctl(&fdmap_control, ctx, &st->fdmap, &probe, nullptr);
+  epoll_op_list_t *l = hmap_lookup_ctl(&fdmap_control, &st->fdmap, &probe, nullptr);
 
   if (l != nullptr) {
     return l;
@@ -216,7 +228,7 @@ static epoll_op_list_t *fd_list(srn_context_t *ctx, epoll_state_t *st, int fd) {
   l->key     = (hmap_key_t){.data = (void *)(intptr_t)fd, .len = sizeof(int)};
   l->deleted = true; // dormant until the first op arms it
   l->ops     = nullptr;
-  st->fdmap  = hmap_insert_ctl(&fdmap_control, ctx, &st->fdmap, &l->key, l);
+  st->fdmap  = hmap_insert_ctl(&fdmap_control, &st->fdmap, &l->key, l);
   return l;
 }
 

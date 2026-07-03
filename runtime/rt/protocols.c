@@ -35,7 +35,7 @@
 
 static inline srn_value_t *equality_to_value(bool cond) { return (int)cond ? &true_v : &false_v; }
 
-srn_value_t *srn_value_eq(srn_context_t *ctx, const srn_value_t *a, const srn_value_t *b) {
+srn_value_t *srn_value_eq(const srn_context_t *ctx, const srn_value_t *a, const srn_value_t *b) {
   PANIC_IF_NULL(ctx);
   if (a == nullptr || b == nullptr || (a->type != b->type)) {
     return &false_v;
@@ -135,7 +135,7 @@ static inline srn_hash_t combine2(srn_engine_t *engine, srn_hash_t a, srn_hash_t
   return srn_hash(engine, buf, sizeof(buf));
 }
 
-srn_hash_t srn_value_hash(srn_context_t *ctx, const srn_value_t *v) {
+srn_hash_t srn_value_hash(const srn_context_t *ctx, const srn_value_t *v) {
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(v);
 

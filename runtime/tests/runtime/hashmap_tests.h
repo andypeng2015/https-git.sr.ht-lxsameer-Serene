@@ -67,14 +67,14 @@ void test_hashmap_insert_kv() {
   hmap_key_t k         = {.data = &key, .len = sizeof(key)};
   hmap_key_t k_missing = {.data = &key_missing, .len = sizeof(key_missing)};
 
-  hmap_t h1 = hmap_insert(ctx, &h, &k, &d);
+  hmap_t h1 = hmap_insert(&h, &k, &d);
 
-  void *dptr = hmap_lookup(ctx, &h1, &k, nullptr);
+  void *dptr = hmap_lookup(&h1, &k, nullptr);
   TEST_CHECK(dptr != nullptr);
   TEST_CHECK(dptr == &d);
 
   int default_v      = 999;
-  void *dptr_missing = hmap_lookup(ctx, &h1, &k_missing, &default_v);
+  void *dptr_missing = hmap_lookup(&h1, &k_missing, &default_v);
   TEST_CHECK(dptr_missing != nullptr);
   TEST_CHECK(*(int *)dptr_missing == 999);
 
@@ -105,8 +105,6 @@ static void test_hashmap_many_insert_and_lookup() {
 
   constexpr int N = 4096;
 
-  // IMPORTANT: hmap stores pointers to hmap_key_t, so these must outlive
-  // inserts.
   int *keys           = ALLOCN(ctx, int, N);
   hmap_key_t *ks      = ALLOCN(ctx, hmap_key_t, N);
   hashmap_dummy *vals = ALLOCN(ctx, hashmap_dummy, N);
@@ -121,7 +119,7 @@ static void test_hashmap_many_insert_and_lookup() {
     vals[i].foo = i;
     vals[i].bar = i * 10;
 
-    h = hmap_insert(ctx, &h, &ks[i], &vals[i]);
+    h = hmap_insert(&h, &ks[i], &vals[i]);
   }
 
   TEST_CHECK(h.len == (size_t)N);
@@ -130,7 +128,7 @@ static void test_hashmap_many_insert_and_lookup() {
 
   // Lookup everything
   for (int i = 0; i < N; ++i) {
-    void *p = hmap_lookup(ctx, &h, &ks[i], nullptr);
+    void *p = hmap_lookup(&h, &ks[i], nullptr);
     TEST_CHECK(p != nullptr);
 
     hashmap_dummy *d = (hashmap_dummy *)p;
@@ -144,7 +142,7 @@ static void test_hashmap_many_insert_and_lookup() {
     vals[i].foo = i + i;
     vals[i].bar = i * 10 + i;
 
-    h = hmap_insert(ctx, &h, &ks[i], &vals[i]);
+    h = hmap_insert(&h, &ks[i], &vals[i]);
   }
 
   TEST_CHECK(h.len == (size_t)N);
@@ -153,7 +151,7 @@ static void test_hashmap_many_insert_and_lookup() {
 
   // Lookup everything again!
   for (int i = 0; i < N; ++i) {
-    void *p = hmap_lookup(ctx, &h, &ks[i], nullptr);
+    void *p = hmap_lookup(&h, &ks[i], nullptr);
     TEST_CHECK(p != nullptr);
 
     hashmap_dummy *d = (hashmap_dummy *)p;
@@ -166,7 +164,7 @@ static void test_hashmap_many_insert_and_lookup() {
   hmap_key_t kmiss = {.data = &missing_key, .len = sizeof(missing_key)};
 
   int default_v = 999;
-  void *p       = hmap_lookup(ctx, &h, &kmiss, &default_v);
+  void *p       = hmap_lookup(&h, &kmiss, &default_v);
   TEST_CHECK(p == &default_v);
   TEST_CHECK(*(int *)p == 999);
 
@@ -191,15 +189,15 @@ static void test_hashmap_collision_node_lookup() {
 
   // Insert two distinct keys that will almost certainly share the same mocked
   // hash.
-  hmap_t h1 = hmap_insert(ctx, &h, &ka, &va);
-  hmap_t h2 = hmap_insert(ctx, &h1, &kb, &vb);
+  hmap_t h1 = hmap_insert(&h, &ka, &va);
+  hmap_t h2 = hmap_insert(&h1, &kb, &vb);
 
   TEST_CHECK(h2.len == 2);
   TEST_CHECK(h2.root != nullptr);
   // TEST_CHECK(h2.maybe_error == nullptr);
 
-  void *pa = hmap_lookup(ctx, &h2, &ka, nullptr);
-  void *pb = hmap_lookup(ctx, &h2, &kb, nullptr);
+  void *pa = hmap_lookup(&h2, &ka, nullptr);
+  void *pb = hmap_lookup(&h2, &kb, nullptr);
 
   TEST_CHECK(pa == &va);
   TEST_CHECK(pb == &vb);
@@ -226,16 +224,16 @@ static void test_hashmap_update() {
 
   // Insert two distinct keys that will almost certainly share the same mocked
   // hash.
-  hmap_t h1 = hmap_insert(ctx, &h, &ka, &va);
-  hmap_t h2 = hmap_insert(ctx, &h1, &kb, &vb);
-  hmap_t h3 = hmap_insert(ctx, &h2, &ka, &vc);
+  hmap_t h1 = hmap_insert(&h, &ka, &va);
+  hmap_t h2 = hmap_insert(&h1, &kb, &vb);
+  hmap_t h3 = hmap_insert(&h2, &ka, &vc);
 
   TEST_CHECK(h3.len == 2);
   TEST_CHECK(h3.root != nullptr);
   // TEST_CHECK(h3.maybe_error == nullptr);
 
-  void *pa = hmap_lookup(ctx, &h3, &ka, nullptr);
-  void *pb = hmap_lookup(ctx, &h3, &kb, nullptr);
+  void *pa = hmap_lookup(&h3, &ka, nullptr);
+  void *pb = hmap_lookup(&h3, &kb, nullptr);
 
   TEST_CHECK(pa == &vc);
   TEST_CHECK(pb == &vb);

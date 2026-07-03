@@ -25,10 +25,10 @@
 #include "serene/rt/protocols.h"
 #include "serene/utils.h"
 
-static bool srn_vmap_cmp(srn_context_t *ctx, const hmap_key_t *a, const hmap_key_t *b) {
+static bool srn_vmap_cmp(const hmap_t *hmap, const hmap_key_t *a, const hmap_key_t *b) {
   srn_value_t *va  = (srn_value_t *)a->data;
   srn_value_t *vb  = (srn_value_t *)b->data;
-  srn_value_t *res = srn_value_eq(ctx, va, vb);
+  srn_value_t *res = srn_value_eq(hmap->map_ctx, va, vb);
   switch (TYPE(res)) {
   case VFalse:
     return false;
@@ -40,13 +40,13 @@ static bool srn_vmap_cmp(srn_context_t *ctx, const hmap_key_t *a, const hmap_key
 }
 
 [[gnu::nonnull(1)]]
-static hmap_hash_t srn_vmap_hash(srn_context_t *ctx, const hmap_key_t *k) {
+static hmap_hash_t srn_vmap_hash(const hmap_t *hmap, const hmap_key_t *k) {
   PANIC_IF_NULL(k);
   PANIC_IF_NULL(k->data);
   srn_value_t *v = (srn_value_t *)k->data;
 
   PANIC_IF_NULL(v);
-  return srn_value_hash(ctx, v);
+  return srn_value_hash(hmap->map_ctx, v);
 }
 
 static const hmap_control_t value_map = {
@@ -54,6 +54,11 @@ static const hmap_control_t value_map = {
   .hash   = &srn_vmap_hash,
   .insert = hmap_insert_ctl,
   .lookup = hmap_lookup_ctl,
+  // The key bytes are a shallow srn_value_t struct; copying them into the
+  // map's pinned context keeps the retained key valid independently of the
+  // assoc'ing caller's context. Anything the value points at (its payload,
+  // metadata) is still the caller's to keep alive.
+  .copy_key = &hmap_copy_key,
 };
 
 srn_value_t *srn_map_empty(srn_context_t *ctx, srn_metadata_t *metadata) {
@@ -76,11 +81,11 @@ srn_value_t *srn_map_assoc(
     return srn_errors_make_error(ctx, metadata, ABSURD, "expected a map");
   }
 
-  hmap_key_t *k = hmap_make_key(ctx, key, sizeof(*key));
+  hmap_key_t k = {.data = key, .len = sizeof(*key)};
 
   srn_map_t *old = AS_MAP(map);
   srn_map_t *neu = ALLOC(ctx, srn_map_t);
 
-  neu->inner = value_map.insert(&value_map, ctx, &old->inner, k, value);
+  neu->inner = value_map.insert(&value_map, &old->inner, &k, value);
   return srn_value_make(ctx, VMap, metadata, (void *)neu);
 }

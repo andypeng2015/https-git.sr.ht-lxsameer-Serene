@@ -86,6 +86,14 @@ typedef struct srn_engine_t {
   srn_seed_t seed;
 
 #ifdef SRN_WITH_SERENE
+  /// A context owned by the engine itself, alive from engine creation to
+  /// engine shutdown. The engine wide registries below are pinned to it, so
+  /// every trie node they retain lives in its block chain rather than in
+  /// whatever transient context performed the insert. It is shared across
+  /// threads; allocate through it only while holding the lock that guards
+  /// the map being updated.
+  srn_context_t *root_context;
+
   /// A hashmap that maps namespace names to their value. When operating on
   /// this map, e.g. inserting a namespace which will lead to a new `hmap_t`
   /// make sure to lock the spinlock.

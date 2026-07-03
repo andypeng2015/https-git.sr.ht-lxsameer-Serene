@@ -49,12 +49,12 @@
 /**
  * Size of one memory-manager block, in bytes.
  */
-#define SRN_CONFIG_DEFAULT_BLOCK_SIZE (128U * 1024U)
+#define SRN_CONFIG_DEFAULT_BLOCK_SIZE ((size_t)128 * 1024)
 
 /**
  * Size of every fiber stack, in bytes. All fiber stacks share one size.
  */
-#define SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE (128U * 1024U)
+#define SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE ((size_t)128 * 1024)
 
 /**
  * Worker count a run uses when the caller does not specify one.
@@ -80,7 +80,7 @@
 /**
  * Largest string the runtime accepts, in bytes.
  */
-#define SRN_CONFIG_DEFAULT_STRING_MAX_LEN (1U << 20U)
+#define SRN_CONFIG_DEFAULT_STRING_MAX_LEN ((size_t)1U << 20U)
 
 /**
  * Longest namespace name the runtime accepts, in bytes.

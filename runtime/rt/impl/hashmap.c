@@ -74,7 +74,7 @@ static inline void *tag_ptr(void *ptr) {
 }
 
 #if !defined(SERENE_TESTS)
-hmap_hash_t hmap_hash(srn_context_t *ctx, const void *data, size_t len) {
+hmap_hash_t hmap_hash(const srn_context_t *ctx, const void *data, size_t len) {
   return srn_hash(ctx->engine, data, len);
 }
 #endif
@@ -107,16 +107,17 @@ static inline bool hmap_key_equal(const hmap_key_t *a, const hmap_key_t *b) {
 }
 
 static inline bool is_key_in_collision_node(
-  const hmap_control_t *ctl, srn_context_t *ctx, hmap_collision_t *head, hmap_hash_t hash,
+  const hmap_control_t *ctl, const hmap_t *hmap, hmap_collision_t *head, hmap_hash_t hash,
   hmap_key_t *k
 ) {
-  PANIC_IF_NULL(ctl);
-  PANIC_IF_NULL(ctx);
+  assert(ctl != nullptr);
+  assert(hmap != nullptr);
+  assert(hmap->map_ctx != nullptr);
 
   hmap_collision_t *n = head;
   while (n != nullptr) {
     hmap_kv_entry_t *existing_kv = n->kv;
-    if (existing_kv->hash == hash && (int)ctl->cmp(ctx, existing_kv->k, k)) {
+    if (existing_kv->hash == hash && (int)ctl->cmp(hmap, existing_kv->k, k)) {
       return true;
     }
     n = n->next;
@@ -183,8 +184,8 @@ static inline bool hmap_at_max_depth(uint32_t shift) {
 
 /// Abstract away the kv entry allocation.
 static inline hmap_kv_entry_t *
-hmap_new_kv_entry(srn_context_t *ctx, hmap_hash_t hash, hmap_key_t *k, void *v) {
-  PANIC_IF_NULL(k);
+hmap_new_kv_entry(const srn_context_t *ctx, hmap_hash_t hash, hmap_key_t *k, void *v) {
+  assert(k != nullptr);
   hmap_kv_entry_t *kv = ALLOC(ctx, hmap_kv_entry_t);
   kv->hash            = hash;
   kv->k               = k;
@@ -192,7 +193,7 @@ hmap_new_kv_entry(srn_context_t *ctx, hmap_hash_t hash, hmap_key_t *k, void *v) 
   return kv;
 }
 
-static inline hmap_node_t *create_empty_node(srn_context_t *ctx) {
+static inline hmap_node_t *create_empty_node(const srn_context_t *ctx) {
   assert(ctx != nullptr);
   hmap_node_t *n = ALLOC(ctx, hmap_node_t);
   n->nodemap     = 0;
@@ -201,8 +202,9 @@ static inline hmap_node_t *create_empty_node(srn_context_t *ctx) {
   return n;
 }
 
-static hmap_node_t *
-hmap_singleton_node(srn_context_t *ctx, hmap_hash_t hash, uint32_t shift, hmap_kv_entry_t *kv) {
+static hmap_node_t *hmap_singleton_node(
+  const srn_context_t *ctx, hmap_hash_t hash, uint32_t shift, hmap_kv_entry_t *kv
+) {
   hmap_node_t *node = ALLOC(ctx, hmap_node_t);
   hmap_bitmap_t bit = hmap_bitpos(hash, shift);
 
@@ -215,7 +217,8 @@ hmap_singleton_node(srn_context_t *ctx, hmap_hash_t hash, uint32_t shift, hmap_k
 }
 
 /// Copy entries array into a new one, returning pointer.
-static hmap_data_t *hmap_copy_entries(srn_context_t *ctx, hmap_data_t *entries, size_t count) {
+static hmap_data_t *
+hmap_copy_entries(const srn_context_t *ctx, hmap_data_t *entries, size_t count) {
   if (count == 0) {
     return nullptr;
   }
@@ -227,10 +230,12 @@ static hmap_data_t *hmap_copy_entries(srn_context_t *ctx, hmap_data_t *entries, 
 }
 /// Merge two distinct kv entries into a sub-trie. `kv1` and `kv2` assumed to
 /// share either the full hash or a prefix
-static hmap_node_t *
-hmap_merge_two_kv(srn_context_t *ctx, hmap_kv_entry_t *kv1, hmap_kv_entry_t *kv2, uint32_t shift) {
-  PANIC_IF_NULL(kv1);
-  PANIC_IF_NULL(kv2);
+static hmap_node_t *hmap_merge_two_kv(
+  const srn_context_t *ctx, hmap_kv_entry_t *kv1, hmap_kv_entry_t *kv2, uint32_t shift
+) {
+  assert(kv1 != nullptr);
+  assert(kv2 != nullptr);
+
   if (shift + HMAP_SHIFT >= HMAP_HASH_SIZE) {
     // We've exhausted the hash bits and still collide, we should
     // create an explicit collision node. Tag the pointer to indicate the
@@ -296,13 +301,15 @@ hmap_merge_two_kv(srn_context_t *ctx, hmap_kv_entry_t *kv1, hmap_kv_entry_t *kv2
 /// indicates that there is a new node made by the function. Otherwise
 /// the returning node is the old node.
 static hmap_node_t *hmap_insert_node(
-  const hmap_control_t *ctl, srn_context_t *ctx, const hmap_node_t *node, hmap_hash_t hash,
+  const hmap_control_t *ctl, const hmap_t *hmap, const hmap_node_t *node, hmap_hash_t hash,
   hmap_key_t *k, void *v, uint32_t shift, bool *out_added
 ) {
   PANIC_IF_NULL(ctl);
-  hmap_bitmap_t bit = hmap_bitpos(hash, shift);
-  bool has_data     = hmap_has_data_at(node, bit);
-  bool has_child    = hmap_has_node_at(node, bit);
+
+  const srn_context_t *ctx = hmap->map_ctx;
+  hmap_bitmap_t bit        = hmap_bitpos(hash, shift);
+  bool has_data            = hmap_has_data_at(node, bit);
+  bool has_child           = hmap_has_node_at(node, bit);
 
   HMAP_LOG(
     "Recursive insert with: (bit %u) (shift %u) (has_data %s) (has_child %s)", bit, shift,
@@ -358,7 +365,7 @@ static hmap_node_t *hmap_insert_node(
 
       // first we have to check whether the key is already in the collision node
       // or not.
-      bool key_exist = is_key_in_collision_node(ctl, ctx, head, hash, k);
+      bool key_exist = is_key_in_collision_node(ctl, hmap, head, hash, k);
 
       // Since it's an alist, we just add the new value even if the key is
       // already here, on look up we always fetch the newer value
@@ -382,7 +389,7 @@ static hmap_node_t *hmap_insert_node(
     hmap_kv_entry_t *existing_kv = (hmap_kv_entry_t *)ptr;
 
     //== Case B.2 -- Same key exists
-    if (existing_kv->hash == hash && (int)ctl->cmp(ctx, existing_kv->k, k)) {
+    if (existing_kv->hash == hash && (int)ctl->cmp(hmap, existing_kv->k, k)) {
       HMAP_LOG("Case B: The key already exist");
       // We need to replace the entry with the new value in the new node
       hmap_kv_entry_t *new_kv = hmap_new_kv_entry(ctx, hash, k, v);
@@ -463,7 +470,7 @@ static hmap_node_t *hmap_insert_node(
   HMAP_LOG("Case C");
   bool child_added = false;
   hmap_node_t *new_child =
-    hmap_insert_node(ctl, ctx, child, hash, k, v, shift + HMAP_SHIFT, &child_added);
+    hmap_insert_node(ctl, hmap, child, hash, k, v, shift + HMAP_SHIFT, &child_added);
 
   // If nothing changed below, we can just reuse this node (like an update)
   if (new_child == child) {
@@ -484,11 +491,14 @@ static hmap_node_t *hmap_insert_node(
   return new_node;
 }
 
-void *hmap_lookup_in_collision(
-  const hmap_control_t *ctl, srn_context_t *ctx, hmap_collision_t *cnode, hmap_hash_t hash,
+static void *hmap_lookup_in_collision(
+  const hmap_control_t *ctl, const hmap_t *hmap, hmap_collision_t *cnode, hmap_hash_t hash,
   const hmap_key_t *k, void *default_value
 ) {
-  PANIC_IF_NULL(ctl);
+  assert(ctl != nullptr);
+  assert(hmap != nullptr);
+  assert(hmap->map_ctx != nullptr);
+
   hmap_collision_t *n = cnode;
   for (;;) {
     if (n == nullptr) {
@@ -497,7 +507,7 @@ void *hmap_lookup_in_collision(
     }
 
     PANIC_IF_NULL(n->kv);
-    if ((n->kv->hash == hash) && (int)ctl->cmp(ctx, n->kv->k, k)) {
+    if ((n->kv->hash == hash) && (int)ctl->cmp(hmap, n->kv->k, k)) {
       return n->kv->v;
     }
     n = n->next;
@@ -506,10 +516,13 @@ void *hmap_lookup_in_collision(
 }
 
 static void *hmap_lookup_in_node(
-  const hmap_control_t *ctl, srn_context_t *ctx, const hmap_node_t *node, hmap_hash_t hash,
+  const hmap_control_t *ctl, const hmap_t *hmap, const hmap_node_t *node, hmap_hash_t hash,
   const hmap_key_t *k, uint32_t shift, void *default_value
 ) {
-  PANIC_IF_NULL(ctl);
+  assert(ctl != nullptr);
+  assert(hmap != nullptr);
+  assert(hmap->map_ctx != nullptr);
+
   HMAP_LOG("Looking up in for haha %x at shift %u", hash, shift);
   PANIC_IF(shift >= HMAP_HASH_SIZE, "'shift' is not within the boundaries");
   if (node == nullptr) {
@@ -524,11 +537,11 @@ static void *hmap_lookup_in_node(
     if (is_collision_node(ptr)) {
       HMAP_LOG("Hit a collision node");
       hmap_collision_t *cnode = untag_ptr(ptr);
-      return hmap_lookup_in_collision(ctl, ctx, cnode, hash, k, default_value);
+      return hmap_lookup_in_collision(ctl, hmap, cnode, hash, k, default_value);
     }
     hmap_kv_entry_t *kv = (hmap_kv_entry_t *)ptr;
 
-    if (kv->hash == hash && (int)ctl->cmp(ctx, kv->k, k)) {
+    if (kv->hash == hash && (int)ctl->cmp(hmap, kv->k, k)) {
       return kv->v;
     }
 
@@ -541,7 +554,7 @@ static void *hmap_lookup_in_node(
   if (hmap_has_node_at(node, bit)) {
     PANIC_IF(hmap_at_max_depth(shift), "hmap should not have nodes at max level.");
     const hmap_node_t *child = hmap_get_child_at(node, bit);
-    return hmap_lookup_in_node(ctl, ctx, child, hash, k, shift + HMAP_SHIFT, default_value);
+    return hmap_lookup_in_node(ctl, hmap, child, hash, k, shift + HMAP_SHIFT, default_value);
   }
 
   // No data, no child, not found.
@@ -550,26 +563,31 @@ static void *hmap_lookup_in_node(
 // -----------------------------------------------------------------------------
 // Public API
 // -----------------------------------------------------------------------------
-static bool hmap_internal_cmp(srn_context_t *ctx, const hmap_key_t *a, const hmap_key_t *b) {
-  UNUSED(ctx);
+static bool hmap_internal_cmp(const hmap_t *hmap, const hmap_key_t *a, const hmap_key_t *b) {
+  UNUSED(hmap);
   return hmap_key_equal(a, b);
 }
 
 [[gnu::nonnull(1)]]
-static hmap_hash_t hmap_hash_internal(srn_context_t *ctx, const hmap_key_t *k) {
+static hmap_hash_t hmap_hash_internal(const hmap_t *hmap, const hmap_key_t *k) {
   PANIC_IF_NULL(k);
-  return hmap_hash(ctx, k->data, k->len);
+  return hmap_hash(hmap->map_ctx, k->data, k->len);
 }
 
-hmap_t hmap_insert_ctl(
-  const hmap_control_t *ctl, srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k, void *v
-) {
+hmap_t hmap_insert_ctl(const hmap_control_t *ctl, const hmap_t *hmap, hmap_key_t *k, void *v) {
   PANIC_IF_NULL(ctl);
-  PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(hmap);
   PANIC_IF_NULL(k);
+  PANIC_IF_NULL(ctl->copy_key);
 
-  hmap_hash_t hash = ctl->hash(ctx, k);
+  // Everything the map retains has to live in the map's context, so the map
+  // survives the release of the inserting caller's context. A null map_ctx
+  // means the map was zero-initialized instead of created with hmap_empty.
+  const srn_context_t *map_ctx = hmap->map_ctx;
+  PANIC_IF_NULL(map_ctx);
+
+  hmap_hash_t hash = ctl->hash(hmap, k);
+  hmap_key_t *key  = ctl->copy_key(hmap, k);
   hmap_t new_map   = *hmap;
 
   HMAP_LOG("Trying to insert a key with the hash: %x", hash);
@@ -577,8 +595,8 @@ hmap_t hmap_insert_ctl(
   if (hmap->root == nullptr) {
     // First insertion: just create a singleton node.
     HMAP_LOG("First insertion on an empty map");
-    hmap_kv_entry_t *kv = hmap_new_kv_entry(ctx, hash, k, v);
-    hmap_node_t *root   = hmap_singleton_node(ctx, hash, 0, kv);
+    hmap_kv_entry_t *kv = hmap_new_kv_entry(map_ctx, hash, key, v);
+    hmap_node_t *root   = hmap_singleton_node(map_ctx, hash, 0, kv);
 
     new_map.root = root;
     new_map.len  = hmap->len + 1;
@@ -587,7 +605,7 @@ hmap_t hmap_insert_ctl(
   HMAP_LOG("Find the correct node to insert the key");
   // Create the intermediate nodes recursively
   bool added            = false;
-  hmap_node_t *new_root = hmap_insert_node(ctl, ctx, hmap->root, hash, k, v, 0, &added);
+  hmap_node_t *new_root = hmap_insert_node(ctl, hmap, hmap->root, hash, key, v, 0, &added);
 
   new_map.root = new_root;
   if (added) {
@@ -601,35 +619,34 @@ hmap_t hmap_insert_ctl(
 }
 
 void *hmap_lookup_ctl(
-  const hmap_control_t *ctl, srn_context_t *ctx, const hmap_t *hmap, const hmap_key_t *k,
-  void *default_value
+  const hmap_control_t *ctl, const hmap_t *hmap, const hmap_key_t *k, void *default_value
 ) {
   PANIC_IF_NULL(ctl);
-  PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(hmap);
   PANIC_IF_NULL(k);
+
+  PANIC_IF_NULL(hmap->map_ctx);
 
   if (hmap->root == nullptr) {
     return default_value;
   }
 
-  hmap_hash_t hash = ctl->hash(ctx, k);
-  return hmap_lookup_in_node(ctl, ctx, hmap->root, hash, k, 0, default_value);
+  hmap_hash_t hash = ctl->hash(hmap, k);
+  return hmap_lookup_in_node(ctl, hmap, hmap->root, hash, k, 0, default_value);
 }
 
-hmap_t hmap_empty(srn_context_t *ctx) {
-  UNUSED(ctx);
-  hmap_t map = {.len = 0, .root = nullptr};
+hmap_t hmap_empty(const srn_context_t *ctx) {
+  PANIC_IF_NULL(ctx);
+  hmap_t map = {.len = 0, .root = nullptr, .map_ctx = ctx};
   return map;
 }
 
-hmap_t hmap_insert(srn_context_t *ctx, const hmap_t *hmap, hmap_key_t *k, void *v) {
-  return hmap_default_control.insert(&hmap_default_control, ctx, hmap, k, v);
+hmap_t hmap_insert(const hmap_t *hmap, hmap_key_t *k, void *v) {
+  return hmap_default_control.insert(&hmap_default_control, hmap, k, v);
 }
 
-void *
-hmap_lookup(srn_context_t *ctx, const hmap_t *hmap, const hmap_key_t *k, void *default_value) {
-  return hmap_default_control.lookup(&hmap_default_control, ctx, hmap, k, default_value);
+void *hmap_lookup(const hmap_t *hmap, const hmap_key_t *k, void *default_value) {
+  return hmap_default_control.lookup(&hmap_default_control, hmap, k, default_value);
 }
 
 hmap_key_t *hmap_make_key(srn_context_t *ctx, void *data, size_t len) {
@@ -641,9 +658,22 @@ hmap_key_t *hmap_make_key(srn_context_t *ctx, void *data, size_t len) {
   return key;
 }
 
+hmap_key_t *hmap_copy_key(const hmap_t *hmap, const hmap_key_t *k) {
+  PANIC_IF_NULL(hmap);
+  PANIC_IF_NULL(k);
+  PANIC_IF_NULL(hmap->map_ctx);
+
+  hmap_key_t *copy = ALLOC(hmap->map_ctx, hmap_key_t);
+  copy->len        = k->len;
+  copy->data =
+    (k->len == 0) ? nullptr : srn_copy_bytes(hmap->map_ctx, k->data, k->len, alignof(char));
+  return copy;
+}
+
 hmap_control_t hmap_default_control = {
-  .cmp    = &hmap_internal_cmp,
-  .hash   = &hmap_hash_internal,
-  .insert = &hmap_insert_ctl,
-  .lookup = &hmap_lookup_ctl,
+  .cmp      = &hmap_internal_cmp,
+  .hash     = &hmap_hash_internal,
+  .insert   = &hmap_insert_ctl,
+  .lookup   = &hmap_lookup_ctl,
+  .copy_key = &hmap_copy_key,
 };

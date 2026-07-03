@@ -45,7 +45,7 @@
 #endif
 
 #if defined(SERENE_TESTS)
-hmap_hash_t hmap_hash(srn_context_t *ctx, const void *k, size_t len) {
+hmap_hash_t hmap_hash(const srn_context_t *ctx, const void *k, size_t len) {
   (void)ctx;
   if (k == nullptr || len == 0) {
     return 1;
