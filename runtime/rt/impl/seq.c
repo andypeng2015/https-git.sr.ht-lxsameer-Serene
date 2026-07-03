@@ -65,12 +65,36 @@ static seq_node_t *seq_new_path(const srn_context_t *ctx, uint8_t depth, seq_nod
   return n;
 }
 
-/// Get or create the next node of the tree
-static inline seq_node_t *seq_next_child(const srn_context_t *ctx, seq_node_t *n, uint16_t index) {
-  if (n->children[index] == nullptr) {
-    n->children[index] = seq_new_node(ctx);
+/// Clone `n` into a fresh node with its own children page. Slots are copied
+/// by reference, so one slot of the clone can change without touching the
+/// original.
+static seq_node_t *seq_clone_node(const srn_context_t *ctx, const seq_node_t *n) {
+  seq_node_t *c = seq_new_node(ctx);
+  for (size_t i = 0; i < SEQ_BR; i++) {
+    c->children[i] = n->children[i];
   }
-  return n->children[index];
+  return c;
+}
+
+/// Insert `leaf` below `node` at the position of logical index `index`,
+/// cloning every node along the path. Nothing reachable from `node` is
+/// written, so older versions sharing this subtree stay intact.
+static seq_node_t *seq_push_leaf(
+  const srn_context_t *ctx, const seq_node_t *node, uint8_t depth, uint64_t index, seq_node_t *leaf
+) {
+  seq_node_t *copy = seq_clone_node(ctx, node);
+  uint16_t idx     = seq_depth_index(depth, index);
+
+  if (depth == 1) {
+    copy->children[idx] = (seq_elem_t)leaf;
+    return copy;
+  }
+
+  seq_node_t *child   = (seq_node_t *)node->children[idx];
+  copy->children[idx] = (child == nullptr)
+                          ? (seq_elem_t)seq_new_path(ctx, depth - 1, leaf)
+                          : (seq_elem_t)seq_push_leaf(ctx, child, depth - 1, index, leaf);
+  return copy;
 }
 
 seq_t seq_empty(const srn_context_t *ctx) {
@@ -95,19 +119,27 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
   }
 
   if (seq->tail_len < SEQ_BR) {
-    // Tail buffer has enough space
+    // The tail buffer is shared with every older version of this seq, so
+    // the new version appends into its own copy.
     seq_t new_seq       = *seq;
     new_seq.maybe_error = nullptr;
-    // new_seq.tail_len++;
-    new_seq.len++;
+    new_seq.tail        = seq_create_page(ctx);
+
+    for (uint16_t i = 0; i < seq->tail_len; i++) {
+      new_seq.tail[i] = seq->tail[i];
+    }
+
     new_seq.tail[new_seq.tail_len++] = x;
+    new_seq.len++;
     SEQ_LOG("Tail has space, TL: %d, L: %zu, D: %d", new_seq.tail_len, new_seq.len, new_seq.depth);
     return new_seq;
   }
 
   // elements already in the tree (multiple of SEQ_BR)
   size_t sz_without_tail = seq->len - (size_t)seq->tail_len;
-  // Build a leaf will own the current tail buffer.
+  // Build a leaf around the current tail buffer. Sharing the buffer is safe;
+  // it is full, and a push onto any version holding it promotes instead of
+  // writing into it.
   seq_node_t *leaf = ALLOC(ctx, seq_node_t);
   leaf->children   = seq->tail;
 
@@ -139,6 +171,7 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
     new_root->children[0] = seq->root;
     new_root->children[1] = seq_new_path(ctx, seq->depth, leaf);
     seq_t new_seq         = *seq;
+    new_seq.maybe_error   = nullptr;
     new_seq.root          = new_root;
     new_seq.depth         = seq->depth + 1;
     new_seq.tail          = seq_create_page(ctx);
@@ -147,25 +180,15 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
     new_seq.tail[0]       = x;
     return new_seq;
   }
-  // Otherwise insert the leaf at the right fringe under the parent (d==1)
-  seq_node_t *parent = seq->root;
-
-  for (uint8_t d = seq->depth; d > 1; --d) {
-    uint16_t idx = seq_depth_index(d, (uint64_t)sz_without_tail);
-    // ensures internal nodes exist
-    parent = seq_next_child(ctx, parent, idx);
-  }
-
-  // Now at d == 1: use the correct child slot to insert the leaf
-  uint16_t leaf_parent_idx          = seq_depth_index(1, (uint64_t)sz_without_tail);
-  parent->children[leaf_parent_idx] = (seq_elem_t)leaf;
-
-  // Start a fresh tail with the pushed element
-  seq_t new_seq    = *seq;
-  new_seq.tail     = seq_create_page(ctx);
-  new_seq.tail_len = 1;
-  new_seq.len      = seq->len + 1;
-  new_seq.tail[0]  = x;
+  // Insert the leaf at the right fringe, cloning the path from the root so
+  // no node shared with older versions is written.
+  seq_t new_seq       = *seq;
+  new_seq.maybe_error = nullptr;
+  new_seq.root        = seq_push_leaf(ctx, seq->root, seq->depth, (uint64_t)sz_without_tail, leaf);
+  new_seq.tail        = seq_create_page(ctx);
+  new_seq.tail_len    = 1;
+  new_seq.len         = seq->len + 1;
+  new_seq.tail[0]     = x;
   return new_seq;
 }
 
@@ -203,7 +226,9 @@ seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq, size_t n
       return result;
     }
 
-    node = seq_next_child(ctx, node, index);
+    // A read must not create nodes. Every index below the tail has a full
+    // path, so a missing child is corruption, not laziness.
+    node = (seq_node_t *)node->children[index];
     if (!node) {
       result.maybe_error = ERR(ctx, CORRUPTED_SEQ, "missing child");
       result.data        = nullptr;
