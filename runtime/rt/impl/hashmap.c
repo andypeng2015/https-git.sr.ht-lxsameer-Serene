@@ -236,37 +236,14 @@ static hmap_node_t *hmap_merge_two_kv(
   assert(kv1 != nullptr);
   assert(kv2 != nullptr);
 
-  if (shift + HMAP_SHIFT >= HMAP_HASH_SIZE) {
-    // We've exhausted the hash bits and still collide, we should
-    // create an explicit collision node. Tag the pointer to indicate the
-    // collision and insert it in the datamap.
-    hmap_node_t *node = create_empty_node(ctx);
-
-    hmap_collision_t *c1 = ALLOC(ctx, hmap_collision_t);
-    c1->next             = nullptr;
-    c1->kv               = kv1;
-
-    hmap_collision_t *c2 = ALLOC(ctx, hmap_collision_t);
-    c2->next             = c1;
-    c2->kv               = kv2;
-
-    hmap_bitmap_t bit = hmap_bitpos(kv1->hash, shift);
-    node->datamap     = bit;
-    node->entries     = ALLOC(ctx, hmap_data_t);
-
-    // Tag the pointer to indicate a collision node and dnsert the collision
-    // node in the entries.
-    size_t idx         = hmap_entry_index(node, bit);
-    node->entries[idx] = tag_ptr(c2);
-    return node;
-  }
-
   hmap_bitmap_t bit1 = hmap_bitpos(kv1->hash, shift);
   hmap_bitmap_t bit2 = hmap_bitpos(kv2->hash, shift);
 
   if (bit1 != bit2) {
     // They diverge at this level; we can store both as data entries in one
-    // node.
+    // node. This branch also covers the deepest level: two keys whose
+    // hashes agree on every fragment except the last one are not a
+    // collision, and lookup probes each key's own bit position.
     hmap_node_t *node = create_empty_node(ctx);
     node->nodemap     = 0;
     node->datamap     = bit1 | bit2;
@@ -281,6 +258,30 @@ static hmap_node_t *hmap_merge_two_kv(
     node->entries[idx1] = kv1;
     node->entries[idx2] = kv2;
 
+    return node;
+  }
+
+  if (shift + HMAP_SHIFT >= HMAP_HASH_SIZE) {
+    // Same final fragment and no hash bits left: a genuine full collision.
+    // Create an explicit collision node. Tag the pointer to indicate the
+    // collision and insert it in the datamap.
+    hmap_node_t *node = create_empty_node(ctx);
+
+    hmap_collision_t *c1 = ALLOC(ctx, hmap_collision_t);
+    c1->next             = nullptr;
+    c1->kv               = kv1;
+
+    hmap_collision_t *c2 = ALLOC(ctx, hmap_collision_t);
+    c2->next             = c1;
+    c2->kv               = kv2;
+
+    node->datamap = bit1;
+    node->entries = ALLOC(ctx, hmap_data_t);
+
+    // Tag the pointer to indicate a collision node and insert the collision
+    // node in the entries.
+    size_t idx         = hmap_entry_index(node, bit1);
+    node->entries[idx] = tag_ptr(c2);
     return node;
   }
 

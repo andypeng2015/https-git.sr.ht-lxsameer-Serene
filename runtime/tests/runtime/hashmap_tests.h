@@ -19,6 +19,7 @@
 #pragma once
 
 #include <stdio.h>
+#include <string.h>
 
 #include <serene/rt/context.h>
 #include <serene/rt/impl/hashmap.h>
@@ -32,6 +33,7 @@
     X("hashmap::insert_new_kv", test_hashmap_insert_kv),                               \
     X("hashmap::many_insert_and_lookup", test_hashmap_many_insert_and_lookup),         \
     X("hashmap::collision_lookup", test_hashmap_collision_node_lookup),                \
+    X("hashmap::max_depth_divergence", test_hashmap_max_depth_divergence),             \
     X("hashmap::update", test_hashmap_update)
 
 #define HMAP_TEST_LOG(...) DBG("HMAP_TEST", __VA_ARGS__)
@@ -201,6 +203,62 @@ static void test_hashmap_collision_node_lookup() {
 
   TEST_CHECK(pa == &va);
   TEST_CHECK(pb == &vb);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+/// Hash hook that reads the hash straight from the key's first four bytes,
+/// so a test can craft hashes with an exact bit pattern.
+static hmap_hash_t test_hash_from_key_bytes(const hmap_t *hmap, const hmap_key_t *k) {
+  (void)hmap;
+  hmap_hash_t h = 0;
+  memcpy(&h, k->data, sizeof(h));
+  return h;
+}
+
+/// Two keys whose hashes agree on bits 0-29 (every full 5 bit fragment) and
+/// differ only in bits 30-31 diverge at the trie's maximum depth. They must
+/// end up in separate data slots, not in one collision node keyed by a single
+/// bit position. A third key with a fully identical hash must still land in a
+/// real collision node next to them.
+static void test_hashmap_max_depth_divergence() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+
+  hmap_control_t ctl = hmap_default_control;
+  ctl.hash           = test_hash_from_key_bytes;
+
+  // First four bytes are the crafted hash; the tag makes each key distinct.
+  struct crafted_key {
+    uint32_t hash;
+    uint32_t tag;
+  };
+
+  struct crafted_key ka_bytes = {.hash = 0x00000001U, .tag = 1};
+  struct crafted_key kb_bytes = {.hash = 0x00000001U | (1U << 30U), .tag = 2};
+  struct crafted_key kc_bytes = {.hash = 0x00000001U, .tag = 3};
+
+  hmap_key_t ka = {.data = &ka_bytes, .len = sizeof(ka_bytes)};
+  hmap_key_t kb = {.data = &kb_bytes, .len = sizeof(kb_bytes)};
+  hmap_key_t kc = {.data = &kc_bytes, .len = sizeof(kc_bytes)};
+
+  int va = 1;
+  int vb = 2;
+  int vc = 3;
+
+  hmap_t h0 = hmap_empty(ctx);
+  // Inserting kb forces the merge at maximum depth with divergent final
+  // fragments; inserting kc forces a genuine full collision with ka.
+  hmap_t h1 = hmap_insert_ctl(&ctl, &h0, &ka, &va);
+  hmap_t h2 = hmap_insert_ctl(&ctl, &h1, &kb, &vb);
+  hmap_t h3 = hmap_insert_ctl(&ctl, &h2, &kc, &vc);
+
+  TEST_CHECK(h3.len == 3);
+
+  TEST_CHECK(hmap_lookup_ctl(&ctl, &h3, &ka, nullptr) == &va);
+  TEST_CHECK(hmap_lookup_ctl(&ctl, &h3, &kb, nullptr) == &vb);
+  TEST_CHECK(hmap_lookup_ctl(&ctl, &h3, &kc, nullptr) == &vc);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
