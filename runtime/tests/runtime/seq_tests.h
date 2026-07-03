@@ -62,7 +62,7 @@ void test_seq_push_less_than_32() {
 
   seq_dummy d = {.foo = 10, .bar = 20}; // NOLINT
   auto s      = seq_empty(ctx);
-  auto s1     = seq_push(ctx, &s, (seq_elem_t)&d);
+  auto s1     = seq_push(&s, (seq_elem_t)&d);
   TEST_CHECK(s.len == 0);
   TEST_CHECK(s.tail_len == 0);
   TEST_CHECK(s.root == nullptr);
@@ -91,7 +91,7 @@ void test_seq_push_more_than_32() {
     seq_dummy *d = ALLOC(ctx, seq_dummy);
     d->foo       = i;
     d->bar       = 3000 - i;
-    s            = seq_push(ctx, &s, (seq_elem_t)d);
+    s            = seq_push(&s, (seq_elem_t)d);
   }
 
   TEST_CHECK(s.len == 2000);
@@ -111,7 +111,7 @@ void test_seq_push_more_than_32() {
   TEST_CHECK(d2->bar == 3000 - d2->foo);
 
   for (int i = 0; i < 2000; i++) {
-    seq_lookup_result_t res = seq_get(ctx, &s, (size_t)i);
+    seq_lookup_result_t res = seq_get(&s, (size_t)i);
     TEST_CHECK(res.maybe_error == nullptr);
     ASSERT_NOT_NULL(res.data);
     seq_dummy *d = (seq_dummy *)res.data;
@@ -137,24 +137,24 @@ static void test_seq_branching_push() {
     seq_dummy *d = ALLOC(ctx, seq_dummy);
     d->foo       = i;
     d->bar       = i;
-    s            = seq_push(ctx, &s, (seq_elem_t)d);
+    s            = seq_push(&s, (seq_elem_t)d);
   }
 
   seq_dummy da = {.foo = 100, .bar = 1};
   seq_dummy db = {.foo = 200, .bar = 2};
 
-  seq_t b1 = seq_push(ctx, &s, (seq_elem_t)&da);
-  seq_t b2 = seq_push(ctx, &s, (seq_elem_t)&db);
+  seq_t b1 = seq_push(&s, (seq_elem_t)&da);
+  seq_t b2 = seq_push(&s, (seq_elem_t)&db);
 
   TEST_CHECK(s.len == 5);
   TEST_CHECK(b1.len == 6);
   TEST_CHECK(b2.len == 6);
 
-  seq_lookup_result_t r1 = seq_get(ctx, &b1, 5);
+  seq_lookup_result_t r1 = seq_get(&b1, 5);
   TEST_CHECK(r1.maybe_error == nullptr);
   TEST_CHECK(r1.data == (seq_elem_t)&da);
 
-  seq_lookup_result_t r2 = seq_get(ctx, &b2, 5);
+  seq_lookup_result_t r2 = seq_get(&b2, 5);
   TEST_CHECK(r2.maybe_error == nullptr);
   TEST_CHECK(r2.data == (seq_elem_t)&db);
 
@@ -175,7 +175,7 @@ static void test_seq_branching_promotion() {
   seq_t s   = seq_empty(ctx);
   for (int i = 0; i < 96; i++) {
     vals[i] = i;
-    s       = seq_push(ctx, &s, (seq_elem_t)&vals[i]);
+    s       = seq_push(&s, (seq_elem_t)&vals[i]);
   }
 
   int *b1_vals = ALLOCN(ctx, int, 33);
@@ -185,8 +185,8 @@ static void test_seq_branching_promotion() {
   for (int i = 0; i < 33; i++) {
     b1_vals[i] = 1000 + i;
     b2_vals[i] = 2000 + i;
-    b1         = seq_push(ctx, &b1, (seq_elem_t)&b1_vals[i]);
-    b2         = seq_push(ctx, &b2, (seq_elem_t)&b2_vals[i]);
+    b1         = seq_push(&b1, (seq_elem_t)&b1_vals[i]);
+    b2         = seq_push(&b2, (seq_elem_t)&b2_vals[i]);
   }
 
   TEST_CHECK(s.len == 96);
@@ -195,15 +195,15 @@ static void test_seq_branching_promotion() {
 
   // The shared prefix must read the same through every head.
   for (int i = 0; i < 96; i++) {
-    TEST_CHECK(seq_get(ctx, &s, (size_t)i).data == (seq_elem_t)&vals[i]);
-    TEST_CHECK(seq_get(ctx, &b1, (size_t)i).data == (seq_elem_t)&vals[i]);
-    TEST_CHECK(seq_get(ctx, &b2, (size_t)i).data == (seq_elem_t)&vals[i]);
+    TEST_CHECK(seq_get(&s, (size_t)i).data == (seq_elem_t)&vals[i]);
+    TEST_CHECK(seq_get(&b1, (size_t)i).data == (seq_elem_t)&vals[i]);
+    TEST_CHECK(seq_get(&b2, (size_t)i).data == (seq_elem_t)&vals[i]);
   }
 
   // Each branch must read only its own suffix.
   for (int i = 0; i < 33; i++) {
-    TEST_CHECK(seq_get(ctx, &b1, (size_t)(96 + i)).data == (seq_elem_t)&b1_vals[i]);
-    TEST_CHECK(seq_get(ctx, &b2, (size_t)(96 + i)).data == (seq_elem_t)&b2_vals[i]);
+    TEST_CHECK(seq_get(&b1, (size_t)(96 + i)).data == (seq_elem_t)&b1_vals[i]);
+    TEST_CHECK(seq_get(&b2, (size_t)(96 + i)).data == (seq_elem_t)&b2_vals[i]);
   }
 
   RELEASE_CONTEXT(ctx);

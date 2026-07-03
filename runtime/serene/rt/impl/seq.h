@@ -168,15 +168,25 @@ typedef struct seq_t {
   /// small tail array for fast push/pop. We allocate this in heap with SEQ_BR
   /// size and move it later to the inner Nodes.
   seq_elem_t *tail;
+  /// The context that owns every allocation the seq retains. `seq_empty`
+  /// sets it and every version returned by `seq_push` inherits it. Pushes
+  /// allocate tail copies, leaves, and cloned nodes in this context's block
+  /// chain, never in the pushing caller's, so every version stays valid for
+  /// as long as this context lives. Elements are stored as is; the caller
+  /// must allocate them with a lifetime at least as long as this context.
+  const srn_context_t *seq_ctx;
 } seq_t;
 
 // -----------------------------------------------------------------------------
 // Public API
 // -----------------------------------------------------------------------------
+/// Create an empty seq pinned to `ctx`. The pinned context owns every
+/// allocation the seq (and all of its future versions) retains, so pick a
+/// context that lives at least as long as the seq.
 [[nodiscard]] [[gnu::nonnull(1)]]
 seq_t seq_empty(const srn_context_t *ctx);
-[[nodiscard]] [[gnu::nonnull(1, 2)]]
-seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x);
+[[nodiscard]] [[gnu::nonnull(1)]]
+seq_t seq_push(const seq_t *seq, seq_elem_t x);
 
-[[nodiscard]] [[gnu::nonnull(1, 2)]]
-seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq, size_t n);
+[[nodiscard]] [[gnu::nonnull(1)]]
+seq_lookup_result_t seq_get(const seq_t *seq, size_t n);

@@ -97,8 +97,8 @@ srn_value_t *srn_value_eq(const srn_context_t *ctx, const srn_value_t *a, const 
       return &false_v;
     }
     for (size_t i = 0; i < sa->inner.len; i++) {
-      seq_lookup_result_t ra = seq_get(ctx, &sa->inner, i);
-      seq_lookup_result_t rb = seq_get(ctx, &sb->inner, i);
+      seq_lookup_result_t ra = seq_get(&sa->inner, i);
+      seq_lookup_result_t rb = seq_get(&sb->inner, i);
       if (ra.maybe_error != nullptr || rb.maybe_error != nullptr) {
         return &false_v;
       }
@@ -194,7 +194,7 @@ srn_hash_t srn_value_hash(const srn_context_t *ctx, const srn_value_t *v) {
     srn_hash_t h = srn_hash(engine, &s->inner.len, sizeof(s->inner.len));
 
     for (size_t i = 0; i < s->inner.len; i++) {
-      seq_lookup_result_t r = seq_get(ctx, &s->inner, i);
+      seq_lookup_result_t r = seq_get(&s->inner, i);
       if (r.maybe_error != nullptr) {
         PANIC("Corrupted seq during hash");
       }

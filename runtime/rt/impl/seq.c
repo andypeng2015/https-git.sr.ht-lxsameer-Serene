@@ -98,6 +98,7 @@ static seq_node_t *seq_push_leaf(
 }
 
 seq_t seq_empty(const srn_context_t *ctx) {
+  PANIC_IF_NULL(ctx);
   seq_t seq;
   seq.len         = 0;
   seq.tail_len    = 0;
@@ -105,16 +106,24 @@ seq_t seq_empty(const srn_context_t *ctx) {
   seq.maybe_error = nullptr;
   seq.root        = nullptr;
   seq.depth       = 0;
+  seq.seq_ctx     = ctx;
   return seq;
 }
 
-seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
+seq_t seq_push(const seq_t *seq, seq_elem_t x) {
+  const srn_context_t *ctx = seq->seq_ctx;
+  PANIC_IF_NULL(ctx);
+
   if (seq->len >= SIZE_MAX) {
     seq_t failed_seq;
     failed_seq.maybe_error =
       ERR(ctx, SEQ_LIMIT_REACHED, "Can't fit more elements in this sequence");
-    failed_seq.tail_len = 0;
     failed_seq.len      = 0;
+    failed_seq.tail_len = 0;
+    failed_seq.depth    = 0;
+    failed_seq.root     = nullptr;
+    failed_seq.tail     = nullptr;
+    failed_seq.seq_ctx  = seq->seq_ctx;
     return failed_seq;
   }
 
@@ -193,13 +202,19 @@ seq_t seq_push(const srn_context_t *ctx, const seq_t *seq, seq_elem_t x) {
 }
 
 /// Negative index is not supported
-seq_lookup_result_t seq_get(const srn_context_t *ctx, const seq_t *seq, size_t n) {
+seq_lookup_result_t seq_get(const seq_t *seq, size_t n) {
+  const srn_context_t *ctx = seq->seq_ctx;
+  PANIC_IF_NULL(ctx);
   seq_lookup_result_t result = {.data = nullptr, .maybe_error = nullptr};
 
   if (n >= seq->len) {
-    char *err_msg = (char *)ALLOC(ctx, size_t);
-    // +1 is due to null terminated strings
-    SNPRINTF(err_msg, sizeof(size_t) + 1, "%zu", n);
+    // Size the message by asking snprintf first; a fixed buffer sized from
+    // sizeof(size_t) counts bytes, not digits, and overflows on large
+    // indices.
+    int msg_len = snprintf(nullptr, 0, "%zu", n);
+    PANIC_IF(msg_len < 0, "index formatting failed");
+    char *err_msg = srn_allocate(ctx, (size_t)msg_len + 1, alignof(char));
+    (void)snprintf(err_msg, (size_t)msg_len + 1, "%zu", n);
 
     result.maybe_error = ERR(ctx, INDEX_OUT_OF_BOUND, err_msg);
     result.data        = nullptr;

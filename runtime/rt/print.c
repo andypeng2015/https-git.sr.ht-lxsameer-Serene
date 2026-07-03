@@ -84,7 +84,7 @@ static void print_seq(FILE *out, srn_context_t *ctx, const srn_value_t *v) {
     if (i > 0) {
       fputc(' ', out);
     }
-    seq_lookup_result_t r = seq_get(ctx, &s->inner, i);
+    seq_lookup_result_t r = seq_get(&s->inner, i);
     if (r.maybe_error != nullptr) {
       fputs("#<seq-error>", out);
       continue;
@@ -228,7 +228,7 @@ print_seq_body(FILE *out, srn_context_t *ctx, const seq_t *body, char open, char
     if (i > 0) {
       fputc(' ', out);
     }
-    seq_lookup_result_t r = seq_get(ctx, body, i);
+    seq_lookup_result_t r = seq_get(body, i);
     if (r.maybe_error != nullptr) {
       fputs("#<seq-error>", out);
       continue;

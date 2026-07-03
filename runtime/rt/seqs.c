@@ -47,7 +47,7 @@ srn_seq_conj(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *seq, srn
   }
   srn_seq_t *old = AS_SEQ(seq);
   srn_seq_t *neu = ALLOC(ctx, srn_seq_t);
-  neu->inner     = seq_push(ctx, &old->inner, (seq_elem_t)value);
+  neu->inner     = seq_push(&old->inner, (seq_elem_t)value);
   if (neu->inner.maybe_error != nullptr) {
     return srn_errors_err_to_value(ctx, metadata, neu->inner.maybe_error);
   }
