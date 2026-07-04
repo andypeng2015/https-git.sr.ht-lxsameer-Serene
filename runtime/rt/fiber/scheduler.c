@@ -824,6 +824,24 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers) {
   PANIC_IF_NULL(sched);
   PANIC_IF(sched->destroyed, "srn_sched_run called on a scheduler that was already shut down");
 
+  // Claiming run_active up front turns an overlapping run into a clean panic
+  // instead of two runs clobbering the worker arrays under each other.
+  PANIC_IF(
+    atomic_exchange(&sched->run_active, true),
+    "srn_sched_run called while another run is active on this scheduler"
+  );
+
+  // A finished run leaves its worker arrays behind for shutdown to join and
+  // free. A second run would replace them while stragglers from the first may
+  // still be winding down, reviving those stragglers against the new run's
+  // state, and the reactor cannot be activated twice either. A scheduler
+  // therefore runs once; re-run support requires reactor reactivation.
+  PANIC_IF(
+    sched->workers != nullptr,
+    "srn_sched_run called on a scheduler that has already run; re-run is not "
+    "supported (the reactor cannot be reactivated)"
+  );
+
   if (nworkers < 1) {
     nworkers = 1;
   }
@@ -858,12 +876,11 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers) {
 
   // Publish the coordination state before any os thread starts. `nworkers` must
   // be set first so the quiescence check counts the right total, and the state
-  // must be RUNNING before an os thread can observe it. `run_active` lets
-  // shutdown see that a run is in flight.
+  // must be RUNNING before an os thread can observe it. `run_active` was
+  // claimed at the top of this call; shutdown reads it to see a run in flight.
   sched->idle     = 0;
   sched->nworkers = nworkers;
   atomic_store(&sched->state, SRN_SCHED_RUNNING);
-  atomic_store(&sched->run_active, true);
 
   // Bring the reactor up with one channel per worker before any worker starts,
   // so a fiber's first IO has a channel to submit on. The notify seam wakes the

@@ -91,6 +91,15 @@
               seam used by peer fibers, locks, and a future IO reactor.
    - finish   its entry returns and the fiber is reaped.
 
+ Signal handling is not part of this subsystem yet. No scheduler entry point
+ is async signal safe; `srn_sched_stop` and `srn_sched_drain` take the
+ scheduler mutex and signal its condition variable, so calling them from a
+ signal handler can self-deadlock. Initiating a shutdown from a signal needs
+ the signal turned into ordinary thread context first (a dedicated thread in
+ sigwait, or a signalfd registered with the reactor once it supports one).
+ An async signal safe stop (an atomic flag plus an eventfd wake instead of
+ the condvar) is a known gap to fill when signal handling is available.
+
  The spec book's fibers chapter (docs/spec/fibers.typ) is the long-form
  reference. Keep this overview in step with it.
 */
@@ -354,9 +363,9 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers);
  * the top of each turn and stops once the fiber it is running yields or
  * finishes, so a slice in flight is never cut mid-execution. `srn_sched_run`
  * then returns. Fibers left queued stay unrun and are reclaimed by
- * `srn_sched_shutdown`. Does not wait. Safe to call from any os thread,
- * including a signal-driven context or a fiber. A no-op if the scheduler is
- * not running.
+ * `srn_sched_shutdown`. Does not wait. Safe to call from any os thread or a
+ * fiber, but NOT from a signal handler. It takes the scheduler mutex and
+ * signals the condition variable, neither of which is async signal safe.
  */
 [[gnu::nonnull(1)]]
 void srn_sched_stop(srn_scheduler_t *sched);
