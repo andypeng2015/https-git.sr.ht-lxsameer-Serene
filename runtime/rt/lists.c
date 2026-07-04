@@ -19,6 +19,7 @@
 
 #include "serene/rt/context.h"
 #include "serene/rt/core.h"
+#include "serene/rt/errors.h"
 #include "serene/utils.h"
 
 srn_value_t *srn_list_make(
@@ -55,6 +56,9 @@ srn_list_cons(srn_context_t *ctx, srn_metadata_t *metadata, srn_value_t *value, 
   srn_list_node_t *next_head = nullptr;
   size_t next_len            = 0;
   if (!IS_NIL(list)) {
+    if (!IS_A(list, VList)) {
+      return srn_errors_make_error(ctx, metadata, ABSURD, "expected a list");
+    }
     srn_list_t *l = AS_LIST(list);
     next_head     = l->head;
     next_len      = l->len;

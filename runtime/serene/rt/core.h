@@ -42,8 +42,9 @@ typedef struct srn_map_t srn_map_t;
 // Internal ABI
 // In C we can't mark fastcc portably; we treat codeptrs as plain fn ptrs.
 // LLVM IR will set calling convention = fastcc on definitions & calls.
+// `argv` is an array of `argc` value pointers.
 // -----------------------------------------------------------------------------
-typedef srn_value_t *(*srn_fnptr_t)(srn_context_t *ctx, srn_value_t *argv, uint32_t argc);
+typedef srn_value_t *(*srn_fnptr_t)(srn_context_t *ctx, srn_value_t **argv, uint32_t argc);
 
 typedef struct srn_src_location_t {
   /// ID of the source buffer that is registered with the source manager

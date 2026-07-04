@@ -49,7 +49,7 @@ srn_jit_t *srn_jit_make(srn_mm_t *mm) {
   return jit;
 }
 
-int srn_jit_make_and_initialize(srn_jit_t *result) {
+int srn_jit_init(srn_jit_t *result) {
   PANIC_IF_NULL(result);
 
   int error = 0;
@@ -72,6 +72,12 @@ int srn_jit_make_and_initialize(srn_jit_t *result) {
 }
 
 int srn_jit_shutdown(srn_jit_t *jit) {
+  PANIC_IF_NULL(jit);
+  // A jit that was made but never initialized has no LLJIT instance to
+  // dispose.
+  if (jit->llvm_jit == nullptr) {
+    return 0;
+  }
   LLVMErrorRef err = LLVMOrcDisposeLLJIT(jit->llvm_jit);
   if (err) {
     return handle_error(err);
@@ -94,9 +100,11 @@ srn_error_t *srn_jit_add_module(srn_context_t *ctx, srn_jit_module_t *module) {
     // ourselves. If adding it succeeds the JIT will manage the memory.
     // LLVMOrcDisposeThreadSafeModule(module);
 
-    // LLVM owns the string message, but we want to own it
+    // LLVM owns the string message, but we want to own it. The copy has to
+    // include the terminator; srn_copy_bytes copies exactly the byte count
+    // it is given.
     char *jit_err_msg = LLVMGetErrorMessage(err);
-    char *msg         = srn_copy_bytes(ctx, jit_err_msg, strlen(jit_err_msg), alignof(char));
+    char *msg         = srn_copy_bytes(ctx, jit_err_msg, strlen(jit_err_msg) + 1, alignof(char));
     srn_err           = srn_errors_make(ctx, FAILED_TO_ADD_MODULE, msg);
     LLVMDisposeErrorMessage(jit_err_msg);
   }

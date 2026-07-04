@@ -159,6 +159,14 @@ srn_hash_t srn_value_hash(const srn_context_t *ctx, const srn_value_t *v) {
 
   case VF64: {
     double d = AS_F64(v);
+    // If you find this weird is hell, you're not alone but apparently +0.0 and -0.0 compare equal
+    // under IEEE rules but differ in the sign bit. So we have to normalize so the eq -> hash
+    // invariant holds.
+    // https://en.wikipedia.org/wiki/Signed_zero
+    // https://docs.rs/fix_float
+    if (d == 0.0) {
+      d = 0.0;
+    }
     return srn_hash(engine, &d, sizeof(d));
   }
 
