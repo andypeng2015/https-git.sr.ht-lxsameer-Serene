@@ -35,6 +35,7 @@
 #  include <sys/epoll.h>
 #  include <sys/eventfd.h>
 #  include <sys/socket.h>
+#  include <sys/stat.h>
 #  include <unistd.h>
 
 #  include "acutest.h"
@@ -61,7 +62,8 @@
       X("io::fiber_accept_connect", test_io_fiber_accept_connect),                                \
       X("io::fiber_dgram", test_io_fiber_dgram), X("io::inline_helpers", test_io_inline_helpers), \
       X("io::channel_admission", test_io_channel_admission),                                      \
-      X("io::busy_retry", test_io_busy_retry)
+      X("io::busy_retry", test_io_busy_retry), X("io::open_nonblock", test_io_open_nonblock),     \
+      X("io::fiber_fifo", test_io_fiber_fifo)
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -1260,6 +1262,69 @@ static void test_io_inline_helpers() {
 
   srn_io_fd_result_t miss = srn_fiber_open("/tmp/serene_no_such_file_zzq", O_RDONLY, 0);
   TEST_CHECK(HAS_ERROR(miss) && miss.maybe_error->tag == NOT_FOUND);
+}
+
+// srn_fiber_open forces O_NONBLOCK and O_CLOEXEC, so a descriptor it returns
+// is always safe to hand to the suspending calls: the reactor thread must
+// never end up waiting on a blocking descriptor.
+static void test_io_open_nonblock() {
+  srn_io_fd_result_t r = srn_fiber_open("/dev/null", O_RDONLY, 0);
+  TEST_ASSERT(!HAS_ERROR(r));
+
+  int fl = fcntl(r.fd, F_GETFL, 0);
+  TEST_CHECK(fl >= 0);
+  TEST_CHECK((fl & O_NONBLOCK) != 0);
+
+  int fdfl = fcntl(r.fd, F_GETFD, 0);
+  TEST_CHECK(fdfl >= 0);
+  TEST_CHECK((fdfl & FD_CLOEXEC) != 0);
+
+  TEST_CHECK(srn_fiber_close(r.fd) == nullptr);
+}
+
+// A FIFO opened through srn_fiber_open is non-blocking, so both ends are
+// pollable and a write/read pair crosses it through the reactor like any
+// socket or pipe. The read end opens first: with O_NONBLOCK an O_RDONLY open
+// returns at once instead of blocking the opener until a writer appears.
+static void test_io_fiber_fifo() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  char dir[] = "/tmp/serene_fifo_XXXXXX";
+  TEST_ASSERT(mkdtemp(dir) != nullptr);
+  char path[128];
+  TEST_ASSERT(snprintf(path, sizeof(path), "%s/fifo", dir) > 0);
+  TEST_ASSERT(mkfifo(path, 0600) == 0);
+
+  srn_io_fd_result_t rend = srn_fiber_open(path, O_RDONLY, 0);
+  TEST_ASSERT(!HAS_ERROR(rend));
+  srn_io_fd_result_t wend = srn_fiber_open(path, O_WRONLY, 0);
+  TEST_ASSERT(!HAS_ERROR(wend));
+
+  char out[]         = "fifo-ping";
+  size_t n           = sizeof(out) - 1;
+  char in[16]        = {0};
+  fiber_io_args_t w  = {.fd = wend.fd, .buf = out, .len = n};
+  fiber_io_args_t rd = {.fd = rend.fd, .buf = in, .len = sizeof(in)};
+
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_write_entry, &w, 0));
+  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &rd, 0));
+
+  srn_sched_run(sched, 1);
+
+  TEST_CHECK(!HAS_ERROR(w.res) && w.res.count == n);
+  TEST_CHECK(!HAS_ERROR(rd.res) && rd.res.count == n);
+  TEST_CHECK(memcmp(in, out, n) == 0);
+  TEST_CHECK(srn_reactor_idle(engine->reactor));
+
+  TEST_CHECK(srn_fiber_close(rend.fd) == nullptr);
+  TEST_CHECK(srn_fiber_close(wend.fd) == nullptr);
+  TEST_ASSERT(unlink(path) == 0);
+  TEST_ASSERT(rmdir(dir) == 0);
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
 }
 
 #endif // __linux__

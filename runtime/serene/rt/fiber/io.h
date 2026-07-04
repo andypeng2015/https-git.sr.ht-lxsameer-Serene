@@ -259,8 +259,13 @@ srn_error_t *
 srn_fiber_setsockopt(int fd, int level, int optname, const void *optval, socklen_t optlen);
 
 /**
- * Open `path`, like `open(2)`, additionally forcing `O_CLOEXEC`. `mode` applies
- * only when `flags` includes `O_CREAT`. The open runs synchronously on the
- * calling thread. On success `fd` is the new descriptor.
+ * Open `path`, like `open(2)`, additionally forcing `O_NONBLOCK` and
+ * `O_CLOEXEC` so the descriptor is always safe to hand to the suspending
+ * calls above. `mode` applies only when `flags` includes `O_CREAT`. The open
+ * runs synchronously on the calling thread. On success `fd` is the new
+ * descriptor. Regular files ignore `O_NONBLOCK` (they are served on the
+ * worker, not the reactor). FIFOs follow the open(2) O_NONBLOCK semantics:
+ * a read end opens at once with no writer present, and a write end with no
+ * reader fails instead of blocking until one appears.
  */
 srn_io_fd_result_t srn_fiber_open(const char *path, int flags, mode_t mode);

@@ -456,7 +456,11 @@ srn_fiber_setsockopt(int fd, int level, int optname, const void *optval, socklen
 
 srn_io_fd_result_t srn_fiber_open(const char *path, int flags, mode_t mode) {
 #ifdef __linux__
-  return io_fd(open(path, flags | O_CLOEXEC, mode));
+  // O_NONBLOCK keeps the reactor thread safe: a pollable descriptor (FIFO,
+  // character device) opened here must never make the reactor block in a
+  // transfer. Regular files ignore the flag and take the synchronous worker
+  // path anyway.
+  return io_fd(open(path, flags | O_NONBLOCK | O_CLOEXEC, mode));
 #else
 #  error "You need to patch srn_fiber_open for this platform"
 #endif
