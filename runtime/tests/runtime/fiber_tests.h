@@ -121,8 +121,8 @@ static void test_fiber_switch() {
   srn_fiber_stack_free(worker_stack);
 }
 
-// A shared non-null return value: the launcher rejects a null entry result, and
-// these tests do not inspect the payload, only that a fiber ran and finished.
+// A shared return value: these tests do not inspect the payload, only that a
+// fiber ran and finished (a null result is legal too).
 static int fiber_ok_value;
 
 // fiber::sched::run -- spawn N fibers, each bumps a counter and returns. After

@@ -64,7 +64,7 @@ srn_context_t *srn_context_make(srn_engine_t *engine) {
 int srn_context_release(srn_context_t *ctx) {
   PANIC_IF_NULL(ctx);
   if (ctx->block_id != SRN_BLOCK_NO_ID) {
-    CTX_LOG("Releasing block: %lu", ctx->block_id)
+    CTX_LOG("Releasing block: %zu", ctx->block_id);
     srn_mm_release_block(ctx->engine->mm, ctx->block_id);
   }
   return 0;

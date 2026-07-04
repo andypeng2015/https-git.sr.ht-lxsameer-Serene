@@ -81,6 +81,12 @@ srn_value_t *srn_map_assoc(
     return srn_errors_make_error(ctx, metadata, ABSURD, "expected a map");
   }
 
+  // Hashing panics on the unhashable tags, and a panic from a data driven
+  // value is wrong in an API that reports failures as values.
+  if (!srn_value_hashable(key)) {
+    return srn_errors_make_error(ctx, metadata, ABSURD, "map key is not hashable");
+  }
+
   hmap_key_t k = {.data = key, .len = sizeof(*key)};
 
   srn_map_t *old = AS_MAP(map);

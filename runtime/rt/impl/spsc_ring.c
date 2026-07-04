@@ -48,7 +48,11 @@ srn_spsc_ring_t *srn_spsc_ring_make(srn_context_t *ctx, size_t magnitude, size_t
   r->cap         = ((SRN_SPSC_RING_CAP_TYPE)1U << magnitude);
   r->mask        = r->cap - 1;
   r->elem_size   = elem_size;
-  r->buf         = ALLOCN(ctx, unsigned char, (r->cap * elem_size));
+  // The buffer multiply must not wrap: a wrapped size would allocate a tiny
+  // buffer while push/pop still index up to `cap` slots.
+  PANIC_IF(elem_size == 0, "'elem_size' must be nonzero");
+  PANIC_IF(r->cap > SIZE_MAX / elem_size, "ring buffer size overflows");
+  r->buf = ALLOCN(ctx, unsigned char, (r->cap * elem_size));
   PANIC_IF_NULL(r->buf);
 
   return r;

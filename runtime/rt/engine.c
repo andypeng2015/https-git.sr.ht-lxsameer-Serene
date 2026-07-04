@@ -63,32 +63,39 @@
 // Allocate a random Seed. This function has to be run every
 // time we allocate a new context
 static inline srn_seed_t srn_generate_seed() {
-  srn_seed_t s = 0;
+  // A genuinely random zero is legal output from every source below, so a
+  // zero is retried rather than treated as a failure. Two zeros in a row
+  // from a working source is a 2^-64 event, so a tiny bound suffices.
+  for (int attempt = 0; attempt < 8; attempt++) {
+    srn_seed_t s = 0;
 
 #if defined(__linux__)
-  auto res = getrandom(&s, sizeof(s), 0);
-  if (res < 0) {
-    PANIC("Can't get a random number");
-  }
+    auto res = getrandom(&s, sizeof(s), 0);
+    if (res < 0) {
+      PANIC("Can't get a random number");
+    }
 #elif defined(__APPLE__)
-  arc4random_buf(&s, sizeof(s));
+    arc4random_buf(&s, sizeof(s));
 #elif defined(_WIN32)
-  NTSTATUS st = BCryptGenRandom(nullptr, (PUCHAR)&s, sizeof(s), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
-  if (st != 0) {
-    PANIC("Couldn't allocate a seed");
-  }
+    NTSTATUS st = BCryptGenRandom(nullptr, (PUCHAR)&s, sizeof(s), BCRYPT_USE_SYSTEM_PREFERRED_RNG);
+    if (st != 0) {
+      PANIC("Couldn't allocate a seed");
+    }
 #else
-  // fallback: /dev/urandom
-  FILE *f = fopen("/dev/urandom", "rb");
-  fread(&s, sizeof(s), 1, f);
-  fclose(f);
+    // fallback: /dev/urandom
+    FILE *f = fopen("/dev/urandom", "rb");
+    PANIC_IF_NULL(f);
+    size_t got = fread(&s, sizeof(s), 1, f);
+    UNUSED(fclose(f));
+    PANIC_IF(got != 1, "Couldn't read a seed from /dev/urandom");
 #endif
 
-  // Avoiding zero seed
-  if (s == 0) {
-    PANIC("Couldn't allocate a seed");
+    if (s != 0) {
+      return s;
+    }
   }
-  return s;
+
+  PANIC("Couldn't generate a nonzero seed");
 }
 
 srn_engine_t *srn_engine_make(srn_mm_t *mm, const srn_configuration_t *config) {

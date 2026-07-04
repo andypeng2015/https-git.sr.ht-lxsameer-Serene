@@ -41,6 +41,10 @@ srn_fiber_stack_t srn_fiber_stack_alloc(size_t size) {
   const size_t os_page_size = srn_mm_get_os_page_size();
   const size_t desired_size = size ? size : (size_t)SRN_FIBER_DEFAULT_STACK_SIZE;
 
+  // Reject sizes the page rounding below would wrap. A wrapped size would
+  // silently grant a one page stack instead of failing.
+  PANIC_IF(desired_size > SIZE_MAX - (2 * os_page_size), "Requested fiber stack size is too large");
+
   // Round upto a multiple of PAGE size
   const size_t usable = (desired_size + os_page_size - 1) & ~(os_page_size - 1);
   // Add a page to act as a guard page

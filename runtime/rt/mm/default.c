@@ -453,13 +453,13 @@ void srn_mm_print_block_summary(srn_mm_t *mm, srn_block_id_t id) {
   srn_block_t *block = get_block(mm, id);
   PANIC_IF_NULL(block);
 
-  printf("Block: %zu@%lx" PRIXPTR "\n", id, (uintptr_t)block);
+  printf("Block: %zu@%" PRIXPTR "\n", id, (uintptr_t)block);
   printf("======================================================\n");
   printf("Next:\t");
   if (block->next == nullptr) {
     printf("X\n");
   } else {
-    printf("%lx" PRIXPTR "\n", (uintptr_t)block->next);
+    printf("%" PRIXPTR "\n", (uintptr_t)block->next);
   }
 }
 

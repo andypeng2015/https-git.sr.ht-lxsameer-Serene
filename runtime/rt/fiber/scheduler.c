@@ -603,6 +603,12 @@ static srn_fiber_t *global_take(srn_scheduler_t *sched) {
 static void push_ready(srn_scheduler_t *sched, srn_fiber_t *fiber) {
   srn_worker_t *w = current_worker;
 
+  // The publish (local_push) happens before announce_work bumps `runnable`,
+  // so a thief that takes the fiber first transiently drives `runnable` to
+  // SIZE_MAX. Every check of the counter is `== 0`, which the wrap cannot
+  // satisfy, so this is benign; do not add `> 0` style or signed comparisons
+  // on `runnable` without fixing the ordering here.
+
   // On a worker: try its own deque first, falling through on a full deque.
   if (w != nullptr) {
     if (local_push(w, fiber)) {
@@ -912,12 +918,17 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers) {
 
 void srn_sched_stop(srn_scheduler_t *sched) {
   PANIC_IF_NULL(sched);
-  // Flip RUNNING to STOPPING once. If the scheduler is not running, or is
-  // already stopping, there is nothing to do.
+  // Flip RUNNING or DRAINING to STOPPING once. A drain stalled on an op that
+  // never completes must remain abortable, so stop escalates a drain rather
+  // than deferring to it. If the scheduler is not running, or is already
+  // stopping, there is nothing to do.
   srn_sched_state_t expected = SRN_SCHED_RUNNING;
 
   if (!atomic_compare_exchange_strong(&sched->state, &expected, SRN_SCHED_STOPPING)) {
-    return;
+    expected = SRN_SCHED_DRAINING;
+    if (!atomic_compare_exchange_strong(&sched->state, &expected, SRN_SCHED_STOPPING)) {
+      return;
+    }
   }
 
   // Running os threads see STOPPING at the top of their next turn. Parked os
@@ -976,6 +987,7 @@ void srn_fiber_yield(void) {
   // dequeue and resume the fiber while this os thread is still saving its
   // context -- two os threads on one fiber stack, which corrupts the switch.
   srn_fiber_t *self = worker->current;
+  PANIC_IF_NULL(self);
   srn_fiber_switch(self, &worker->loop);
 }
 

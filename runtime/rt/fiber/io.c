@@ -247,9 +247,13 @@ bool srn_fiber_io_retry(srn_error_t *e) {
 srn_error_t *srn_fiber_sleep(uint64_t duration_ns) {
   uint64_t now = srn_now_ns();
 
+  // Saturate instead of wrapping: an absurd duration means "sleep past any
+  // horizon", not "wake at once".
+  uint64_t deadline = duration_ns > UINT64_MAX - now ? UINT64_MAX : now + duration_ns;
+
   srn_reactor_io_request_t req = {
     .op          = SRN_REACTOR_IO_SLEEP,
-    .deadline_ns = now + duration_ns,
+    .deadline_ns = deadline,
   };
   return io_wait(req).maybe_error;
 }

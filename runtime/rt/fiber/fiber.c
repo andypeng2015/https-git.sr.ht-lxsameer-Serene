@@ -160,9 +160,9 @@ static void srn_fiber_launcher(void *fiber_ptr) {
   srn_fiber_on_entry(srn_fiber_worker_loop());
   // The worker loop already set the state to RUNNING before switching in, for
   // both the first run and every resume, so it is not set again here.
-  srn_fiber_result_t v = fiber->entry(fiber->ctx, fiber->arg);
-  PANIC_IF_NULL(v);
-  fiber->result = v;
+  // A null result is legal: the result is type erased and "no result" is a
+  // reasonable outcome for an entry run for its effects.
+  fiber->result = fiber->entry(fiber->ctx, fiber->arg);
   fiber->state  = SRN_FIBER_DONE;
   srn_fiber_switch_final(srn_fiber_worker_loop());
 }
@@ -172,6 +172,7 @@ srn_fiber_t *srn_fiber_make(
 ) {
 
   srn_fiber_t *f = ALLOC(ctx, srn_fiber_t);
+  PANIC_IF_NULL(f);
   memset((void *)f, 0, sizeof(srn_fiber_t));
 
   // TODO(lxsameer): Make the fiber stack configurable via cli arg or something.

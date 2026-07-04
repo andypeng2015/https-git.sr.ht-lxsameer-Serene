@@ -99,9 +99,10 @@ srn_value_t *srn_value_eq(const srn_context_t *ctx, const srn_value_t *a, const 
     for (size_t i = 0; i < sa->inner.len; i++) {
       seq_lookup_result_t ra = seq_get(&sa->inner, i);
       seq_lookup_result_t rb = seq_get(&sb->inner, i);
-      if (ra.maybe_error != nullptr || rb.maybe_error != nullptr) {
-        return &false_v;
-      }
+      // A lookup error inside the length is corruption, the same condition
+      // the hash path panics on. Returning false here instead would make a
+      // corrupted seq compare unequal to itself with no diagnostic.
+      PANIC_IF(ra.maybe_error != nullptr || rb.maybe_error != nullptr, "Corrupted seq during eq");
       if (srn_value_eq(ctx, (srn_value_t *)ra.data, (srn_value_t *)rb.data) == &false_v) {
         return &false_v;
       }
@@ -133,6 +134,19 @@ srn_value_t *srn_value_eq(const srn_context_t *ctx, const srn_value_t *a, const 
 static inline srn_hash_t combine2(srn_engine_t *engine, srn_hash_t a, srn_hash_t b) {
   srn_hash_t buf[2] = {a, b};
   return srn_hash(engine, buf, sizeof(buf));
+}
+
+bool srn_value_hashable(const srn_value_t *v) {
+  PANIC_IF_NULL(v);
+  switch (v->type) {
+  case VList:
+  case VMap:
+  case VClosure:
+  case VQuote:
+    return false;
+  default:
+    return true;
+  }
 }
 
 srn_hash_t srn_value_hash(const srn_context_t *ctx, const srn_value_t *v) {

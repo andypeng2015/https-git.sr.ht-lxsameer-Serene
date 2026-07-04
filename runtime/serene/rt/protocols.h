@@ -34,3 +34,9 @@ srn_value_t *srn_value_eq(const srn_context_t *ctx, const srn_value_t *a, const 
 /// must hold for every tag.
 [[gnu::nonnull(1, 2)]]
 srn_hash_t srn_value_hash(const srn_context_t *ctx, const srn_value_t *v);
+
+/// Whether `v` can be a hash key. srn_value_hash panics on the container and
+/// closure tags, so anything keying a map must pass this first and fail as an
+/// error value instead.
+[[nodiscard]] [[gnu::nonnull(1)]]
+bool srn_value_hashable(const srn_value_t *v);

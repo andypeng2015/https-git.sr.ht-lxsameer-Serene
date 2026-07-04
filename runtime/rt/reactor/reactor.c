@@ -117,6 +117,7 @@ static srn_error_t io_errors[] = {
   {IS_A_DIRECTORY, (char *)"is a directory"},
   {NOT_A_DIRECTORY, (char *)"not a directory"},
   {NO_SPACE, (char *)"no space left on device"},
+  {INVALID_ARGUMENT, (char *)"invalid argument"},
   {CHANNEL_BUSY, (char *)"reactor channel is at capacity"},
   {UNKNOWN_IO_ERROR, (char *)"unknown IO error"},
 };
@@ -176,6 +177,13 @@ bool srn_reactor_submit(
   PANIC_IF_NULL(reactor);
   PANIC_IF_NULL(request);
   PANIC_IF(channel >= reactor->nchannels, "reactor: channel id out of range");
+
+  // A clean panic beats what follows otherwise: the backend state is gone
+  // after shutdown, so the wake below would dereference null.
+  PANIC_IF(
+    !atomic_load_explicit(&reactor->running, memory_order_acquire),
+    "reactor: submit on a reactor that is not running"
+  );
 
   srn_reactor_io_channel_t *ch = &reactor->channels[channel];
 
@@ -388,8 +396,19 @@ void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_
   reactor->nchannels = nchannels;
 
   // The ring size is a runtime knob; both rings of every channel use it.
-  const size_t ring_mag  = reactor->ctx->engine->config.reactor.ring_magnitude;
+  // Validate the knobs once here, so everything sized from them downstream
+  // (rings, the backend op pool, the reap stack buffers) is sound: a zero
+  // batch is a zero length VLA, and an oversized magnitude wraps the pool
+  // arithmetic.
+  const size_t ring_mag = reactor->ctx->engine->config.reactor.ring_magnitude;
+  PANIC_IF(ring_mag < 1 || ring_mag > 16, "reactor: ring_magnitude must be within 1..16");
   reactor->ring_capacity = (size_t)1 << ring_mag;
+
+  const size_t batch = reactor->ctx->engine->config.reactor.reap_batch;
+  PANIC_IF(
+    batch < 1 || batch > reactor->ring_capacity,
+    "reactor: reap_batch must be within 1..ring capacity"
+  );
 
   reactor->channels = ALLOCN(reactor->ctx, srn_reactor_io_channel_t, nchannels);
   PANIC_IF_NULL(reactor->channels);

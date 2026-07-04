@@ -368,12 +368,28 @@ static hmap_node_t *hmap_insert_node(
       // or not.
       bool key_exist = is_key_in_collision_node(ctl, hmap, head, hash, k);
 
-      // Since it's an alist, we just add the new value even if the key is
-      // already here, on look up we always fetch the newer value
-      hmap_collision_t *new_head = ALLOC(ctx, hmap_collision_t);
       hmap_kv_entry_t *new_kv    = hmap_new_kv_entry(ctx, hash, k, v);
-      new_head->next             = head;
-      new_head->kv               = new_kv;
+      hmap_collision_t *new_head = nullptr;
+
+      if (key_exist) {
+        // Rebuild the list with the matching entry replaced. Prepending a
+        // shadowing entry instead would grow the list by one on every update
+        // of the same key, without bound.
+        hmap_collision_t **link = &new_head;
+        for (hmap_collision_t *n = head; n != nullptr; n = n->next) {
+          hmap_collision_t *copy = ALLOC(ctx, hmap_collision_t);
+          bool match             = n->kv->hash == hash && (int)ctl->cmp(hmap, n->kv->k, k);
+          copy->kv               = match ? new_kv : n->kv;
+          copy->next             = nullptr;
+          *link                  = copy;
+          link                   = &copy->next;
+        }
+      } else {
+        // A genuinely new key is prepended in front of the shared old list.
+        new_head       = ALLOC(ctx, hmap_collision_t);
+        new_head->next = head;
+        new_head->kv   = new_kv;
+      }
 
       hmap_node_t *new_node = create_empty_node(ctx);
       new_node->datamap     = node->datamap;

@@ -83,7 +83,7 @@ srn_value_t *srn_symbol_gen(
   // We don't use the optional name for now
   UNUSED(optional_name);
   PANIC_IF_NULL(ctx);
-  object_id_t id = srn_allocate_object_id(ctx->engine);
+  srn_object_id_t id = srn_allocate_object_id(ctx->engine);
 
   // Calculate the length
   int len = snprintf(nullptr, 0, "gensym_%" PRIu64, id);

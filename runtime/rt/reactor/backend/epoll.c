@@ -167,8 +167,8 @@ static bool fdmap_cmp(const hmap_t *hmap, const hmap_key_t *a, const hmap_key_t 
   UNUSED(hmap);
   assert(a != nullptr);
   assert(b != nullptr);
-  assert(a->data != nullptr);
-  assert(b->data != nullptr);
+  // fd 0 is a valid descriptor and stores as a null `data`, so there is no
+  // non-null invariant to assert on the key payload.
   return a->data == b->data;
 }
 
@@ -181,8 +181,7 @@ static bool fdmap_cmp(const hmap_t *hmap, const hmap_key_t *a, const hmap_key_t 
 static hmap_hash_t fdmap_hash(const hmap_t *hmap, const hmap_key_t *k) {
   UNUSED(hmap);
   assert(k != nullptr);
-  assert(k->data != nullptr);
-  // just to shutup the linter
+  // fd 0 is a valid descriptor and stores as a null `data`; its hash is 0.
   return (hmap_hash_t)(intptr_t)k->data;
 }
 
@@ -520,6 +519,19 @@ epoll_backend_submit(srn_reactor_t *reactor, size_t channel, const srn_reactor_i
   PANIC_IF_NULL(reactor);
   PANIC_IF_NULL(reactor->backend_state);
 
+  // A POLL that asks for no pollable event would register an empty interest
+  // mask: nothing could ever match it, and the fiber would park forever.
+  // Fail it back as malformed rather than arming it.
+  if (req->op == SRN_REACTOR_IO_POLL && (req->flags & (EPOLLIN | EPOLLOUT)) == 0) {
+    srn_reactor_post_completion(
+      reactor, channel,
+      (srn_reactor_io_completion_t){
+        .fiber_data = req->fiber_data, .maybe_error = srn_reactor_errors_static(INVALID_ARGUMENT)
+      }
+    );
+    return;
+  }
+
   srn_context_t *ctx = reactor->ctx;
   epoll_state_t *st  = reactor->backend_state;
   epoll_op_t *op     = alloc_op(st);
@@ -622,9 +634,10 @@ static void epoll_backend_wait(srn_reactor_t *reactor, int timeout_ms) {
   if (n < 0) {
     // The only error expected here is EINTR: a signal interrupted the wait, and
     // the reactor loop simply calls wait again. Any other errno means epfd or
-    // the arguments are invalid -- a setup bug, not a runtime condition -- so
-    // it is caught in debug rather than silently spun on.
-    assert(errno == EINTR);
+    // the arguments are invalid -- a setup bug, not a runtime condition -- and
+    // silently returning would turn the reactor loop into a hot spin, so it
+    // panics in every build.
+    PANIC_IF(errno != EINTR, "reactor: epoll_wait failed");
     return;
   }
 

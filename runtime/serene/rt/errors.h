@@ -108,6 +108,9 @@ typedef enum srn_error_tag_t {
   IS_A_DIRECTORY,
   NOT_A_DIRECTORY,
   NO_SPACE,
+  /// The request itself is malformed (an empty POLL interest mask, for
+  /// example), so retrying it unchanged can never succeed.
+  INVALID_ARGUMENT,
   /// The channel already has a full ring's worth of operations in flight.
   /// Transient by construction: it clears as the worker consumes
   /// completions, so the caller can retry.

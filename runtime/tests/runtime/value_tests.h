@@ -21,14 +21,16 @@
 #include <serene/rt/core.h>
 #include <serene/rt/core/numbers.h>
 #include <serene/rt/lists.h>
+#include <serene/rt/maps.h>
 #include <serene/rt/protocols.h>
 
 #include "base.h"
 
-#define VALUE_TESTS(X)                                          \
-  X("values::basics", test_value_basics),                       \
-    X("values::f64_zero_eq_hash", test_value_f64_zero_eq_hash), \
-    X("values::list_cons_type_check", test_value_list_cons_type_check),
+#define VALUE_TESTS(X)                                                  \
+  X("values::basics", test_value_basics),                               \
+    X("values::f64_zero_eq_hash", test_value_f64_zero_eq_hash),         \
+    X("values::list_cons_type_check", test_value_list_cons_type_check), \
+    X("values::map_unhashable_key", test_value_map_unhashable_key),
 
 #if defined(V_DEBUG)
 #  define V_TEST_LOG(...) DBG("VALUE_TEST", __VA_ARGS__)
@@ -77,6 +79,26 @@ static void test_value_list_cons_type_check() {
   srn_value_t *x          = srn_make_i64(ctx, &absurd_metadata, 1);
 
   srn_value_t *res = srn_list_cons(ctx, &absurd_metadata, x, not_a_list);
+  TEST_CHECK(TYPE(res) == VError);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+/// A key the hash protocol cannot hash must come back as an error value from
+/// assoc, not abort the process from inside srn_value_hash.
+static void test_value_map_unhashable_key() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+
+  srn_value_t *m = srn_map_empty(ctx, &absurd_metadata);
+  TEST_ASSERT(TYPE(m) == VMap);
+
+  srn_value_t *item = srn_make_i64(ctx, &absurd_metadata, 7);
+  srn_value_t *lst  = srn_list_make(ctx, &absurd_metadata, &item, 1);
+  srn_value_t *val  = srn_make_i64(ctx, &absurd_metadata, 9);
+
+  srn_value_t *res = srn_map_assoc(ctx, &absurd_metadata, m, lst, val);
   TEST_CHECK(TYPE(res) == VError);
 
   RELEASE_CONTEXT(ctx);

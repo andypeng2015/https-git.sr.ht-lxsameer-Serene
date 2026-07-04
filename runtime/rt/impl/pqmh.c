@@ -94,6 +94,7 @@ void pqmh_push(srn_context_t *ctx, pqmh_t *pq, void *elem) {
   PANIC_IF_NULL(pq);
 
   if (pq->len == pq->cap) {
+    PANIC_IF(pq->cap > SIZE_MAX / 2 / sizeof(void *), "priority queue capacity overflows");
     size_t new_cap = pq->cap * 2;
     void **new_data =
       (void **)srn_mm_reallocate(ctx->engine->mm, (void *)pq->data, new_cap * sizeof(void *));
