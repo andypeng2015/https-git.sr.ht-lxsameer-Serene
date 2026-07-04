@@ -97,7 +97,12 @@ static bool reactor_submit_commit(srn_fiber_t *fiber, void *arg) {
     return false; // decline the park; the worker readies us with the error
   }
 
-  srn_reactor_submit(s->reactor, s->channel, &s->request);
+  if (!srn_reactor_submit(s->reactor, s->channel, &s->request)) {
+    // The channel is at its in-flight cap. Fail the op back to the fiber; the
+    // condition is transient, so the fiber may retry once the channel drains.
+    s->waiter->maybe_error = srn_reactor_errors_static(CHANNEL_BUSY);
+    return false;
+  }
   return true; // stay parked; the worker wakes us on the completion
 }
 
@@ -123,7 +128,7 @@ void srn_reactor_consume(srn_reactor_t *reactor, size_t channel) {
       w->result      = comps[i].result;
       w->addrlen     = comps[i].addrlen;
       srn_fiber_ready(w->fiber);
-      srn_reactor_op_done(reactor);
+      srn_reactor_op_done(reactor, channel);
     }
   }
 }
@@ -229,6 +234,14 @@ static io_waiter_t io_wait(srn_reactor_io_request_t request) {
   };
   srn_fiber_suspend(reactor_submit_commit, &s);
   return waiter;
+}
+
+bool srn_fiber_io_retry(srn_error_t *e) {
+  if (e == nullptr || e->tag != CHANNEL_BUSY) {
+    return false;
+  }
+  srn_fiber_yield();
+  return true;
 }
 
 srn_error_t *srn_fiber_sleep(uint64_t duration_ns) {

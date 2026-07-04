@@ -108,6 +108,10 @@ typedef enum srn_error_tag_t {
   IS_A_DIRECTORY,
   NOT_A_DIRECTORY,
   NO_SPACE,
+  /// The channel already has a full ring's worth of operations in flight.
+  /// Transient by construction: it clears as the worker consumes
+  /// completions, so the caller can retry.
+  CHANNEL_BUSY,
   UNKNOWN_IO_ERROR,
 } srn_error_tag_t;
 

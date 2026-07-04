@@ -198,9 +198,13 @@ void srn_reactor_shutdown(srn_reactor_t *reactor);
 // -----------------------------------------------------------------------------
 /**
  * Place a request on `channel`'s submission queue and rouse the reactor.
+ * Returns false without submitting when the channel already has a full
+ * ring's worth of operations in flight. The condition is transient, it
+ * clears as the channel's worker consumes completions, so the caller can
+ * fail the operation back with CHANNEL_BUSY and let the fiber retry.
  */
-[[gnu::nonnull(1, 3)]]
-void srn_reactor_submit(
+[[nodiscard]] [[gnu::nonnull(1, 3)]]
+bool srn_reactor_submit(
   srn_reactor_t *reactor, size_t channel, const srn_reactor_io_request_t *request
 );
 
@@ -214,13 +218,15 @@ size_t srn_reactor_reap(
 );
 
 /**
- * Drop the in-flight count by one. The consumer of a completion calls this
- * after it has finished acting on it (for fibers, after the waiting fiber is
- * readied), so that "in flight" reaches zero only once every result has been
- * both produced and handled.
+ * Drop `channel`'s and the reactor's in-flight counts by one. The consumer of
+ * a completion calls this after it has finished acting on it (for fibers,
+ * after the waiting fiber is readied), so that "in flight" reaches zero only
+ * once every result has been both produced and handled. Dropping the channel
+ * count is also what re-opens the channel's admission window (see
+ * srn_reactor_submit).
  */
 [[gnu::nonnull(1)]]
-void srn_reactor_op_done(srn_reactor_t *reactor);
+void srn_reactor_op_done(srn_reactor_t *reactor, size_t channel);
 
 /**
  * Whether the reactor has no operations in flight. The scheduler folds this

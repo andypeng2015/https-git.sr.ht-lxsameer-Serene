@@ -46,20 +46,22 @@
 #  include "rt/reactor/backend.h"
 #  include "serene/rt/fiber/io.h"
 
-#  define REACTOR_IO_TESTS(X)                                                                \
-    X("io::read", test_io_read), X("io::write", test_io_write), X("io::poll", test_io_poll), \
-      X("io::accept", test_io_accept), X("io::connect_success", test_io_connect),            \
-      X("io::connect_refused", test_io_refused), X("io::recvfrom", test_io_recvfrom),        \
-      X("io::sendto", test_io_sendto), X("io::recvmsg", test_io_recvmsg),                    \
-      X("io::sendmsg", test_io_sendmsg), X("io::shared_fd", test_io_shared_fd),              \
-      X("io::accept_fanout", test_io_fanout), X("io::tombstone_reuse", test_io_reuse),       \
-      X("io::bad_fd", test_io_bad_fd), X("io::peer_close_eof", test_io_eof),                 \
-      X("io::write_epipe", test_io_epipe), X("io::fiber_read", test_io_fiber_read),          \
-      X("io::fiber_write", test_io_fiber_write), X("io::fiber_sleep", test_io_fiber_sleep),  \
-      X("io::fiber_pipe", test_io_fiber_pipe), X("io::fiber_drain", test_io_fiber_drain),    \
-      X("io::fiber_file", test_io_fiber_file),                                               \
-      X("io::fiber_accept_connect", test_io_fiber_accept_connect),                           \
-      X("io::fiber_dgram", test_io_fiber_dgram), X("io::inline_helpers", test_io_inline_helpers)
+#  define REACTOR_IO_TESTS(X)                                                                     \
+    X("io::read", test_io_read), X("io::write", test_io_write), X("io::poll", test_io_poll),      \
+      X("io::accept", test_io_accept), X("io::connect_success", test_io_connect),                 \
+      X("io::connect_refused", test_io_refused), X("io::recvfrom", test_io_recvfrom),             \
+      X("io::sendto", test_io_sendto), X("io::recvmsg", test_io_recvmsg),                         \
+      X("io::sendmsg", test_io_sendmsg), X("io::shared_fd", test_io_shared_fd),                   \
+      X("io::accept_fanout", test_io_fanout), X("io::tombstone_reuse", test_io_reuse),            \
+      X("io::bad_fd", test_io_bad_fd), X("io::peer_close_eof", test_io_eof),                      \
+      X("io::write_epipe", test_io_epipe), X("io::fiber_read", test_io_fiber_read),               \
+      X("io::fiber_write", test_io_fiber_write), X("io::fiber_sleep", test_io_fiber_sleep),       \
+      X("io::fiber_pipe", test_io_fiber_pipe), X("io::fiber_drain", test_io_fiber_drain),         \
+      X("io::fiber_file", test_io_fiber_file),                                                    \
+      X("io::fiber_accept_connect", test_io_fiber_accept_connect),                                \
+      X("io::fiber_dgram", test_io_fiber_dgram), X("io::inline_helpers", test_io_inline_helpers), \
+      X("io::channel_admission", test_io_channel_admission),                                      \
+      X("io::busy_retry", test_io_busy_retry)
 
 // ---------------------------------------------------------------------------
 // helpers
@@ -744,7 +746,7 @@ static int fiber_io_done;
 static srn_fiber_result_t fiber_read_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   fiber_io_args_t *a = (fiber_io_args_t *)arg;
-  a->res             = srn_fiber_read(a->fd, a->buf, a->len, -1);
+  SRN_WITH_RETRY(a->res.maybe_error, { a->res = srn_fiber_read(a->fd, a->buf, a->len, -1); });
   return &fiber_io_done;
 }
 
@@ -845,6 +847,111 @@ static void test_io_fiber_sleep() {
 
   TEST_CHECK(a.err == nullptr);
   TEST_CHECK(elapsed >= delay); // resumed no earlier than the deadline
+  TEST_CHECK(srn_reactor_idle(engine->reactor));
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// A channel admits at most one ring's worth of in-flight operations. With
+// more sleeping fibers than the ring capacity on a single worker, the first
+// capacity submissions are admitted and every one beyond that fails with
+// CHANNEL_BUSY, instead of overflowing the rings and stalling the reactor.
+static atomic_int io_adm_ok;
+static atomic_int io_adm_busy;
+static atomic_int io_adm_other;
+
+static srn_fiber_result_t io_adm_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+  srn_error_t *e = srn_fiber_sleep(200ULL * SRN_NS_PER_MS);
+  if (e == nullptr) {
+    atomic_fetch_add(&io_adm_ok, 1);
+  } else if (e->tag == CHANNEL_BUSY) {
+    atomic_fetch_add(&io_adm_busy, 1);
+  } else {
+    atomic_fetch_add(&io_adm_other, 1);
+  }
+  return &fiber_io_done;
+}
+
+static void test_io_channel_admission() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  size_t cap   = (size_t)1 << engine->config.reactor.ring_magnitude;
+  size_t extra = 32;
+
+  atomic_store(&io_adm_ok, 0);
+  atomic_store(&io_adm_busy, 0);
+  atomic_store(&io_adm_other, 0);
+
+  // All fibers submit their sleeps well within the 200ms window, so the
+  // channel really holds cap in-flight timers when the extra ones arrive.
+  for (size_t i = 0; i < cap + extra; i++) {
+    ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, io_adm_entry, nullptr, 0));
+  }
+
+  srn_sched_run(sched, 1);
+
+  TEST_MSG(
+    "ok=%d busy=%d other=%d cap=%zu", atomic_load(&io_adm_ok), atomic_load(&io_adm_busy),
+    atomic_load(&io_adm_other), cap
+  );
+  TEST_CHECK(atomic_load(&io_adm_ok) == (int)cap);
+  TEST_CHECK(atomic_load(&io_adm_busy) == (int)extra);
+  TEST_CHECK(atomic_load(&io_adm_other) == 0);
+  TEST_CHECK(srn_reactor_idle(engine->reactor));
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// The retry idiom over srn_fiber_io_retry: with more sleeping fibers than the
+// channel admits, the overflow fibers retry (yielding between attempts) until
+// completions reopen the admission window, and every fiber eventually
+// succeeds. No CHANNEL_BUSY leaks through the loop.
+static atomic_int io_retry_ok;
+static atomic_int io_retry_failed;
+
+static srn_fiber_result_t io_retry_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  UNUSED(arg);
+
+  srn_error_t *e;
+  SRN_WITH_RETRY(e, { e = srn_fiber_sleep(20ULL * SRN_NS_PER_MS); });
+
+  if (e == nullptr) {
+    atomic_fetch_add(&io_retry_ok, 1);
+  } else {
+    atomic_fetch_add(&io_retry_failed, 1);
+  }
+  return &fiber_io_done;
+}
+
+static void test_io_busy_retry() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  size_t cap = (size_t)1 << engine->config.reactor.ring_magnitude;
+  size_t n   = cap + 64;
+
+  atomic_store(&io_retry_ok, 0);
+  atomic_store(&io_retry_failed, 0);
+
+  for (size_t i = 0; i < n; i++) {
+    ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, io_retry_entry, nullptr, 0));
+  }
+
+  srn_sched_run(sched, 1);
+
+  TEST_MSG("ok=%d failed=%d n=%zu", atomic_load(&io_retry_ok), atomic_load(&io_retry_failed), n);
+  TEST_CHECK(atomic_load(&io_retry_ok) == (int)n);
+  TEST_CHECK(atomic_load(&io_retry_failed) == 0);
   TEST_CHECK(srn_reactor_idle(engine->reactor));
 
   RELEASE_CONTEXT(ctx);

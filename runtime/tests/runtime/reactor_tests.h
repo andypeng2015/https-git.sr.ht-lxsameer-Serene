@@ -25,9 +25,10 @@
 #include <serene/rt/fiber.h>
 #include <serene/rt/reactor.h>
 
-// White-box: these tests reach into the channel rings directly to stand in for
-// srn_reactor_submit, which is not implemented yet. Once submit lands they
-// become plain public-API tests.
+// Mostly white-box: some tests reach into the channel rings directly, below
+// srn_reactor_submit, to exercise ring-level behavior in isolation. Raw
+// pushes bypass the admission accounting, so a test using them must keep its
+// outstanding ops under the ring capacity.
 #include "acutest.h"
 #include "base.h"
 #include "rt/reactor/backend.h"
@@ -186,29 +187,43 @@ static void test_reactor_cq_spsc_stress() {
   enum { N = 100000 };
   size_t sent = 0, got = 0;
 
-  // Push and reap are interleaved: the CQ caps out, so the producer must drain
-  // it to keep making progress (the test thread is both sides).
+  // Submit and reap are interleaved through the public API: the channel's
+  // admission cap fills, so the producer must consume completions (and drop
+  // them via srn_reactor_op_done) to reopen the window and keep making
+  // progress. The test thread is both sides of channel 0.
   while (got < N) {
+    bool progress = false;
+
     while (sent < N) {
       srn_reactor_io_request_t req = {
         .op = SRN_REACTOR_IO_NOP, .fiber_data = (void *)(uintptr_t)sent
       };
-      if (!srn_spsc_ring_push(r->channels[0].sq, &req)) {
-        break; // SQ full; go drain the CQ
+      if (!srn_reactor_submit(r, 0, &req)) {
+        break; // channel at its in-flight cap; go drain the CQ
       }
       sent++;
+      progress = true;
     }
-    r->backend->wake(r); // nudge the reactor to drain this batch (waits forever)
+
     srn_reactor_io_completion_t c;
     while (srn_reactor_reap(r, 0, &c, 1) == 1) {
       if ((uintptr_t)c.fiber_data != got || c.result != 0) {
         TEST_CHECK(false); // out of order or bad result
         goto done;
       }
+      srn_reactor_op_done(r, 0);
       got++;
+      progress = true;
+    }
+
+    if (!progress) {
+      // The reactor thread holds the outstanding ops; yield so valgrind's
+      // serial scheduler can run it rather than spin here.
+      sched_yield();
     }
   }
 done:
   TEST_CHECK(got == N);
+  TEST_CHECK(srn_reactor_idle(r));
   SHUTDOWN_ENGINE(mm, engine);
 }

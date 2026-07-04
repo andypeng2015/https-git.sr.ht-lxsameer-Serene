@@ -36,8 +36,17 @@ there must be one). A pollable, non-blocking descriptor (socket, pipe, ...) goes
 reactor; a regular file is served by a synchronous syscall on the worker, since a readiness backend
 cannot poll it.
 
+ Backpressure: a channel admits at most one ring's worth of operations in flight, and a suspending
+call past that cap fails with the transient CHANNEL_BUSY error. `SRN_WITH_RETRY` wraps a block in
+the retry loop (yielding between attempts through `srn_fiber_io_retry`):
+
+     srn_io_size_result_t r;
+     SRN_WITH_RETRY(r.maybe_error, {
+       r = srn_fiber_read(fd, buf, len, -1);
+     });
+
  At the end of this file there are a set of convenient non-suspending helpers (socket, bind, listen,
-close, shutdown, getsockopt, setsockopt, open): thin wrappers over the plain syscalls that share
+ close, shutdown, getsockopt, setsockopt, open), thin wrappers over the plain syscalls that share
 the same fallible result convention. They do not touch the reactor and may be called from any
 context. `socket` and `open` force `O_NONBLOCK`/`O_CLOEXEC` so a descriptor handed to the
 suspending calls above is always safe for the reactor.
@@ -90,6 +99,40 @@ typedef struct srn_io_recvfrom_result_t {
   size_t count;
   socklen_t addrlen;
 } srn_io_recvfrom_result_t;
+
+/**
+ * Whether a suspending IO call should be retried: true exactly when `e` is
+ * the transient CHANNEL_BUSY error, in which case the calling fiber yields
+ * first so its worker can consume completions (which is what reopens the
+ * channel's admission window) and run other fibers before the retry. Any
+ * other error, and success, return false, so a do/while over this helper
+ * (see the file docs) retries precisely the backpressure case and hands
+ * every real outcome through. A retrying fiber with no runnable peers and
+ * no due completions degenerates to a paced busy loop; if that shows up in
+ * practice the upgrade is suspending on the channel until a slot frees,
+ * instead of polling.
+ */
+bool srn_fiber_io_retry(srn_error_t *e);
+
+/**
+ * Run `block` and retry it (yielding between attempts through
+ * srn_fiber_io_retry) while `err` holds the transient CHANNEL_BUSY error.
+ * `err` is the error lvalue the block assigns: `r.maybe_error` for a
+ * fallible result struct, the variable itself for a plain `srn_error_t *`.
+ * Variadic so commas inside the block do not split the arguments.
+ *
+ *     srn_io_size_result_t r;
+ *     SRN_WITH_RETRY(r.maybe_error, {
+ *       r = srn_fiber_read(fd, buf, len, -1);
+ *     });
+ *
+ *     srn_error_t *e;
+ *     SRN_WITH_RETRY(e, { e = srn_fiber_sleep(duration); });
+ */
+#define SRN_WITH_RETRY(err, ...) \
+  do                             \
+    __VA_ARGS__                  \
+  while (srn_fiber_io_retry(err))
 
 /**
  * Read up to `len` bytes from `fd` into `buf`, suspending the calling fiber

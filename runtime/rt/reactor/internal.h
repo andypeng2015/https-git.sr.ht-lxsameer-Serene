@@ -32,6 +32,12 @@ typedef struct srn_reactor_io_channel_t {
   srn_spsc_ring_t *sq;
   // completions: reactor -> worker
   srn_spsc_ring_t *cq;
+  /// Operations submitted on this channel and not yet consumed. Touched only
+  /// by the channel's owning worker os thread (the submit path bumps it, the
+  /// consume path drops it), so it needs no atomics. Admission control caps
+  /// it at the ring capacity, which is what makes a full SQ or CQ
+  /// impossible.
+  size_t inflight;
 } srn_reactor_io_channel_t;
 
 struct srn_reactor_t {
@@ -41,7 +47,8 @@ struct srn_reactor_t {
   const srn_reactor_backend_t *backend;
   void *backend_state;
 
-  /// The scheduler's wake seam and its context, set at activation.
+  /// Wakes the worker that owns a channel a completion landed on. Set at
+  /// activation.
   srn_reactor_notify_fn notify;
 
   /// One channel per worker, there is a 1to1 mapping between worker ids and
@@ -49,13 +56,18 @@ struct srn_reactor_t {
   srn_reactor_io_channel_t *channels;
   size_t nchannels;
 
+  /// Capacity of every ring (1 << ring_magnitude), fixed at activation. Also
+  /// each channel's in-flight cap; see srn_reactor_submit.
+  size_t ring_capacity;
+
   /// The reactor thread and its run flag. The thread loops until `running` is
   /// cleared and it is roused.
   srn_thread_t thread;
   _Atomic bool running;
 
-  /// Operations submitted but not yet completed. Quiescence needs this to reach
-  /// zero. Bumped on submit, dropped when a completion is posted.
+  /// Operations submitted but not yet consumed, across all channels.
+  /// Quiescence needs this to reach zero. Bumped on submit, dropped by the
+  /// consumer through srn_reactor_op_done once the waiting fiber is readied.
   _Atomic size_t inflight;
 
   /// Pending timers (like SLEEP, and IO deadlines) as a min-heap keyed by

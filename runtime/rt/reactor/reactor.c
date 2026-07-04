@@ -117,6 +117,7 @@ static srn_error_t io_errors[] = {
   {IS_A_DIRECTORY, (char *)"is a directory"},
   {NOT_A_DIRECTORY, (char *)"not a directory"},
   {NO_SPACE, (char *)"no space left on device"},
+  {CHANNEL_BUSY, (char *)"reactor channel is at capacity"},
   {UNKNOWN_IO_ERROR, (char *)"unknown IO error"},
 };
 
@@ -140,10 +141,14 @@ void srn_reactor_post_completion(
   srn_reactor_t *reactor, size_t channel, srn_reactor_io_completion_t completion
 ) {
   srn_reactor_io_channel_t *ch = &reactor->channels[channel];
-  while (!srn_spsc_ring_push(ch->cq, &completion)) {
-    // The completion queue is full because its consumer has not drained it. It
-    // is the sole consumer and will reap; spin until a slot frees.
-  }
+  // Admission control bounds a channel's in-flight ops at the ring capacity,
+  // and the op being posted is one of them and not yet in the CQ, so the CQ
+  // always has a slot. A full CQ here means the accounting is broken; a spin
+  // in its place would stall the whole reactor behind one busy worker.
+  PANIC_IF(
+    !srn_spsc_ring_push(ch->cq, &completion),
+    "reactor: completion queue full despite admission control; this is a bug"
+  );
 
   // The in-flight count is dropped by the consumer through srn_reactor_op_done,
   // not here. A fiber's waiter must be readied before the op counts as gone, or
@@ -153,8 +158,10 @@ void srn_reactor_post_completion(
   }
 }
 
-void srn_reactor_op_done(srn_reactor_t *reactor) {
+void srn_reactor_op_done(srn_reactor_t *reactor, size_t channel) {
   PANIC_IF_NULL(reactor);
+  PANIC_IF(channel >= reactor->nchannels, "reactor: channel id out of range");
+  reactor->channels[channel].inflight--;
   atomic_fetch_sub(&reactor->inflight, 1);
 }
 
@@ -163,12 +170,26 @@ bool srn_reactor_idle(srn_reactor_t *reactor) {
   return atomic_load(&reactor->inflight) == 0;
 }
 
-void srn_reactor_submit(
+bool srn_reactor_submit(
   srn_reactor_t *reactor, size_t channel, const srn_reactor_io_request_t *request
 ) {
   PANIC_IF_NULL(reactor);
   PANIC_IF_NULL(request);
   PANIC_IF(channel >= reactor->nchannels, "reactor: channel id out of range");
+
+  srn_reactor_io_channel_t *ch = &reactor->channels[channel];
+
+  // Admission control. A channel holds at most one ring's worth of ops in
+  // flight, counted from submit until the completion is consumed. The cap is
+  // what makes ring overflow impossible: the SQ holds at most the admitted
+  // ops, and the CQ holds at most the admitted ops minus the one being
+  // posted, so neither the push below nor the post on the reactor thread can
+  // find its ring full. A rejected submit is failed back to the caller as a
+  // transient condition; it clears as the worker consumes completions.
+  if (ch->inflight >= reactor->ring_capacity) {
+    return false;
+  }
+  ch->inflight++;
 
   // Count the op as in flight BEFORE the request becomes visible to the reactor
   // thread. If the bump came after the push, the reactor could complete the op
@@ -176,17 +197,16 @@ void srn_reactor_submit(
   // underflowing the counter and breaking quiescence.
   atomic_fetch_add(&reactor->inflight, 1);
 
-  // The SQ is single-producer: the worker that owns this channel. Spin if it is
-  // momentarily full; the reactor thread is the sole consumer and will drain
-  // it.
-  srn_reactor_io_channel_t *ch = &reactor->channels[channel];
-  while (!srn_spsc_ring_push(ch->sq, request)) {
-    // SQ full; the reactor will drain it. Retry.
-  }
+  // The SQ is single-producer: the worker that owns this channel.
+  PANIC_IF(
+    !srn_spsc_ring_push(ch->sq, request),
+    "reactor: submission queue full despite admission control; this is a bug"
+  );
 
   // Rouse the reactor so it drains the new request at once instead of waiting
   // out its idle timeout.
   reactor->backend->wake(reactor);
+  return true;
 }
 
 size_t srn_reactor_reap(
@@ -368,12 +388,14 @@ void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_
   reactor->nchannels = nchannels;
 
   // The ring size is a runtime knob; both rings of every channel use it.
-  const size_t ring_mag = reactor->ctx->engine->config.reactor.ring_magnitude;
+  const size_t ring_mag  = reactor->ctx->engine->config.reactor.ring_magnitude;
+  reactor->ring_capacity = (size_t)1 << ring_mag;
 
   reactor->channels = ALLOCN(reactor->ctx, srn_reactor_io_channel_t, nchannels);
   PANIC_IF_NULL(reactor->channels);
 
   for (size_t c = 0; c < nchannels; c++) {
+    reactor->channels[c].inflight = 0;
     // Setup the SQ of the channel
     reactor->channels[c].sq =
       srn_spsc_ring_make(reactor->ctx, ring_mag, sizeof(srn_reactor_io_request_t));
