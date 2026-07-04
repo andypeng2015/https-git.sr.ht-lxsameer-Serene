@@ -197,19 +197,16 @@ typedef struct srn_fiber_ctx_t {
 // -----------------------------------------------------------------------------
 /**
  * One stack per fiber, mapped with a guard page at the low end so an overflow
- * faults deterministically instead of corrupting a neighbour.
- * the layout is like:
+ * faults deterministically instead of corrupting a neighbour. With addresses
+ * increasing to the right, the layout is:
  *
- * |... frames ...|... guard page ...|
- * ^ start        ^ limit            ^ guard
+ * |... guard page ...|.......... frames ..........|
+ * ^ guard            ^ limit                      ^ start
  *
- * It is a bit unintuitive to see the guard pointing at the end of the the
- * region, but conventionally, the guard is an OS page and since the stack
- * grows downward and allocations normally grow upward, guard is actually
- * the address that OS (POSIX in this example) will return to us as the
- * starting point of the memory region. Or to put it in different terms, we
- * store the stack frames, starting from the end of the allocated memory for
- * the region and move toward the start of the allocated memory.
+ * `guard` is the mmap base, the lowest page of the region. The stack grows
+ * downward, so frames start at the high end (`start`) and grow toward
+ * `limit`; one step past `limit` lands on the protected guard page and
+ * faults.
  */
 typedef struct srn_fiber_stack_t {
   /// High end, stack pointer initialises to this address
@@ -449,7 +446,9 @@ void srn_fiber_ready(srn_fiber_t *fiber);
 srn_fiber_result_t srn_fiber_wait_for(srn_fiber_t *target);
 
 /**
- * The fiber currently running on this os thread (the bootstrap fiber if none).
+ * The fiber currently running on this os thread, or null when the calling
+ * thread is not a worker or the worker is running its own loop rather than
+ * a fiber.
  */
 srn_fiber_t *srn_fiber_current(void);
 
@@ -563,8 +562,8 @@ static inline size_t srn_fiber_stack_size(srn_fiber_stack_t s) {
 }
 
 /**
- * Return the id of the worker that the calling os thread is running. A null
- * pointer means a non-working thread.
+ * Return the id of the worker that the calling os thread is running, or
+ * SIZE_MAX when the calling thread is not a worker.
  */
 srn_worker_id_t srn_sched_current_worker_id(void);
 
@@ -579,7 +578,9 @@ srn_worker_id_t srn_sched_current_worker_id(void);
 bool srn_sched_accepting_submissions(srn_scheduler_t *sched);
 
 /**
- * Wake the worker that owns `channel`. The reactor's notify seam; `arg` is the
- * scheduler. Rouses a parked worker so it consumes its channel's completions.
+ * Rouse parked workers so the owner of `channel` consumes its completions.
+ * The reactor's notify hook. The wake is currently a broadcast: `channel`
+ * names the worker that must look, but every parked worker is notified and
+ * the ones with nothing to do re-park.
  */
 void srn_sched_wake_worker(srn_scheduler_t *sched, size_t channel);

@@ -509,9 +509,9 @@ static void epoll_backend_shutdown(srn_reactor_t *reactor) {
 /**
  * Arm a descriptor operation. The op joins its fd's list, and the fd is
  * registered (or re-registered) for the union of its ops' interests. On a full
- * pool, or if epoll refuses the fd, the operation is completed with a transient
- * negative-errno result rather than aborting, so the waiting fiber wakes and
- * can react. Called by the reactor core on the reactor thread while draining
+ * pool, or if epoll refuses the fd, the operation is completed with its
+ * `maybe_error` set rather than aborting, so the waiting fiber wakes and can
+ * react. Called by the reactor core on the reactor thread while draining
  * submissions.
  */
 static void

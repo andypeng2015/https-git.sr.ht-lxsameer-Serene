@@ -25,7 +25,7 @@ meson compile -C build
 Without Nix you need a C23 toolchain with the following dependencies:
 
 - pthreads (on POSIX)
-- LLVM 22 — only for the full build; the standalone (substrate) build needs neither
+- LLVM 22 or newer only for the full build; the standalone runtime don't need it
 
 
 ### Serene build vs Standalone build
@@ -100,8 +100,8 @@ cc -std=c23 $(pkg-config --cflags serene.runtime) hello.c \
 
 Ready-to-copy templates for **Make**, **Meson**, and **CMake** live in
 [`examples/usage/`](examples/usage/), and runnable fiber demos in
-[`examples/fibers/`](examples/fibers/) (configure the runtime with
-`-Dwith-examples=enabled` to build them).
+[`examples/fibers/`](examples/fibers/) (built by default; configure with
+`-Dwith-examples=disabled` to skip them).
 
 ## Browse the API
 

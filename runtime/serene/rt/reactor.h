@@ -68,30 +68,35 @@ typedef enum srn_reactor_io_op_t {
   SRN_REACTOR_IO_READ,
   /// Write `buf` to a descriptor. Uses `fd`, `buf`, `len`, `offset`.
   SRN_REACTOR_IO_WRITE,
-  /// Cancel one inflight operation, named by its `fiber_data`.
+  /// Cancel one inflight operation, named by its `fiber_data`. Not
+  /// implemented: submitting it panics. It lands together with the fd
+  /// deregistration work.
   SRN_REACTOR_IO_CANCEL,
   /// Accept a pending connection on the listening socket `fd`, with `flags`
   /// (the `accept4` flags). The peer address is written to `addr`/`addrlen`
   /// when `addr` is non-null. The completion's `result` is the accepted
-  /// descriptor, or a negative errno.
+  /// descriptor; failures arrive through the completion's `maybe_error`.
   SRN_REACTOR_IO_ACCEPT,
   /// Connect `fd` to the address in `addr`/`addrlen`. The connect is started at
   /// submit time and completes once the socket is writable. `result` is 0 on
-  /// success or a negative errno.
+  /// success; failures arrive through the completion's `maybe_error`.
   SRN_REACTOR_IO_CONNECT,
   /// Receive a datagram from `fd` into `buf`/`len` with `flags`. The sender
   /// address is written to `addr`/`addrlen` when `addr` is non-null. `result`
-  /// is bytes received or a negative errno.
+  /// is bytes received; failures arrive through the completion's
+  /// `maybe_error`.
   SRN_REACTOR_IO_RECVFROM,
   /// Send `buf`/`len` on `fd` to the address in `addr`/`addrlen` with `flags`.
-  /// `result` is bytes sent or a negative errno.
+  /// `result` is bytes sent; failures arrive through the completion's
+  /// `maybe_error`.
   SRN_REACTOR_IO_SENDTO,
   /// Receive into the `struct msghdr` that `buf` points at, on `fd`, with
-  /// `flags` (scatter/gather and ancillary data). `result` is bytes received or
-  /// a negative errno.
+  /// `flags` (scatter/gather and ancillary data). `result` is bytes received;
+  /// failures arrive through the completion's `maybe_error`.
   SRN_REACTOR_IO_RECVMSG,
   /// Send the `struct msghdr` that `buf` points at, on `fd`, with `flags`.
-  /// `result` is bytes sent or a negative errno.
+  /// `result` is bytes sent; failures arrive through the completion's
+  /// `maybe_error`.
   SRN_REACTOR_IO_SENDMSG,
   /// Wait until `fd` is ready for the events requested in `flags`
   /// (`EPOLLIN`/`EPOLLOUT`) without performing any transfer. `result` is the
@@ -107,13 +112,13 @@ typedef enum srn_reactor_io_op_t {
  */
 typedef struct srn_reactor_io_request_t {
   srn_reactor_io_op_t op;
-  /// The descriptor for SRN_REACTOR_IO_READ and SRN_REACTOR_IO_WRITE; ignored
-  /// otherwise.
+  /// The descriptor the operation targets. Unused by SRN_REACTOR_IO_NOP and
+  /// SRN_REACTOR_IO_SLEEP.
   int fd;
-  /// The transfer buffer for SRN_REACTOR_IO_READ and SRN_REACTOR_IO_WRITE.
+  /// The transfer buffer for READ, WRITE, RECVFROM, and SENDTO, and the
+  /// `struct msghdr *` for RECVMSG and SENDMSG.
   void *buf;
-  /// The transfer length, in bytes, for SRN_REACTOR_IO_READ and
-  /// SRN_REACTOR_IO_WRITE.
+  /// The transfer length, in bytes, for READ, WRITE, RECVFROM, and SENDTO.
   size_t len;
   /// The file offset for SRN_REACTOR_IO_READ and SRN_REACTOR_IO_WRITE; -1 reads
   /// at the current position.
@@ -180,8 +185,8 @@ srn_reactor_t *srn_reactor_init(srn_engine_t *engine);
 
 /**
  * Bring the reactor up: allocate `nchannels` channels (one per worker) and
- * start the reactor thread. `notify` is called with `notify_ctx` whenever a
- * channel gains completions.
+ * start the reactor thread. `notify` is called with the scheduler and the
+ * channel id whenever a channel gains completions.
  */
 [[gnu::nonnull(1)]]
 void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_notify_fn notify);

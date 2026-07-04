@@ -49,8 +49,7 @@ size_t srn_string_size(const srn_string_t *s);
 [[gnu::nonnull(1)]]
 size_t srn_string_length(const srn_string_t *s);
 
-/// Copy the `src` string to `dst` string. It's important to note that dst has
-/// to be allocated already
+/// Allocate a copy of `src` through `ctx` and return it.
 [[gnu::nonnull(1, 2)]]
 srn_string_t *srn_string_copy(srn_context_t *ctx, const srn_string_t *src);
 

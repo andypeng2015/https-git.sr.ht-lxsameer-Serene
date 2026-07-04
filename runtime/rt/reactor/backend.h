@@ -39,8 +39,10 @@
 #define SRN_REACTOR_BACKEND_FEAT_NONE 0
 
 /**
- * The backend cannot wait on regular file readiness, so the core must offload
- * regular file READ and WRITE to the blocking thread pool. Readiness backends
+ * The backend cannot wait on regular file readiness, so the core serves
+ * regular file READ and WRITE off the backend: a synchronous syscall on the
+ * calling worker (a dedicated blocking thread pool is the planned
+ * replacement). Readiness backends
  * (likes of epoll, kqueue) set this; completion backends (likes of io_uring,
  * IOCP) submit file IO natively and leave it clear.
  */
