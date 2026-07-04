@@ -54,7 +54,7 @@ static inline size_t padding(size_t size, size_t align) {
 }
 
 static void test_mm_allocation() {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   mm_dummy *d = srn_mm_immortal_allocate(mm, mm_dummy);
@@ -70,7 +70,7 @@ static void test_mm_allocation() {
 }
 
 static void test_mm_allocation_in_block() {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);
@@ -90,7 +90,7 @@ static void test_mm_allocation_in_block() {
 }
 
 static void test_mm_allocation_multiblock() {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);
@@ -135,7 +135,7 @@ static void test_mm_allocation_multiblock() {
 }
 
 static void test_mm_block_bitmap(void) {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   // Initially all bits must be 0 (no user blocks allocated)
@@ -177,15 +177,15 @@ static void test_mm_block_size_properties(void) {
   TEST_CHECK(block_size % page_size == 0);
 
   // Block size must not be smaller than the desired size
-  TEST_CHECK(block_size >= DESIRED_BLOCK_SIZE);
+  TEST_CHECK(block_size >= SRN_CONFIG_DEFAULT_BLOCK_SIZE);
 
-  // And it should be at most one page larger than DESIRED_BLOCK_SIZE
+  // And it should be at most one page larger than SRN_CONFIG_DEFAULT_BLOCK_SIZE
   // Note: checkout closest_multiple() implementation.
-  TEST_CHECK(block_size < DESIRED_BLOCK_SIZE + page_size);
+  TEST_CHECK(block_size < SRN_CONFIG_DEFAULT_BLOCK_SIZE + page_size);
 }
 
 static void test_mm_aligned_block_allocation(void) {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);
@@ -220,7 +220,7 @@ static void test_mm_aligned_block_allocation(void) {
 }
 
 static void test_mm_immortal_multiblock(void) {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   // Same trick as test_mm_allocation_multiblock but on immortal_block
@@ -253,7 +253,7 @@ static void test_mm_immortal_multiblock(void) {
 /// piece of allocation bookkeeping. These cycles exceed
 /// MAX_NUMBER_OF_BLOCKS; only live blocks may count against the limit.
 static void test_mm_block_release_reuse(void) {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   for (size_t i = 0; i < MAX_NUMBER_OF_BLOCKS + 44; i++) {
@@ -269,7 +269,7 @@ static void test_mm_block_release_reuse(void) {
 /// A released id must not resolve to a block anymore. Handing back the stale
 /// pointer lets callers bump allocate into freed memory.
 static void test_mm_get_block_after_release(void) {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);
@@ -286,7 +286,7 @@ static void test_mm_get_block_after_release(void) {
 /// base modulo the requested alignment, and base is only guaranteed to be
 /// 16 byte aligned.
 static void test_mm_over_aligned_allocation(void) {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);
@@ -306,7 +306,7 @@ static void test_mm_over_aligned_allocation(void) {
 }
 
 static void test_mm_get_block_out_of_range(void) {
-  srn_mm_t *mm = srn_mm_init();
+  srn_mm_t *mm = srn_mm_init(nullptr);
   ASSERT_NOT_NULL(mm);
 
   srn_block_id_t b = srn_mm_allocate_block(mm);

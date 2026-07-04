@@ -1,0 +1,64 @@
+/* -*- C -*-
+ * Serene programming language
+ * Copyright (C) 2019-2026 Sameer Rahmani <lxsameer@lxsameer.com>
+ *
+ * This library is free software: you can redistribute it and/or modify
+ * it under the terms of the GNU Lesser General Public License as published by
+ * the Free Software Foundation, either version 3 of the License, or
+ * (at your option) any later version.
+ *
+ * This library is distributed in the hope that it will be useful,
+ * but WITHOUT ANY WARRANTY; without even the implied warranty of
+ * MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+ * GNU Lesser General Public License for more details.
+ *
+ * You should have received a copy of the GNU Lesser General Public License
+ * along with this library.  If not, see <https://www.gnu.org/licenses/>.
+ */
+
+#include "serene/rt/configuration.h"
+
+#include <stdint.h>
+
+#include "serene/rt/mm/interface.h"
+#include "serene/utils.h"
+
+void srn_config_validate(const srn_configuration_t *config) {
+  PANIC_IF_NULL(config);
+
+  // Sizes must survive page rounding and the arithmetic built on them. The
+  // halves-of-SIZE_MAX bound keeps the rounding in srn_mm_init and the guard
+  // page addition in the stack allocator from wrapping.
+  PANIC_IF(
+    config->mm.block_size < FALLBACK_PAGE_SIZE || config->mm.block_size > SIZE_MAX / 2,
+    "config: mm.block_size must be within one page..SIZE_MAX/2"
+  );
+  PANIC_IF(
+    config->fiber.stack_size < FALLBACK_PAGE_SIZE || config->fiber.stack_size > SIZE_MAX / 2,
+    "config: fiber.stack_size must be within one page..SIZE_MAX/2"
+  );
+
+  PANIC_IF(config->fiber.workers < 1, "config: fiber.workers must be at least 1");
+  PANIC_IF(
+    config->fiber.max_workers < config->fiber.workers ||
+      config->fiber.max_workers > SRN_MAX_WORKERS,
+    "config: fiber.max_workers must be within fiber.workers..SRN_MAX_WORKERS"
+  );
+
+  // The ring magnitude bounds every ring, the admission cap, and the backend
+  // op pool; the reap batch is a stack buffer size on the workers.
+  PANIC_IF(
+    config->reactor.ring_magnitude < 1 || config->reactor.ring_magnitude > 16,
+    "config: reactor.ring_magnitude must be within 1..16"
+  );
+  PANIC_IF(
+    config->reactor.reap_batch < 1 ||
+      config->reactor.reap_batch > ((size_t)1 << config->reactor.ring_magnitude),
+    "config: reactor.reap_batch must be within 1..ring capacity"
+  );
+
+  // A zero limit rejects everything, including the runtime's own interned
+  // names, which is never what a configuration means.
+  PANIC_IF(config->limits.string_max_len < 1, "config: limits.string_max_len must be at least 1");
+  PANIC_IF(config->limits.ns_name_max_len < 1, "config: limits.ns_name_max_len must be at least 1");
+}

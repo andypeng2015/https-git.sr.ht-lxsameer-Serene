@@ -67,6 +67,12 @@
 #define SRN_CONFIG_DEFAULT_MAX_WORKERS 256U
 
 /**
+ * The absolute worker ceiling. `fiber.max_workers` may not exceed it, and
+ * the scheduler clamps every run to it regardless of the configuration.
+ */
+#define SRN_MAX_WORKERS 256U
+
+/**
  * Magnitude of each reactor channel's SQ/CQ rings: capacity is `1 << magnitude`
  * slots, which also bounds a channel's in-flight operations.
  */
@@ -178,6 +184,16 @@ typedef struct srn_configuration_t {
  * A configuration with every field set to its default. Use as an initializer:
  * `srn_configuration_t cfg = SRN_CONFIG_DEFAULTS;`.
  */
+
+/**
+ * Panic unless every knob in `config` is usable. Called by `srn_mm_init` and
+ * `srn_engine_make` on the configuration they are given, so a bad value
+ * fails loudly at startup, naming the knob, instead of corrupting whatever
+ * is sized or bounded by it later.
+ */
+[[gnu::nonnull(1)]]
+void srn_config_validate(const srn_configuration_t *config);
+
 #define SRN_CONFIG_DEFAULTS                                          \
   ((srn_configuration_t){                                            \
     .mm = {.block_size = SRN_CONFIG_DEFAULT_BLOCK_SIZE},             \

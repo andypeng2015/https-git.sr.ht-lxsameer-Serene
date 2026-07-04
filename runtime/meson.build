@@ -162,6 +162,7 @@ runtime_include_path = include_directories('.')
 # Substrate: memory manager, fibers, data structures, the engine/context
 # backbone, and utils. No value model, no LLVM. Always built.
 runtime_files = files(
+  'rt/configuration.c',
   'rt/engine.c',
   'rt/context.c',
   'rt/errors.c',

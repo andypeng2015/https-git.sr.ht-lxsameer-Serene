@@ -27,9 +27,6 @@ typedef struct srn_error_t srn_error_t;
 typedef struct srn_value_t srn_value_t;
 typedef struct srn_metadata_t srn_metadata_t;
 
-/// On top of my head, no other reason.
-#define SRN_STRING_MAX_LEN (1U << 20U)
-
 typedef struct srn_string_t {
   /// Size of the buffer
   size_t size;

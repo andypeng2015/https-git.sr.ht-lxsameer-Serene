@@ -322,27 +322,36 @@ size_t srn_mm_get_os_page_size(void) {
 
 size_t srn_mm_get_block_size(void) {
   const size_t ps = srn_mm_get_os_page_size();
-  return closest_multiple(DESIRED_BLOCK_SIZE, ps);
+  return closest_multiple(SRN_CONFIG_DEFAULT_BLOCK_SIZE, ps);
 }
 
 srn_block_t *srn_mm_get_block(srn_mm_t *mm, srn_block_id_t block_id) {
   return get_block(mm, block_id);
 }
 
-srn_mm_t *srn_mm_init() {
+srn_mm_t *srn_mm_init(const srn_configuration_t *config) {
+  if (config != nullptr) {
+    srn_config_validate(config);
+  }
+
   srn_mm_t *mm = malloc(sizeof(srn_mm_t));
   PANIC_IF_NULL(mm);
 
   mm->provider = &stdlib_provider;
   memset(mm->block_bitmap, 0, sizeof(mm->block_bitmap));
 
+  // The block size is the one knob the manager reads at init. Like the
+  // default, a configured size is rounded to a page multiple.
+  const size_t desired =
+    (config != nullptr) ? config->mm.block_size : SRN_CONFIG_DEFAULT_BLOCK_SIZE;
+
   mm->block_count = 0;
-  mm->block_size  = srn_mm_get_block_size();
+  mm->block_size  = closest_multiple(desired, srn_mm_get_os_page_size());
   memset((void *)mm->blocks, 0, sizeof(mm->blocks));
 
   PANIC_IF(
     mm->block_size <= sizeof(srn_block_t),
-    "Wrong block size. Modify DESIRED_BLOCK_SIZE to a larger number"
+    "Wrong block size. Configure mm.block_size to a larger number"
   );
 
   srn_spinlock_init(&mm->lock);

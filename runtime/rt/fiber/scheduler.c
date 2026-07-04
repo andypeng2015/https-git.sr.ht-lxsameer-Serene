@@ -40,10 +40,6 @@
     } while (0)
 #endif
 
-/// Upper bound on workers per run. Clamps the worker count `srn_sched_run`
-/// accepts.
-#define SRN_MAX_WORKERS 256
-
 // -----------------------------------------------------------------------------
 // Model
 // -----------------------------------------------------------------------------
@@ -851,12 +847,21 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers) {
     "supported (the reactor cannot be reactivated)"
   );
 
+  // A caller that does not pick a count gets the configured one, and every
+  // request is clamped to the configured ceiling. SRN_MAX_WORKERS stays the
+  // absolute ceiling above whatever the configuration asks for.
+  const srn_configuration_t *config = &sched->engine->config;
   if (nworkers < 1) {
-    nworkers = 1;
+    nworkers = config->fiber.workers;
   }
-
+  if (nworkers > config->fiber.max_workers) {
+    nworkers = config->fiber.max_workers;
+  }
   if (nworkers > SRN_MAX_WORKERS) {
     nworkers = SRN_MAX_WORKERS;
+  }
+  if (nworkers < 1) {
+    nworkers = 1;
   }
 
   // Allocate `workers` and `os_threads` on the scheduler so

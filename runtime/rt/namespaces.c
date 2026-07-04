@@ -18,6 +18,7 @@
 #include "serene/rt/namespaces.h"
 
 #include "serene/rt/core.h"
+#include "serene/rt/engine.h"
 #include "serene/rt/errors.h"
 #include "serene/rt/impl/hashmap.h"
 #include "serene/rt/strings.h"
@@ -32,6 +33,12 @@ srn_value_t *srn_namespace_make(srn_context_t *ctx, srn_metadata_t *metadata, sr
   if (srn_string_is_empty(name)) {
     return srn_errors_make_error(ctx, metadata, EMPTY_NAMESPACE_NAME, nullptr);
   };
+
+  if (srn_string_length(name) > ctx->engine->config.limits.ns_name_max_len) {
+    return srn_errors_make_error(
+      ctx, metadata, STRING_LENGTH_LIMIT_EXCEEDED, "Namespace name exceeds the length limit"
+    );
+  }
 
   srn_namespace_t *ns = ALLOC(ctx, srn_namespace_t);
   ns->name            = srn_string_copy(ctx, name);

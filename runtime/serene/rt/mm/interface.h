@@ -21,6 +21,7 @@
 #include <stdint.h>
 #include <stdio.h>
 
+#include "serene/rt/configuration.h"
 #include "serene/utils.h"
 
 /** @file
@@ -50,12 +51,6 @@
 
 /// We strictly use 16 bytes alignment for blocks.
 #define DEFAULT_BLOCK_ALIGNMENT 16U
-
-/// This is the value that we want for our blocks but we want it to be
-/// a multiple of the page size on the platform as well. So there is no
-/// guarantee that we get exactly this number.
-/// 128Kib
-#define DESIRED_BLOCK_SIZE 131072
 
 typedef struct srn_mm_t srn_mm_t;
 
@@ -196,9 +191,13 @@ void *srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignme
   (T *)srn_mm_immortal_allocate_aligned(mm, sizeof(T), alignof(T))
 
 /**
- * Initialize the memory manager, this function will panic on error
+ * Initialize the memory manager, this function will panic on error. `config`
+ * provides the knobs the manager reads at init (`mm.block_size`, rounded to
+ * a page multiple); a null `config` means "use the defaults". The config is
+ * read only during the call, so the caller may pass a stack value and reuse
+ * it for `srn_engine_make`.
  */
-srn_mm_t *srn_mm_init(void);
+srn_mm_t *srn_mm_init(const srn_configuration_t *config);
 
 /**
  * Shut down the memory manager and release the resources. Will panic on error.

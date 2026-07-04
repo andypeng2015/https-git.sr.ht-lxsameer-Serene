@@ -24,10 +24,6 @@
 
 typedef struct srn_string_t srn_string_t;
 
-/// There's no reason behind this number, just me guessing
-
-#define MAX_NS_NAME_LEN 4096
-
 typedef struct srn_namespace_src_buffer_t {
   /// Path on disk this buffer is associated with. When not null,
   /// srn_src_reload re-reads from here. A null value means the buffer

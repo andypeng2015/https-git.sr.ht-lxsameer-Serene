@@ -21,6 +21,7 @@
 #include <string.h>
 
 #include "serene/rt/context.h"
+#include "serene/rt/engine.h"
 #include "serene/utils.h"
 
 #if SRN_ASAN
@@ -179,7 +180,9 @@ srn_fiber_t *srn_fiber_make(
   // This is the acquire side of the stack-ring TODO in fiber.h: a pooled stack
   // would be pulled from the per-thread ring here, falling back to a fresh
   // mapping only on a miss.
-  f->stack = srn_fiber_stack_alloc(stack_size);
+  // A zero `stack_size` falls back to the configured per fiber default.
+  f->stack =
+    srn_fiber_stack_alloc(stack_size != 0 ? stack_size : ctx->engine->config.fiber.stack_size);
   f->ctx   = ctx;
   f->state = SRN_FIBER_NEW;
   f->entry = entry;

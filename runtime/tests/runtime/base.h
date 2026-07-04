@@ -30,7 +30,7 @@
 #define ASSERT_NOT_NULL(x) TEST_ASSERT(x != nullptr)
 
 #define MAKE_ENGINE(mm, engine)                        \
-  srn_mm_t *mm = srn_mm_init();                        \
+  srn_mm_t *mm = srn_mm_init(nullptr);                 \
   TEST_ASSERT(mm != nullptr);                          \
   srn_engine_t *engine = srn_engine_make(mm, nullptr); \
   TEST_ASSERT(engine != nullptr)

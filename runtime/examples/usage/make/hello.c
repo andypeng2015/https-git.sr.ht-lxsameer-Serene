@@ -22,12 +22,9 @@
 
 #include <stdio.h>
 
-#include "serene/rt/context.h"
-#include "serene/rt/engine.h"
-#include "serene/rt/fiber.h"
-#include "serene/rt/mm/interface.h"
+#include "serene/runtime.h"
 
-// A fiber result must be non-null. This sentinel stands in for "no value".
+// A shared sentinel result. Returning null would be legal too.
 static int ok;
 
 static srn_fiber_result_t say_hello(srn_context_t *ctx, void *arg) {
@@ -38,18 +35,14 @@ static srn_fiber_result_t say_hello(srn_context_t *ctx, void *arg) {
 }
 
 int main(void) {
-  srn_mm_t *mm           = srn_mm_init();
-  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx     = srn_context_make(engine);
-  srn_scheduler_t *sched = engine->scheduler;
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   (void)srn_fiber_make(ctx, sched, say_hello, NULL, 0);
   srn_sched_run(sched, 1);
 
-  // Tear the engine (hence the scheduler) down before releasing the context the
-  // fibers were allocated from.
-  srn_engine_shutdown(engine);
-  srn_context_release(ctx);
-  srn_mm_shutdown(mm);
+  // The manager reclaims every context chain at shutdown, so the context
+  // needs no separate release here.
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }

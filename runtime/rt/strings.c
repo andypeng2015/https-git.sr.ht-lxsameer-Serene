@@ -22,6 +22,7 @@
 
 #include "serene/rt/context.h"
 #include "serene/rt/core.h"
+#include "serene/rt/engine.h"
 #include "serene/rt/errors.h"
 #include "serene/utils.h"
 
@@ -49,11 +50,12 @@ bool srn_string_is_empty(const srn_string_t *s) { return s->len == 0; }
 
 srn_value_t *srn_string_make(srn_context_t *ctx, srn_metadata_t *metadata, const char *src) {
   PANIC_IF_NULL(ctx);
-  size_t size = strnlen(src, SRN_STRING_MAX_LEN);
-  if (size == SRN_STRING_MAX_LEN) {
+  const size_t max_len = ctx->engine->config.limits.string_max_len;
+  size_t size          = strnlen(src, max_len);
+  if (size == max_len) {
     return srn_errors_make_error(
       ctx, metadata, STRING_LENGTH_LIMIT_EXCEEDED,
-      "Check your string to be null terminated and smaller than (1 << 20)"
+      "Check your string to be null terminated and within the string length limit"
     );
   }
 

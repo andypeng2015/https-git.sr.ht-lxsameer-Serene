@@ -108,8 +108,10 @@ srn_engine_t *srn_engine_make(srn_mm_t *mm, const srn_configuration_t *config) {
 
   // A null `config` means "use the defaults"; otherwise copy the caller's
   // knobs. Either way the engine owns its copy, so the caller's `config` need
-  // not outlive this call.
+  // not outlive this call. Validating the copy makes a bad knob fail loudly
+  // here, before anything is sized or bounded by it.
   engine->config = (config != nullptr) ? *config : SRN_CONFIG_DEFAULTS;
+  srn_config_validate(&engine->config);
 
   engine->seed = srn_generate_seed();
   // Just reserving 0..100 for any unpredicted needs
@@ -180,9 +182,10 @@ srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata, const ch
 
   srn_engine_t *engine = ctx->engine;
   srn_mm_t *mm         = engine->mm;
-  // Cap the read at the documented string-length limit so a malformed
+  // Cap the read at the configured string-length limit so a malformed
   // unbounded `name` does not produce an oversized allocation.
-  size_t name_len = strnlen(name, SRN_STRING_MAX_LEN);
+  const size_t max_len = engine->config.limits.string_max_len;
+  size_t name_len      = strnlen(name, max_len);
 
   srn_spinlock_lock(&engine->keywords_lock);
 
@@ -194,7 +197,7 @@ srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata, const ch
     return (srn_value_t *)found;
   }
 
-  if (name_len == SRN_STRING_MAX_LEN) {
+  if (name_len == max_len) {
     srn_spinlock_unlock(&engine->keywords_lock);
     return srn_errors_make_error(
       ctx, metadata, STRING_LENGTH_LIMIT_EXCEEDED, "Keyword name exceeds the string length limit"

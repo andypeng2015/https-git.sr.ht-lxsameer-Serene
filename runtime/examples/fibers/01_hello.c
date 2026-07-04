@@ -43,12 +43,10 @@ static srn_fiber_result_t say_hello(srn_context_t *ctx, void *arg) {
 }
 
 int main(void) {
-  srn_mm_t *mm         = srn_mm_init();
-  srn_engine_t *engine = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx   = srn_context_make(engine);
-
-  // The engine creates one scheduler at startup and keeps it on `scheduler`.
-  srn_scheduler_t *sched = engine->scheduler;
+  // The memory manager and the engine come up in one step; the engine
+  // creates one scheduler at startup and `sched` is bound to it.
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   // Create the fiber. It is registered and made ready, but nothing runs until
   // the scheduler does.
@@ -61,7 +59,6 @@ int main(void) {
   printf("fiber finished in state %d\n", (int)fiber->state);
 
   srn_context_release(ctx);
-  srn_engine_shutdown(engine);
-  srn_mm_shutdown(mm);
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }
