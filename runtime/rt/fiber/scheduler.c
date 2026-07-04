@@ -674,9 +674,10 @@ static srn_fiber_t *find_work(srn_worker_t *w) {
 /// Run the worker routine over `worker` on the calling os thread. Find a fiber,
 /// run it, handle how it gave up control, and park when nothing is runnable,
 /// until the pool is quiescent. Owns the `current_worker` thread-local for its
-/// duration. The hot path (`find_work` hitting the local deque, run, re-enqueue
-/// on yield) touches only this worker's own lock free deque. The global lock is
-/// reached only to park or for the global queue.
+/// duration. The hot path (`find_work` hitting the local deque, run) touches
+/// only this worker's own lock free deque. The global lock is reached to park,
+/// for the global queue, and on every yield: a yielded fiber goes to the
+/// global tail so its peers get a turn, which is the point of yielding.
 static void worker_run(srn_worker_t *worker) {
   srn_scheduler_t *sched = worker->sched;
   current_worker         = worker;
@@ -800,9 +801,11 @@ static void worker_run(srn_worker_t *worker) {
       // is the first moment it is safe to put back on a queue, where another
       // worker may take it at once. `srn_fiber_yield` does not enqueue before
       // switching, which would expose a context still being saved to a resuming
-      // worker.
+      // worker. The fiber goes to the global queue tail, not the local deque:
+      // the worker pops its deque LIFO, so a local push would run the same
+      // fiber again immediately and starve its peers, making yield a no-op.
       fiber->state = SRN_FIBER_READY;
-      push_ready(sched, fiber);
+      global_enqueue(sched, fiber);
     }
 
     worker->current = nullptr;
@@ -1012,9 +1015,11 @@ void srn_fiber_ready(srn_fiber_t *fiber) {
   // Wake a suspended fiber. The flip in `ready_fiber` lets exactly one of
   // several racing wakers enqueue it (an IO completion and a timeout firing on
   // it, say), while the rest find it no longer `SUSPENDED` and do nothing. The
-  // scheduler is resolved from the fiber, not the calling os thread, so a waker
-  // that is not itself running a worker (the IO reactor, a peer os thread) can
-  // wake it.
+  // scheduler is resolved from the fiber, not the calling os thread, so the
+  // reactor -- the one legitimate waker outside the worker pool, since
+  // quiescence accounts for its in-flight ops -- can wake it too. An
+  // unrelated os thread must not: its pending wake is invisible to
+  // quiescence, so the run can end before the wake arrives.
   ready_fiber(srn_fiber_get_scheduler_m(fiber), fiber);
 }
 

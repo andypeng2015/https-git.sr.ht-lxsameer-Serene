@@ -28,6 +28,7 @@
   X("fiber::types", test_fiber_types), X("fiber::switch", test_fiber_switch),          \
     X("fiber::stack", test_fiber_stack), X("fiber::sched::run", test_fiber_sched_run), \
     X("fiber::sched::yield", test_fiber_sched_yield),                                  \
+    X("fiber::sched::yield_round_robin", test_fiber_sched_yield_round_robin),          \
     X("fiber::sched::suspend", test_fiber_sched_suspend),                              \
     X("fiber::sched::park_abort", test_fiber_sched_park_abort),                        \
     X("fiber::sched::registry", test_fiber_sched_registry),                            \
@@ -205,6 +206,51 @@ static void test_fiber_sched_yield() {
   }
   TEST_CHECK(ones == 2);
   TEST_CHECK(twos == 2);
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// fiber::sched::yield_round_robin -- yield moves the fiber to the back of the
+// queue, so two yielding fibers on one worker interleave step by step. A
+// yield that re-runs its own fiber produces runs of the same id instead.
+static int fiber_rr_log[6];
+static int fiber_rr_n;
+
+static srn_fiber_result_t fiber_rr_entry(srn_context_t *ctx, void *arg) {
+  UNUSED(ctx);
+  int id = (int)(intptr_t)arg;
+  for (int i = 0; i < 3; i++) {
+    if (fiber_rr_n < 6) {
+      fiber_rr_log[fiber_rr_n++] = id;
+    }
+    srn_fiber_yield();
+  }
+  return &fiber_ok_value;
+}
+
+static void test_fiber_sched_yield_round_robin() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+  srn_scheduler_t *sched = engine->scheduler;
+  ASSERT_NOT_NULL(sched);
+
+  fiber_rr_n = 0;
+  (void)srn_fiber_make(ctx, sched, fiber_rr_entry, (void *)(intptr_t)1, 0);
+  (void)srn_fiber_make(ctx, sched, fiber_rr_entry, (void *)(intptr_t)2, 0);
+
+  srn_sched_run(sched, 1);
+
+  TEST_CHECK(fiber_rr_n == 6);
+  // Strict alternation: a yielding fiber never runs two steps back to back
+  // while a peer is ready.
+  for (int i = 1; i < 6; i++) {
+    TEST_CHECK(fiber_rr_log[i] != fiber_rr_log[i - 1]);
+    TEST_MSG(
+      "order: %d %d %d %d %d %d", fiber_rr_log[0], fiber_rr_log[1], fiber_rr_log[2],
+      fiber_rr_log[3], fiber_rr_log[4], fiber_rr_log[5]
+    );
+  }
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);
@@ -574,9 +620,10 @@ static atomic_int fiber_stop_rounds;
 static srn_fiber_result_t fiber_stopper_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   srn_scheduler_t *sched = arg;
+  // No yield in this loop: a yielded fiber goes to the back of the queue, so
+  // yielding would hand the pending fibers a turn before the stop lands.
   for (int i = 0; i < 3; i++) {
     atomic_fetch_add(&fiber_stop_rounds, 1);
-    srn_fiber_yield();
   }
   srn_sched_stop(sched);
   return &fiber_ok_value;

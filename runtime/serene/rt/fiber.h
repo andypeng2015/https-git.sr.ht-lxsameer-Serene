@@ -87,8 +87,9 @@
 
  A running fiber gives up control three ways:
    - yield    still runnable, so it moves to the back of the ready queue.
-   - suspend  off every queue until some party calls srn_fiber_ready. The wake
-              seam used by peer fibers, locks, and a future IO reactor.
+   - suspend  off every queue until some party calls srn_fiber_ready. Fibers,
+              workers, and the reactor may wake it; the reactor is the only
+              waker outside the worker pool (see srn_fiber_ready).
    - finish   its entry returns and the fiber is reaped.
 
  Signal handling is not part of this subsystem yet. No scheduler entry point
@@ -428,9 +429,14 @@ void srn_fiber_yield(void);
 void srn_fiber_suspend(srn_fiber_park_fn commit, void *arg);
 
 /**
- * Mark a suspended fiber runnable again. This is the seam an IO reactor,
- * timer, or peer fiber uses to wake a fiber when the event it awaited occurs.
+ * Mark a suspended fiber runnable again, waking it when the event it awaited
+ * occurs. Callable from a fiber, a worker, or the reactor. The reactor is
+ * the only legitimate waker outside the worker pool.
  */
+// NOTE: Quiescence accounts for runnable fibers and the reactor's inflight ops, nothing else, so a
+// wake from an unrelated os thread can arrive after the run has already ended and be lost, or race
+// the scheduler teardown. A subsystem that wakes fibers from its own threads must be accounted for
+// in quiescence the way the reactor is.
 [[gnu::nonnull(1)]]
 void srn_fiber_ready(srn_fiber_t *fiber);
 
