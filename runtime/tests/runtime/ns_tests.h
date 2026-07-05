@@ -59,17 +59,15 @@ static srn_fiber_result_t config_wiring_fiber_entry(srn_context_t *ctx, void *ar
 // at srn_mm_init, the per fiber stack default, and the string and namespace
 // length limits.
 static void test_config_wiring() {
-  srn_configuration_t cfg    = SRN_CONFIG_DEFAULTS;
-  cfg.mm.block_size          = 256U * 1024U;
-  cfg.fiber.stack_size       = 256U * 1024U;
-  cfg.limits.string_max_len  = 8;
-  cfg.limits.ns_name_max_len = 4;
+  srn_configuration_t cfg     = SRN_CONFIG_DEFAULTS;
+  cfg.mm.block_size_magnitude = 18; // 256 KiB
+  cfg.fiber.stack_size        = 256U * 1024U;
+  cfg.limits.string_max_len   = 8;
+  cfg.limits.ns_name_max_len  = 4;
 
   srn_mm_t *mm = srn_mm_init(&cfg);
   TEST_ASSERT(mm != nullptr);
-  size_t page = srn_mm_get_os_page_size();
-  TEST_CHECK(mm->block_size >= 256U * 1024U);
-  TEST_CHECK(mm->block_size < (256U * 1024U) + page);
+  TEST_CHECK(mm->block_size == ((size_t)1 << 18));
 
   srn_engine_t *engine = srn_engine_make(mm, &cfg);
   TEST_ASSERT(engine != nullptr);

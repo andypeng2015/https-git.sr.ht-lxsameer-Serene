@@ -32,7 +32,8 @@
  field without being restructured.
 
  The configuration is read-only once the runtime is up, and it must exist before
- the memory manager is created (the MM needs `mm.block_size` at init), so it is
+ the memory manager is created (the MM needs `mm.block_size_magnitude` at
+ init), so it is
  the first thing constructed.
 */
 
@@ -47,9 +48,15 @@
 // populated configuration from these.
 
 /**
- * Size of one memory-manager block, in bytes.
+ * Magnitude of one memory-manager block. The block size is
+ * `1 << block_size_magnitude` bytes, so 17 is 128 KiB.
  */
-#define SRN_CONFIG_DEFAULT_BLOCK_SIZE ((size_t)128 * 1024)
+#define SRN_CONFIG_DEFAULT_BLOCK_SIZE_MAGNITUDE 17U
+
+/**
+ * The default block size in bytes, derived from the magnitude.
+ */
+#define SRN_CONFIG_DEFAULT_BLOCK_SIZE ((size_t)1 << SRN_CONFIG_DEFAULT_BLOCK_SIZE_MAGNITUDE)
 
 /**
  * Size of every fiber stack, in bytes. All fiber stacks share one size.
@@ -97,8 +104,11 @@
 // Memory-manager knobs
 // -----------------------------------------------------------------------------
 typedef struct srn_mm_config_t {
-  /// Size of one block the arena hands out from, in bytes. Read at MM init.
-  size_t block_size;
+  /// Magnitude of one block the arena hands out from. The block size is
+  /// `1 << block_size_magnitude` bytes, a power of two by construction, so
+  /// it is a whole number of pages on every platform whose page size it
+  /// covers. Read at MM init.
+  size_t block_size_magnitude;
 } srn_mm_config_t;
 
 // -----------------------------------------------------------------------------
@@ -194,21 +204,21 @@ typedef struct srn_configuration_t {
 [[gnu::nonnull(1)]]
 void srn_config_validate(const srn_configuration_t *config);
 
-#define SRN_CONFIG_DEFAULTS                                          \
-  ((srn_configuration_t){                                            \
-    .mm = {.block_size = SRN_CONFIG_DEFAULT_BLOCK_SIZE},             \
-    .fiber =                                                         \
-      {.stack_size  = SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE,           \
-       .workers     = SRN_CONFIG_DEFAULT_WORKERS,                    \
-       .max_workers = SRN_CONFIG_DEFAULT_MAX_WORKERS},               \
-    .reactor =                                                       \
-      {                                                              \
-        .ring_magnitude = SRN_CONFIG_DEFAULT_REACTOR_RING_MAGNITUDE, \
-        .reap_batch     = SRN_CONFIG_DEFAULT_REACTOR_REAP_BATCH,     \
-        .backend        = SRN_CHOOSE_BACKEND,                        \
-      },                                                             \
-    .limits = {                                                      \
-      .string_max_len  = SRN_CONFIG_DEFAULT_STRING_MAX_LEN,          \
-      .ns_name_max_len = SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN          \
-    }                                                                \
+#define SRN_CONFIG_DEFAULTS                                                  \
+  ((srn_configuration_t){                                                    \
+    .mm = {.block_size_magnitude = SRN_CONFIG_DEFAULT_BLOCK_SIZE_MAGNITUDE}, \
+    .fiber =                                                                 \
+      {.stack_size  = SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE,                   \
+       .workers     = SRN_CONFIG_DEFAULT_WORKERS,                            \
+       .max_workers = SRN_CONFIG_DEFAULT_MAX_WORKERS},                       \
+    .reactor =                                                               \
+      {                                                                      \
+        .ring_magnitude = SRN_CONFIG_DEFAULT_REACTOR_RING_MAGNITUDE,         \
+        .reap_batch     = SRN_CONFIG_DEFAULT_REACTOR_REAP_BATCH,             \
+        .backend        = SRN_CHOOSE_BACKEND,                                \
+      },                                                                     \
+    .limits = {                                                              \
+      .string_max_len  = SRN_CONFIG_DEFAULT_STRING_MAX_LEN,                  \
+      .ns_name_max_len = SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN                  \
+    }                                                                        \
   })

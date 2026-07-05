@@ -167,11 +167,6 @@ void srn_mm_free(srn_mm_t *mm, void *ptr) {
   free(ptr);
 }
 
-static inline size_t closest_multiple(size_t x, size_t m) {
-  size_t half = m / 2;
-  return (x + half) / m * m;
-}
-
 /**
  * Return the size of the payload section of the block
  */
@@ -320,11 +315,6 @@ size_t srn_mm_get_os_page_size(void) {
 #endif
 }
 
-size_t srn_mm_get_block_size(void) {
-  const size_t ps = srn_mm_get_os_page_size();
-  return closest_multiple(SRN_CONFIG_DEFAULT_BLOCK_SIZE, ps);
-}
-
 srn_block_t *srn_mm_get_block(srn_mm_t *mm, srn_block_id_t block_id) {
   return get_block(mm, block_id);
 }
@@ -340,18 +330,24 @@ srn_mm_t *srn_mm_init(const srn_configuration_t *config) {
   mm->provider = &stdlib_provider;
   memset(mm->block_bitmap, 0, sizeof(mm->block_bitmap));
 
-  // The block size is the one knob the manager reads at init. Like the
-  // default, a configured size is rounded to a page multiple.
-  const size_t desired =
-    (config != nullptr) ? config->mm.block_size : SRN_CONFIG_DEFAULT_BLOCK_SIZE;
+  // The block size is the one knob the manager reads at init. It comes as a
+  // magnitude, so the size is a power of two and a whole number of pages by
+  // construction, with nothing to round.
+  const size_t magnitude =
+    (config != nullptr) ? config->mm.block_size_magnitude : SRN_CONFIG_DEFAULT_BLOCK_SIZE_MAGNITUDE;
 
   mm->block_count = 0;
-  mm->block_size  = closest_multiple(desired, srn_mm_get_os_page_size());
+  mm->block_size  = (size_t)1 << magnitude;
   memset((void *)mm->blocks, 0, sizeof(mm->blocks));
 
   PANIC_IF(
     mm->block_size <= sizeof(srn_block_t),
-    "Wrong block size. Configure mm.block_size to a larger number"
+    "Wrong block size. Configure mm.block_size_magnitude to a larger number"
+  );
+  // srn_config_validate only sees a caller provided config, so the default
+  // path is checked here too. The page size is only known at run time.
+  PANIC_IF(
+    mm->block_size % srn_mm_get_os_page_size() != 0, "Block size must be a whole number of OS pages"
   );
 
   srn_spinlock_init(&mm->lock);

@@ -26,13 +26,15 @@
 void srn_config_validate(const srn_configuration_t *config) {
   PANIC_IF_NULL(config);
 
-  // The block size is used verbatim, so it must already be a whole number of
-  // pages; anything else is a misconfiguration, not something to round. The
-  // SIZE_MAX/2 bound keeps downstream arithmetic from wrapping.
+  // Pages are powers of two on every platform in practice, which makes a
+  // covering power of two a whole number of pages. The modulo still checks
+  // it, in case a platform reports an unusual page size. The upper bound
+  // keeps the shift defined and the block size sane.
   PANIC_IF(
-    config->mm.block_size < FALLBACK_PAGE_SIZE || config->mm.block_size > SIZE_MAX / 2 ||
-      config->mm.block_size % srn_mm_get_os_page_size() != 0,
-    "config: mm.block_size must be a whole number of OS pages"
+    config->mm.block_size_magnitude > 30 ||
+      ((size_t)1 << config->mm.block_size_magnitude) < srn_mm_get_os_page_size() ||
+      ((size_t)1 << config->mm.block_size_magnitude) % srn_mm_get_os_page_size() != 0,
+    "config: mm.block_size_magnitude must yield a whole number of OS pages, within 30"
   );
   PANIC_IF(
     config->fiber.stack_size < FALLBACK_PAGE_SIZE || config->fiber.stack_size > SIZE_MAX / 2,

@@ -167,21 +167,15 @@ static void test_mm_block_bitmap(void) {
 }
 
 static void test_mm_block_size_properties(void) {
-  size_t page_size  = srn_mm_get_os_page_size();
-  size_t block_size = srn_mm_get_block_size();
-
-  MM_TEST_LOG("OS page size: %zu, block size: %zu", page_size, block_size);
+  size_t page_size = srn_mm_get_os_page_size();
 
   TEST_CHECK(page_size > 0);
-  // block size must be a multiple of the OS page size
-  TEST_CHECK(block_size % page_size == 0);
-
-  // Block size must not be smaller than the desired size
-  TEST_CHECK(block_size >= SRN_CONFIG_DEFAULT_BLOCK_SIZE);
-
-  // And it should be at most one page larger than SRN_CONFIG_DEFAULT_BLOCK_SIZE
-  // Note: checkout closest_multiple() implementation.
-  TEST_CHECK(block_size < SRN_CONFIG_DEFAULT_BLOCK_SIZE + page_size);
+  // The block size is a power of two derived from the magnitude, so it is a
+  // whole number of pages on this platform by construction.
+  TEST_CHECK(
+    SRN_CONFIG_DEFAULT_BLOCK_SIZE == ((size_t)1 << SRN_CONFIG_DEFAULT_BLOCK_SIZE_MAGNITUDE)
+  );
+  TEST_CHECK(SRN_CONFIG_DEFAULT_BLOCK_SIZE % page_size == 0);
 }
 
 static void test_mm_aligned_block_allocation(void) {

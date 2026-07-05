@@ -144,13 +144,6 @@ typedef struct srn_mm_t {
  */
 size_t srn_mm_get_os_page_size(void);
 /**
- * Calculates and return the block size based on our desired size
- * and the OS page size. Basically the ruturn value will be a number
- * multiple of the OS page size and close or equal to our desired size
- */
-size_t srn_mm_get_block_size(void);
-
-/**
  * Allocate a new block in the memory manager and return its ID.
  * The client code can use the ID to allocate memory on the block
  * and when it's done, just use the same ID to release the block
@@ -192,10 +185,10 @@ void *srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignme
 
 /**
  * Initialize the memory manager, this function will panic on error. `config`
- * provides the knobs the manager reads at init (`mm.block_size`, rounded to
- * a page multiple); a null `config` means "use the defaults". The config is
- * read only during the call, so the caller may pass a stack value and reuse
- * it for `srn_engine_make`.
+ * provides the knobs the manager reads at init (`mm.block_size_magnitude`,
+ * the block size is `1 << magnitude`); a null `config` means "use the
+ * defaults". The config is read only during the call, so the caller may pass
+ * a stack value and reuse it for `srn_engine_make`.
  */
 srn_mm_t *srn_mm_init(const srn_configuration_t *config);
 

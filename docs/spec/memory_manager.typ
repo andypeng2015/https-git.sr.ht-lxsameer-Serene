@@ -23,9 +23,13 @@ what it costs.
 == The Block, the One Mechanism
 
 Everything starts with the _block_. A block is a large slab of memory taken from
-the operating system in one request. Its target size is the `mm.block_size`
-configuration knob, 128 KiB by default, rounded up to a whole number of pages so that the slab sits on page
-boundaries. Allocation into a block is the cheapest thing an allocator can do. The
+the operating system in one request. Its size is two to the power of the
+`mm.block_size_magnitude` configuration knob, 128 KiB by default (a magnitude
+of 17). A power of two at least as large as the OS page is a whole number of
+pages on every platform whose pages are powers of two, which is all of them in
+practice. The runtime still verifies the multiple at startup, so a platform
+reporting an unusual page size fails loudly, and the slab always sits on page
+boundaries with nothing to round. Allocation into a block is the cheapest thing an allocator can do. The
 block keeps an `offset` into itself that marks where the used region ends, and to
 allocate you round that offset up to the requested alignment, check that the
 object fits, place it there, and move the offset past it. There is no free list to
@@ -423,7 +427,7 @@ The memory manager comes down to a handful of commitments.
   align: left,
   table.header([*Aspect*], [*Choice*]),
   [Mechanism], [One primitive --- bump a pointer into a chain of large slabs],
-  [Slab size], [The `mm.block_size` knob (128 KiB by default), rounded up to whole pages],
+  [Slab size], [Two to the `mm.block_size_magnitude` knob, 128 KiB by default],
   [Block table], [Fixed 256 entries, indexed by block id, tracked by a 256-bit bitmap],
   [Arena lifetime], [Whole chain freed at once; no individual free],
   [Immortal lifetime], [One chain that lives until shutdown],
