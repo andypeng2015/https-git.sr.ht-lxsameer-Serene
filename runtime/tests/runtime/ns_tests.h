@@ -55,7 +55,7 @@ static srn_fiber_result_t config_wiring_fiber_entry(srn_context_t *ctx, void *ar
   return nullptr;
 }
 
-// Every configuration knob is read from the configuration: the MM block size
+// Every configuration knob is read from the configuration, the MM block size
 // at srn_mm_init, the per fiber stack default, and the string and namespace
 // length limits.
 static void test_config_wiring() {
@@ -101,7 +101,7 @@ static void test_config_wiring() {
   SHUTDOWN_ENGINE(mm, engine);
 }
 
-// The bootstrap macros bring the whole runtime up and down: mm plus engine
+// The bootstrap macros bring the whole runtime up and down, mm plus engine
 // from one config, the scheduler bound, and a teardown that reclaims every
 // context chain through the manager.
 static void test_runtime_macros() {

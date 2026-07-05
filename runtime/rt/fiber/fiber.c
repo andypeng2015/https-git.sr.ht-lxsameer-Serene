@@ -54,10 +54,10 @@ extern void __tsan_switch_to_fiber(void *fiber, unsigned flags);
 // Fiber management
 // -----------------------------------------------------------------------------
 
-/// Compiled without AddressSanitizer instrumentation: in stack-use-after-return
+/// Compiled without AddressSanitizer instrumentation, in stack-use-after-return
 /// mode ASan would place `from`/`to` on a fake stack that
 /// __sanitizer_start_switch_fiber releases before srn_fiber_swap reads them.
-/// Not instrumented by either sanitizer: the stack swaps mid-function, which
+/// Not instrumented by either sanitizer, the stack swaps mid-function, which
 /// confuses ASan's fake stack and TSan's shadow stack. The explicit annotations
 /// keep each sanitizer's fiber tracking correct across the swap instead.
 [[gnu::no_sanitize_address]] [[gnu::no_sanitize_thread]]
@@ -108,7 +108,7 @@ void srn_fiber_switch_final(srn_fiber_t *to) {
 [[gnu::no_sanitize_address]]
 void srn_fiber_on_entry(srn_fiber_t *from) {
 #if SRN_ASAN
-  // A nullptr fake-stack: a fresh fiber has no previously saved bookkeeping.
+  // A nullptr fake-stack, a fresh fiber has no previously saved bookkeeping.
   // The out-params report the stack this fiber was started from -- this is the
   // one chance to learn `from`'s bounds (there is no portable way to query a
   // thread's own stack), and a later switch back to `from` needs them, so
@@ -155,13 +155,13 @@ static void srn_fiber_launcher(void *fiber_ptr) {
   PANIC_IF_NULL(fiber_ptr);
 
   srn_fiber_t *fiber = fiber_ptr;
-  // The resumer is the worker loop that switched us in: on_entry records its
+  // The resumer is the worker loop that switched us in, on_entry records its
   // stack bounds, and switch_final hands control back to it when the entry
   // returns.
   srn_fiber_on_entry(srn_fiber_worker_loop());
   // The worker loop already set the state to RUNNING before switching in, for
   // both the first run and every resume, so it is not set again here.
-  // A null result is legal: the result is type erased and "no result" is a
+  // A null result is legal, the result is type erased and "no result" is a
   // reasonable outcome for an entry run for its effects.
   fiber->result = fiber->entry(fiber->ctx, fiber->arg);
   fiber->state  = SRN_FIBER_DONE;
@@ -192,7 +192,7 @@ srn_fiber_t *srn_fiber_make(
 #endif
   srn_fiber_ctx_make(&f->fiber_ctx, f->stack, &srn_fiber_launcher, (void *)f);
 
-  // Register before enqueuing: the scheduler must know about the fiber for its
+  // Register before enqueuing, the scheduler must know about the fiber for its
   // whole life, independent of which queue (if any) it currently sits on. The
   // registry is how a SUSPENDED fiber, off every run queue, stays reachable for
   // cleanup and cancellation.
@@ -200,7 +200,7 @@ srn_fiber_t *srn_fiber_make(
 
   // TODO(lxsameer): revisit whether make should auto-enqueue (spawn semantics)
   // or stay NEW and require an explicit srn_fiber_ready to start. For now
-  // make == spawn: the fiber is runnable the moment it is created.
+  // make == spawn, the fiber is runnable the moment it is created.
   srn_sched_enqueue(sched, f);
   return f;
 }

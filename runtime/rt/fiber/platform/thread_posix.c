@@ -24,7 +24,7 @@
  debug-only diagnostic and not part of the interface.
 */
 
-// POSIX thread backend: pthreads. On a target without pthreads (Windows) this file compiles to
+// POSIX thread backend, pthreads. On a target without pthreads (Windows) this file compiles to
 // nothing and a sibling backend should supply the srn_thread_*/srn_mutex_*/srn_cond_* operations
 // instead. The selection is by target macro, so the whole runtime source set can be handed to a
 // cross compiler and only the matching backend emits symbols. The include of thread.h sits inside
@@ -60,7 +60,7 @@ static srn_thread_status_t status_from_errno(int rc) {
 
 /**
  * `pthreads` run a thread through a `void *(*)(void *)` routine, while the modeled operation runs a
- * `void (*)(void *)`. This trampoline bridges the two: it reads the function and argument the spawn
+ * `void (*)(void *)`. This trampoline bridges the two, it reads the function and argument the spawn
  * recorded on the thread, runs them, and returns the null pthreads expects.
  */
 static void *posix_trampoline(void *arg) {

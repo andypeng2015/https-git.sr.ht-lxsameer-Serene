@@ -39,7 +39,7 @@ static const pqmh_control_t pqmh_int_ctl = {.less = pqmh_int_less};
 
 #define PQ_INT(v) ((void *)(intptr_t)(v))
 
-// An empty queue: length 0, peek is NULL, pop fails and leaves `out` untouched.
+// An empty queue, length 0, peek is NULL, pop fails and leaves `out` untouched.
 static void test_pqmh_empty() {
   MAKE_ENGINE(mm, engine);
   MAKE_CONTEXT(engine, ctx);
@@ -113,7 +113,7 @@ static void test_pqmh_grow() {
 
   pqmh_t pq = pqmh_make(ctx, &pqmh_int_ctl, 2); // forces several doublings
   enum { N = 1000 };
-  for (int i = N - 1; i >= 0; i--) { // descending in: each push sifts to root
+  for (int i = N - 1; i >= 0; i--) { // descending in, each push sifts to root
     pqmh_push(ctx, &pq, PQ_INT(i));
   }
   TEST_CHECK(pqmh_len(&pq) == (size_t)N);

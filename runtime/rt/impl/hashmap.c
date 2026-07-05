@@ -18,7 +18,7 @@
 
 /// @file
 /// Notes:
-/// - Persistent: old nodes are never mutated.
+/// - Persistent, old nodes are never mutated.
 /// - hmap_node_t->entries is a single mixed array. Positions are determined by
 ///   the ascending order of set bits in (datamap | nodemap). For a given bit:
 ///     + if bit ∈ datamap  -> entries[idx] is (hmap_kv_entry_t*) OR a tagged
@@ -241,7 +241,7 @@ static hmap_node_t *hmap_merge_two_kv(
 
   if (bit1 != bit2) {
     // They diverge at this level; we can store both as data entries in one
-    // node. This branch also covers the deepest level: two keys whose
+    // node. This branch also covers the deepest level, two keys whose
     // hashes agree on every fragment except the last one are not a
     // collision, and lookup probes each key's own bit position.
     hmap_node_t *node = create_empty_node(ctx);
@@ -262,7 +262,7 @@ static hmap_node_t *hmap_merge_two_kv(
   }
 
   if (shift + HMAP_SHIFT >= HMAP_HASH_SIZE) {
-    // Same final fragment and no hash bits left: a genuine full collision.
+    // Same final fragment and no hash bits left, a genuine full collision.
     // Create an explicit collision node. Tag the pointer to indicate the
     // collision and insert it in the datamap.
     hmap_node_t *node = create_empty_node(ctx);
@@ -610,7 +610,7 @@ hmap_t hmap_insert_ctl(const hmap_control_t *ctl, const hmap_t *hmap, hmap_key_t
   HMAP_LOG("Trying to insert a key with the hash: %x", hash);
 
   if (hmap->root == nullptr) {
-    // First insertion: just create a singleton node.
+    // First insertion, just create a singleton node.
     HMAP_LOG("First insertion on an empty map");
     hmap_kv_entry_t *kv = hmap_new_kv_entry(map_ctx, hash, key, v);
     hmap_node_t *root   = hmap_singleton_node(map_ctx, hash, 0, kv);

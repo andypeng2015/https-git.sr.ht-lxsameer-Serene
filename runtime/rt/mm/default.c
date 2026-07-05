@@ -107,7 +107,7 @@ static inline int find_a_free_block_id(const srn_mm_t *mm) {
  * An abstraction over ID->Block operation
  */
 static inline srn_block_t *get_block(const srn_mm_t *mm, srn_block_id_t block_id) {
-  // Ids are reused, so the array slot decides liveness: a released or never
+  // Ids are reused, so the array slot decides liveness, a released or never
   // allocated id holds a nullptr.
   if (block_id < MAX_NUMBER_OF_BLOCKS) {
     return mm->blocks[block_id];
@@ -219,7 +219,7 @@ static inline void destroy_chain(srn_mm_t *mm, srn_block_id_t root_id) {
   }
 
   // Holding the chain lock closes the race against an allocation walking
-  // this chain: the walk either finishes before the free, or starts after
+  // this chain, the walk either finishes before the free, or starts after
   // the slot is nulled and panics on the dead id.
   srn_spinlock_t *chain_lock = &mm->chain_locks[root_id];
   srn_spinlock_lock(chain_lock);

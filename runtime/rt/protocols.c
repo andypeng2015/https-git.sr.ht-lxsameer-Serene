@@ -190,7 +190,7 @@ srn_hash_t srn_value_hash(const srn_context_t *ctx, const srn_value_t *v) {
   }
 
   case VSymbol: {
-    // Interned identity: hash the pointer bits.
+    // Interned identity, hash the pointer bits.
     srn_symbol_t *sym = AS_SYMBOL(v);
     return srn_hash(engine, sym, sizeof(*sym));
   }

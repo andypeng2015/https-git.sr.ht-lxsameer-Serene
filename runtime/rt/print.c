@@ -125,7 +125,7 @@ void srn_value_print(FILE *out, srn_context_t *ctx, const srn_value_t *v) {
 
   case VSymbol: {
     srn_symbol_t *sym = AS_SYMBOL(v);
-    // The qualified form, so the printed atom names one symbol: symbols
+    // The qualified form, so the printed atom names one symbol, symbols
     // intern per namespace and the bare name alone is ambiguous across them.
     if (sym->ns != nullptr) {
       write_bytes(out, sym->ns->name->buffer, sym->ns->name->len);

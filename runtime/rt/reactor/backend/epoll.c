@@ -67,7 +67,7 @@ compares `data` by value instead of dereferencing it.
 // NOLINTBEGIN(performance-no-int-to-ptr)
 typedef struct epoll_op_t {
   /// Whether this slot holds a live operation. The discriminator between the
-  /// slot's two lives: read op fields only when true, `next_free` only when
+  /// slot's two lives, read op fields only when true, `next_free` only when
   /// false.
   bool active;
   /// While this slot is free, the index of the next free slot (SIZE_MAX ends
@@ -89,14 +89,14 @@ typedef struct epoll_op_t {
   size_t len;
   int64_t offset;
 
-  /// Socket address buffer: the peer to use for CONNECT/SENDTO, the peer to
+  /// Socket address buffer, the peer to use for CONNECT/SENDTO, the peer to
   /// fill in for ACCEPT/RECVFROM, or NULL. A `struct sockaddr *` held as `void
   /// *`.
   void *addr;
-  /// Length of `addr`: the exact length for CONNECT/SENDTO, the buffer capacity
+  /// Length of `addr`, the exact length for CONNECT/SENDTO, the buffer capacity
   /// for ACCEPT/RECVFROM.
   uint32_t addrlen;
-  /// Operation flags: the `MSG_*` flags for the datagram and message ops, the
+  /// Operation flags, the `MSG_*` flags for the datagram and message ops, the
   /// `accept4` flags for ACCEPT, and the requested readiness for POLL.
   int flags;
 } epoll_op_t;
@@ -104,7 +104,7 @@ typedef struct epoll_op_t {
 typedef struct epoll_op_list_t {
   /// The map key for this fd. `key.data` holds the fd value itself (see the
   /// custom control), so it doubles as the fd's stable storage. The map keeps a
-  /// pointer to it, so it must live as long as the entry: it does, inside this
+  /// pointer to it, so it must live as long as the entry, it does, inside this
   /// arena-allocated list.
   hmap_key_t key;
   /// Tombstone. The map is never deleted from (that keeps allocation bounded by
@@ -124,7 +124,7 @@ typedef struct epoll_state_t {
   int epfd;
   /// Self-wake eventfd, registered in `epfd` with EPOLLIN. The reactor thread
   /// sleeps in `epoll_wait`, which the kernel only breaks for IO readiness --
-  /// but two non-IO events must also break it: a worker submitting a new
+  /// but two non-IO events must also break it, a worker submitting a new
   /// request (so the reactor drains the SQ and arms the new fd) and shutdown
   /// (so the thread observes `running == false` and exits).
   /// `epoll_backend_wake` writes this fd from any thread, making it readable so
@@ -142,7 +142,7 @@ typedef struct epoll_state_t {
   epoll_op_t *ops;
   /// Number of slots in `ops`.
   size_t total_slots;
-  /// Head of the intrusive free list: the first free slot, or SIZE_MAX if the
+  /// Head of the intrusive free list, the first free slot, or SIZE_MAX if the
   /// pool is full.
   size_t free_head;
   /// fd -> `epoll_op_list_t`. Grouped ops live here so a readiness event finds
@@ -173,7 +173,7 @@ static bool fdmap_cmp(const hmap_t *hmap, const hmap_key_t *a, const hmap_key_t 
 }
 
 /**
- * Hash an fd key: the fd is its own hash. Distinct fds give distinct hashes, so
+ * Hash an fd key, the fd is its own hash. Distinct fds give distinct hashes, so
  * there are no collision nodes, and small sequential fds fan out evenly across
  * the trie's low-order 5-bit chunks. Running them through a scrambling hash
  * would only add cost and could manufacture collisions the raw value avoids.
@@ -257,7 +257,7 @@ static uint32_t op_events(const epoll_op_t *op) {
 }
 
 /**
- * The union of every armed op's interest on this fd: what the fd is registered
+ * The union of every armed op's interest on this fd, what the fd is registered
  * for in epoll.
  */
 static uint32_t list_mask(const epoll_op_list_t *l) {
@@ -282,7 +282,7 @@ static epoll_op_t *alloc_op(epoll_state_t *st) {
     return nullptr; // pool exhausted
   }
 
-  // Pop the head: take the first free slot, advance the head to its successor.
+  // Pop the head, take the first free slot, advance the head to its successor.
   size_t idx    = st->free_head;
   st->free_head = st->ops[idx].next_free;
   return &st->ops[idx];
@@ -383,7 +383,7 @@ static bool perform_op(epoll_op_t *op, uint32_t ready, srn_reactor_io_completion
     return true;
   }
   case SRN_REACTOR_IO_RECVFROM: {
-    // `addrlen` is value-result here too: report the sender address length
+    // `addrlen` is value-result here too, report the sender address length
     // back.
     socklen_t al = (socklen_t)op->addrlen;
     n            = recvfrom(
@@ -405,7 +405,7 @@ static bool perform_op(epoll_op_t *op, uint32_t ready, srn_reactor_io_completion
     n = sendmsg(op->fd, (struct msghdr *)op->buf, op->flags);
     break;
   case SRN_REACTOR_IO_POLL:
-    // No transfer: report which events are ready.
+    // No transfer, report which events are ready.
     out->fiber_data = op->fiber_data;
     out->result     = (size_t)ready;
     return true;
@@ -433,7 +433,7 @@ static bool perform_op(epoll_op_t *op, uint32_t ready, srn_reactor_io_completion
 // -----------------------------------------------------------------------------
 
 /**
- * Bring the epoll backend up: build the operation pool and the fd map, open the
+ * Bring the epoll backend up, build the operation pool and the fd map, open the
  * epoll instance, and register the self-wake eventfd.
  */
 static srn_error_t *epoll_backend_init(srn_reactor_t *reactor) {
@@ -485,7 +485,7 @@ static srn_error_t *epoll_backend_init(srn_reactor_t *reactor) {
 }
 
 /**
- * Tear the backend down: close the descriptors and detach the state. The pool,
+ * Tear the backend down, close the descriptors and detach the state. The pool,
  * the lists and the map are arena-allocated (from the reactor context), so they
  * are reclaimed in bulk with the context; there is nothing to free here.
  */
@@ -520,7 +520,7 @@ epoll_backend_submit(srn_reactor_t *reactor, size_t channel, const srn_reactor_i
   PANIC_IF_NULL(reactor->backend_state);
 
   // A POLL that asks for no pollable event would register an empty interest
-  // mask: nothing could ever match it, and the fiber would park forever.
+  // mask, nothing could ever match it, and the fiber would park forever.
   // Fail it back as malformed rather than arming it.
   if (req->op == SRN_REACTOR_IO_POLL && (req->flags & (EPOLLIN | EPOLLOUT)) == 0) {
     srn_reactor_post_completion(
@@ -537,7 +537,7 @@ epoll_backend_submit(srn_reactor_t *reactor, size_t channel, const srn_reactor_i
   epoll_op_t *op     = alloc_op(st);
 
   if (op == nullptr) {
-    // Pool full: fail this op back to its fiber. -ENOBUFS ("no buffer space
+    // Pool full, fail this op back to its fiber. -ENOBUFS ("no buffer space
     // available") is the closest errno for an exhausted op pool; it is
     // transient, so the fiber can retry once in-flight operations drain.
     srn_error_t *err = srn_reactor_errors_static(srn_errno_to_tag(ENOBUFS, UNKNOWN_IO_ERROR));
@@ -647,7 +647,7 @@ static void epoll_backend_wait(srn_reactor_t *reactor, int timeout_ms) {
 
   for (int i = 0; i < n; i++) {
     // The wake fd is the one event registered with a NULL data pointer. It
-    // carries no operation: someone (a worker that just submitted, or shutdown)
+    // carries no operation, someone (a worker that just submitted, or shutdown)
     // wrote the eventfd purely to force this epoll_wait to return so the
     // reactor thread re-checks its queues. Drain it and move on.
     if (events[i].data.ptr == nullptr) {
@@ -657,7 +657,7 @@ static void epoll_backend_wait(srn_reactor_t *reactor, int timeout_ms) {
 
     epoll_op_list_t *l = (epoll_op_list_t *)events[i].data.ptr;
 
-    // An error or hangup on the fd wakes both directions: a reader and a writer
+    // An error or hangup on the fd wakes both directions, a reader and a writer
     // on the same fd should both observe it.
     uint32_t ready = events[i].events;
     if (ready & (EPOLLERR | EPOLLHUP)) {
@@ -729,7 +729,7 @@ static void epoll_backend_wake(srn_reactor_t *reactor) {
 
   uint64_t one = 1;
   ssize_t rc   = write(st->wake_fd, &one, sizeof(one));
-  // A full counter (EAGAIN) is fine: it is already readable, so the reactor
+  // A full counter (EAGAIN) is fine, it is already readable, so the reactor
   // will still wake. Any other error is ignored for the same reason.
   UNUSED(rc);
 }

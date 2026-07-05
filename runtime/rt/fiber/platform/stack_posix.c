@@ -22,7 +22,7 @@
 #include "serene/rt/mm/interface.h"
 #include "serene/utils.h"
 
-// POSIX stack backend: mmap-based allocation with a guard page. On a target without mmap (Windows)
+// POSIX stack backend, mmap-based allocation with a guard page. On a target without mmap (Windows)
 // this file compiles to nothing and a sibling backend should supply srn_fiber_stack_alloc/free
 // instead. The selection is by target macro, so the whole runtime source set can be handed to a
 // cross compiler and only the matching backend emits symbols.

@@ -294,7 +294,7 @@ shallow that would otherwise grow without bound.
 == The Stack Provider
 
 `mmap` is a POSIX idiom, but the runtime is not a POSIX program; it must also run
-on Windows and, eventually, inside WebAssembly. So getting a stack is hidden
+on Windows and inside WebAssembly. So getting a stack is hidden
 behind a narrow internal interface, and the platform detail never reaches
 `fiber.c`. This interface pays off twice. It keeps the fiber core portable, and it
 leaves room for the _source_ of stacks to change later --- per-thread caches for
@@ -303,14 +303,15 @@ backend --- without touching anything above it. It is the small, composable rule
 set applied to platform differences. The capability is the same everywhere, and
 only how it is expressed changes from one platform to the next.
 
-A stack is described by where it begins, how much of it is usable, and where its
-guard lies. Two functions allocate and free it.
+A stack is described by the two ends of its usable region and its guard page;
+the usable size is derived (`srn_fiber_stack_size`). Two functions allocate and
+free it.
 
 ```c
 typedef struct srn_fiber_stack_t {
-  void  *base;   // start of the usable region (high end; SP starts here)
-  size_t size;   // usable bytes, excluding the guard page
-  void  *guard;  // address of the guard page
+  void *start;  // high end of the usable region; SP starts here
+  void *limit;  // low end of the usable region, one page above the guard
+  void *guard;  // the guard page: the mapping's base address
 } srn_fiber_stack_t;
 
 [[nodiscard]] srn_fiber_stack_t srn_fiber_stack_alloc(size_t size);
@@ -342,19 +343,21 @@ FreeBSD treats it as an advisory grows-down hint; Linux currently ignores it; an
 macOS does not define it at all. Windows offers native OS fibers through
 `CreateFiber` and `SwitchToFiber`; they are a fine option on that platform, but we
 keep the hand-rolled switch everywhere for uniformity, so we debug one mechanism
-rather than several. The first implementation builds the POSIX provider --- `mmap`
-plus `mprotect`, with `MAP_STACK` where the platform honours it --- and stubs the
-Windows and WebAssembly providers behind the same two-function interface.
+rather than several. Each platform supplies a provider behind the same
+two-function interface: POSIX through `mmap` plus `mprotect` (with `MAP_STACK`
+where the platform honours it), Windows and WebAssembly through their own
+mechanisms.
 
 That leaves the size. A stack is fixed at creation, guarded, and faults on
 overflow. The size is a per-fiber parameter, so a caller that knows it needs depth
 can ask for it right at the creation site. This is _explicit over implicit_
 applied to memory --- a fiber that will recurse deeply requests the room it needs,
-rather than relying on a hidden mechanism to rescue it. What the default should be,
-when the caller states no preference, is left open. Lazy commit argues for erring
-large --- unused space is nearly free --- but the right figure should be chosen
-against real workloads rather than guessed, so we name it here as a knob to set
-later rather than a number to fix now.
+rather than relying on a hidden mechanism to rescue it. When the caller states no
+preference, the configured default applies --- the `fiber.stack_size` knob,
+128 KiB unless overridden. Lazy commit makes the address-space cost of a generous
+default nearly free, while committed memory stays one page until a fiber actually
+recurses, so the default errs large and the per-fiber parameter covers the
+outliers.
 
 == Handing Over the Processor --- the Context Switch
 
@@ -393,7 +396,7 @@ and falls back to the portable `ucontext` facility elsewhere.
   [x86-64], [Hand-written switch saving `rbx`, `rbp`, `r12`--`r15`, `rsp`, the x87 control word and `MXCSR`.],
   [aarch64], [Hand-written switch saving `x19`--`x30`, `sp`, `d8`--`d15` and the floating-point control register.],
   [other native], [`ucontext` (`swapcontext`) fallback.],
-  [WASM], [Asyncify or the stack-switching proposal, behind the same signature (later).],
+  [WASM], [Asyncify or the stack-switching proposal, behind the same signature.],
 )
 
 Two details in the saved set are easy to forget and costly to omit. The
@@ -431,12 +434,14 @@ but at the top of a small C trampoline. The trampoline runs on the fresh stack a
 calls the fiber's entry function, building the first real frame itself.
 
 ```c
-// Runs on the new fiber's stack the first time it is resumed.
-[[noreturn]] static void srn_fiber_trampoline(void) {
-  srn_fiber_t *self = srn_fiber_current();
-  self->result = self->entry(self->arg);  // generic until codegen emits fibers
-  self->state  = SRN_FIBER_DONE;
-  srn_fiber_return_to_scheduler();         // switches away; never comes back
+// Runs on the new fiber's stack the first time it is resumed. The assembly
+// trampoline pops the fiber pointer the frame fabrication planted and calls
+// this launcher. The result is type erased and a null result is legal.
+[[noreturn]] static void srn_fiber_launcher(void *fiber_ptr) {
+  srn_fiber_t *fiber = fiber_ptr;
+  fiber->result = fiber->entry(fiber->ctx, fiber->arg);
+  fiber->state  = SRN_FIBER_DONE;
+  srn_fiber_switch_final(srn_fiber_worker_loop()); // switches away; never back
 }
 ```
 
@@ -449,10 +454,10 @@ scheduler, never to come back. A fiber's life thus begins and ends inside the
 trampoline, and control never falls off the bottom of a fresh stack into frames
 that were never there.
 
-The entry function's shape is kept generic for now --- it takes an opaque argument
---- so the fiber library can be built and tested long before there is an evaluator
-to run inside it. Once code generation starts producing fibers, the entry takes on
-the Serene ABI, the uniform signature every compiled Serene function presents.
+The entry function's shape is generic at this tier --- it takes an opaque argument
+--- so the fiber library stands on its own, with no dependency on the value model
+above it. Fibers produced by code generation wrap the Serene ABI, the uniform
+signature every compiled Serene function presents, behind this same generic entry.
 
 ```c
 srn_value_t *(srn_context_t *ctx, srn_value_t *argv, uint32_t argc);
@@ -529,14 +534,15 @@ switch explicitly, wrapping the swap in two calls.
 
 ```c
 // On the outgoing fiber, immediately before swapping to `to`:
-__sanitizer_start_switch_fiber(&from->fake_stack, to->stack.base, to->stack.size);
-srn_fiber_swap(&from->ctx, &to->ctx);
+__sanitizer_start_switch_fiber(&from->fake_stack, to->stack.limit,
+                               srn_fiber_stack_size(to->stack));
+srn_fiber_swap(&from->fiber_ctx, &to->fiber_ctx);
 // Back on `from` after it is later resumed:
 __sanitizer_finish_switch_fiber(from->fake_stack, NULL, NULL);
 ```
 
 The `start` call tells the sanitiser that execution is about to move to `to`'s
-stack, hands it the clean `[base, size)` span the provider kept, and saves
+stack, hands it the clean `[limit, start)` span the provider kept, and saves
 the outgoing fiber's shadow bookkeeping in `from->fake_stack` for when it resumes.
 The matching `finish` call, run once `from` is scheduled again, restores that
 bookkeeping. The two calls must sit right around the swap --- `start` the last
@@ -577,7 +583,7 @@ The transitions are few, and each one says something plain about the fiber.
   inset: 8pt,
   align: left,
   table.header([*From*], [*To*], [*Trigger*]),
-  [`NEW`], [`RUNNING`], [first resume],
+  [`NEW`], [`READY`], [creation enqueues the fiber],
   [`RUNNING`], [`READY`], [`yield`],
   [`RUNNING`], [`SUSPENDED`], [`suspend`],
   [`SUSPENDED`], [`READY`], [`ready`],
@@ -599,23 +605,27 @@ already justified, which is a good sign the design hangs together.
 
 ```c
 typedef struct srn_fiber_t {
-  srn_fiber_ctx_t     ctx;        // saved SP + callee-saved registers
-  srn_fiber_stack_t   stack;      // mapped stack + guard page
-  srn_fiber_state_t   state;
-  srn_context_t      *mem;        // GIVEN, not owned (see below)
-  srn_fiber_entry_t   entry;      // entry function
-  void               *arg;        // argument handed to the entry function
-  srn_value_t        *result;     // set on DONE
-  srn_error_t        *error;      // set on DONE if the fiber errored
-  void               *fake_stack; // AddressSanitizer bookkeeping
-  struct srn_fiber_t *link;       // intrusive run-queue / wait-queue link
-  const char         *name;       // optional, for debugging
+  srn_fiber_ctx_t           fiber_ctx;   // saved SP + callee-saved registers
+  srn_fiber_stack_t         stack;       // mapped stack + guard page
+  _Atomic srn_fiber_state_t state;       // wakers CAS SUSPENDED -> READY
+  srn_context_t            *ctx;         // GIVEN, not owned (see below)
+  srn_fiber_entry_t         entry;       // entry function
+  void                     *arg;         // argument handed to the entry
+  srn_fiber_result_t        result;      // set on DONE; type erased, may be null
+  srn_fiber_park_fn         park_commit; // one-shot suspend hand-off
+  void                     *park_arg;
+  void                     *fake_stack;  // sanitizer bookkeeping
+  struct srn_fiber_t       *link;        // intrusive run/wait-queue link
+  struct srn_fiber_t       *waiters;     // fibers blocked in wait_for
+  struct srn_fiber_t       *reg_prev, *reg_next; // live-fiber registry links
+  const char               *name;        // optional, for debugging
 } srn_fiber_t;
 ```
 
-The `ctx` is the register and stack-pointer snapshot the context switch saves and
-restores; `stack` is the mapping with its guard page; `fake_stack` is the
-sanitiser's bookkeeping; `result` and `error` are the two ways an entry can end.
+The `fiber_ctx` is the register and stack-pointer snapshot the context switch
+saves and restores; `stack` is the mapping with its guard page; `fake_stack` is
+the sanitiser's bookkeeping; `result` is the single, type-erased way an entry
+ends (failures travel inside it as values).
 The `link` field is worth a note. A fiber is threaded directly onto whatever queue
 it belongs to --- the run queue, a wait queue --- through this one embedded
 pointer, so enqueueing and dequeueing allocate nothing, and a fiber is on at most
@@ -700,7 +710,7 @@ The whole surface is small enough to read at a glance.
 
 ```c
 srn_scheduler_t   *srn_sched_init(srn_engine_t *engine);
-void               srn_sched_run(srn_scheduler_t *sched, int nworkers);
+void               srn_sched_run(srn_scheduler_t *sched, size_t nworkers);
 
 srn_fiber_t       *srn_fiber_make(srn_context_t *ctx, srn_scheduler_t *sched,
                                   srn_fiber_entry_t entry, void *arg,
@@ -896,6 +906,10 @@ and the fiber data on a request comes back on its completion.],
   table.header([*Operation*], [*What it is*]),
   [Timer], [Wait out a deadline; no descriptor. Completes when the time arrives.],
   [Read / write], [Transfer bytes to or from a descriptor. Completes when the transfer finishes or fails.],
+  [Accept / connect], [Establish stream connections: take a pending peer off a listener, or complete an outbound connect once the socket is ready.],
+  [Recvfrom / sendto], [Datagram transfers with an explicit peer address.],
+  [Recvmsg / sendmsg], [Scatter/gather and ancillary-data transfers through a `msghdr`.],
+  [Poll], [Wait for readiness only, no transfer; the gateway for timerfd, signalfd, eventfd and friends.],
   [Cancel], [Stop one in-flight operation, named by its fiber data; it completes as cancelled.],
   [No-op], [Completes at once; the way the submit-and-complete path is exercised on its own.],
 )
@@ -972,8 +986,12 @@ wind-down. It blocks new submissions and lets the operations already in flight
 finish, so the pool reaches quiescence on its own. `srn_sched_stop` is blunter --- it
 stops the workers at the next clean boundary between fibers and leaves any
 still-queued fibers unrun, to be cleaned up when the subsystem is torn down. Neither
-call blocks, and both are safe to call from another thread, from a fiber, or from a
-signal handler.
+call blocks, and both are safe to call from another thread or a fiber. Neither is
+async-signal-safe, and by design. A runtime that owns an event loop folds signals
+into it rather than promising handler safety call by call. A signal-initiated
+shutdown routes the signal into ordinary thread context first --- a dedicated
+thread in `sigwait`, or a `signalfd`-style registration with the reactor --- and
+calls `stop` or `drain` from there.
 
 === Cancelling an Operation, Versus a Fiber
 

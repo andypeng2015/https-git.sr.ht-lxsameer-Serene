@@ -58,7 +58,7 @@ _Static_assert(offsetof(srn_fiber_frame_t, ret_addr) == 64, "ret_addr offset");
 /// aligned.
 #define SRN_FIBER_STACK_ALIGN 16U
 
-/// Control-register values a fresh fiber starts with: all FP exceptions masked,
+/// Control-register values a fresh fiber starts with, all FP exceptions masked,
 /// round-to-nearest, extended precision -- the environment a freshly started C
 /// program runs with. srn_fiber_ctx_make seeds them into the frame above.
 ///

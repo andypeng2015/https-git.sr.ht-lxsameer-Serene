@@ -34,11 +34,11 @@ typedef struct srn_map_t {
 // Lifetime contract for keys and values
 //
 // srn_map_assoc does NOT copy `key` or `value`. The underlying hmap stores
-// the caller-supplied srn_value_t* directly: the key sits inside an
+// the caller-supplied srn_value_t* directly, the key sits inside an
 // hmap_key_t.data pointer, and the value occupies the entry's value slot.
 // Both pointers must remain valid for at least as long as the map itself.
 //
-// In practice this means: every key and value placed in a map must live in
+// In practice this means, every key and value placed in a map must live in
 // a memory chain whose lifetime is equal to or longer than the chain that
 // holds the map. Interned values (keywords, namespaces) live in
 // engine immortal memory and are always safe. Values allocated inside a

@@ -143,7 +143,7 @@ static void spsc_producer(void *p) {
   spsc_producer_arg *a = (spsc_producer_arg *)p;
   for (uint64_t i = 0; i < a->count; i++) {
     while (!srn_spsc_ring_push(a->ring, &i)) {
-      // Ring full: yield so the consumer gets the CPU. Without this a tight
+      // Ring full, yield so the consumer gets the CPU. Without this a tight
       // spin starves the other thread under valgrind's serialized scheduler.
       sched_yield();
     }
@@ -169,7 +169,7 @@ static void test_spsc_ring_spsc_stress() {
   for (uint64_t i = 0; i < n; i++) {
     uint64_t v;
     while (!srn_spsc_ring_pop(r, &v)) {
-      // Ring empty: yield so the producer gets the CPU. Without this a tight
+      // Ring empty, yield so the producer gets the CPU. Without this a tight
       // spin starves the producer under valgrind's serialized scheduler.
       sched_yield();
     }

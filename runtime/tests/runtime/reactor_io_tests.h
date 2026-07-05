@@ -19,7 +19,7 @@
 #pragma once
 
 // The epoll backend is Linux-only, so are these tests. They drive real pollable
-// descriptors (socketpairs, loopback TCP/UDP, eventfd) end to end: submit an
+// descriptors (socketpairs, loopback TCP/UDP, eventfd) end to end, submit an
 // op, let the reactor thread arm it and perform the transfer on readiness, then
 // reap the completion. Regular files are deliberately absent -- epoll cannot
 // poll them.
@@ -480,7 +480,7 @@ static void test_io_sendmsg() {
 // shared descriptors -- the reason the backend groups ops per fd
 // ---------------------------------------------------------------------------
 
-// A READ and a WRITE on one descriptor at once: the fd is armed for the union
+// A READ and a WRITE on one descriptor at once, the fd is armed for the union
 // EPOLLIN|EPOLLOUT and both complete. Both requests are queued before the nudge
 // so the reactor arms them together.
 static void test_io_shared_fd() {
@@ -618,7 +618,7 @@ static void test_io_reuse() {
   srn_reactor_io_completion_t c1 = io_await(r, 0);
   TEST_CHECK(c1.result == 1 && b1[0] == 'a');
 
-  // Same fd again: its list was tombstoned, so this must re-arm it.
+  // Same fd again, its list was tombstoned, so this must re-arm it.
   TEST_ASSERT(write(sv[1], "b", 1) == 1);
   char b2[4]                   = {0};
   int m2                       = 0;
@@ -728,7 +728,7 @@ static void test_io_epipe() {
 }
 
 // ---------------------------------------------------------------------------
-// through a real fiber -- the full path: srn_fiber_read/write suspends the
+// through a real fiber, the full path, srn_fiber_read/write suspends the
 // fiber, the reactor performs the transfer, the worker resumes the fiber with
 // the result. Driven by srn_sched_run (which activates the reactor itself), not
 // the white-box helpers above.
@@ -759,7 +759,7 @@ static srn_fiber_result_t fiber_write_entry(srn_context_t *ctx, void *arg) {
   return &fiber_io_done;
 }
 
-// A fiber reads a socketpair via srn_fiber_read: it suspends, the reactor
+// A fiber reads a socketpair via srn_fiber_read, it suspends, the reactor
 // reads, the worker resumes it with the byte count. The run only returns once
 // the reactor is idle too, so reaching here means the whole loop closed.
 static void test_io_fiber_read() {
@@ -828,7 +828,7 @@ static srn_fiber_result_t fiber_sleep_entry(srn_context_t *ctx, void *arg) {
   return &fiber_io_done;
 }
 
-// A fiber sleeps via srn_fiber_sleep: it suspends, the reactor's timer keeps
+// A fiber sleeps via srn_fiber_sleep, it suspends, the reactor's timer keeps
 // the worker alive past the point where no fibers are runnable, and the worker
 // resumes the fiber once the deadline passes. The run only returns after the
 // reactor goes idle, so the wall clock has advanced at least the requested
@@ -911,7 +911,7 @@ static void test_io_channel_admission() {
   SHUTDOWN_ENGINE(mm, engine);
 }
 
-// The retry idiom over srn_fiber_io_retry: with more sleeping fibers than the
+// The retry idiom over srn_fiber_io_retry, with more sleeping fibers than the
 // channel admits, the overflow fibers retry (yielding between attempts) until
 // completions reopen the admission window, and every fiber eventually
 // succeeds. No CHANNEL_BUSY leaks through the loop.
@@ -960,7 +960,7 @@ static void test_io_busy_retry() {
   SHUTDOWN_ENGINE(mm, engine);
 }
 
-// Two fibers over one pipe: a writer pushes bytes with srn_fiber_write and a
+// Two fibers over one pipe, a writer pushes bytes with srn_fiber_write and a
 // reader pulls them with srn_fiber_read, both suspending through the reactor on
 // a single worker. Whichever runs first suspends and yields the worker to the
 // other, so the transfer closes the loop -- the reader sees exactly what the
@@ -1024,7 +1024,7 @@ static srn_fiber_result_t fiber_drain_starter(srn_context_t *ctx, void *arg) {
   return &fiber_io_done;
 }
 
-// srn_sched_drain winds the pool down gracefully: an op already in flight when
+// srn_sched_drain winds the pool down gracefully, an op already in flight when
 // the drain starts still completes, while a submission attempted after the
 // drain is fenced into -ECANCELED. On one worker the sleeper runs first and
 // parks, then the starter drains while that op is in flight, so the order is
@@ -1265,7 +1265,7 @@ static void test_io_inline_helpers() {
 }
 
 // srn_fiber_open forces O_NONBLOCK and O_CLOEXEC, so a descriptor it returns
-// is always safe to hand to the suspending calls: the reactor thread must
+// is always safe to hand to the suspending calls, the reactor thread must
 // never end up waiting on a blocking descriptor.
 static void test_io_open_nonblock() {
   srn_io_fd_result_t r = srn_fiber_open("/dev/null", O_RDONLY, 0);
@@ -1284,7 +1284,7 @@ static void test_io_open_nonblock() {
 
 // A FIFO opened through srn_fiber_open is non-blocking, so both ends are
 // pollable and a write/read pair crosses it through the reactor like any
-// socket or pipe. The read end opens first: with O_NONBLOCK an O_RDONLY open
+// socket or pipe. The read end opens first, with O_NONBLOCK an O_RDONLY open
 // returns at once instead of blocking the opener until a writer appears.
 static void test_io_fiber_fifo() {
   MAKE_ENGINE(mm, engine);

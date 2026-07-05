@@ -101,7 +101,7 @@ typedef struct srn_io_recvfrom_result_t {
 } srn_io_recvfrom_result_t;
 
 /**
- * Whether a suspending IO call should be retried: true exactly when `e` is
+ * Whether a suspending IO call should be retried, true exactly when `e` is
  * the transient CHANNEL_BUSY error, in which case the calling fiber yields
  * first so its worker can consume completions (which is what reopens the
  * channel's admission window) and run other fibers before the retry. Any
@@ -117,7 +117,7 @@ bool srn_fiber_io_retry(srn_error_t *e);
 /**
  * Run `block` and retry it (yielding between attempts through
  * srn_fiber_io_retry) while `err` holds the transient CHANNEL_BUSY error.
- * `err` is the error lvalue the block assigns: `r.maybe_error` for a
+ * `err` is the error lvalue the block assigns, `r.maybe_error` for a
  * fallible result struct, the variable itself for a plain `srn_error_t *`.
  * Variadic so commas inside the block do not split the arguments.
  *

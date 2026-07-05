@@ -30,7 +30,7 @@
 // Bootstrapping helpers
 // -----------------------------------------------------------------------------
 /**
- * Declare `engine` and bring the runtime up: the memory manager first, then
+ * Declare `engine` and bring the runtime up, the memory manager first, then
  * the engine over it, both reading `config` (a `const srn_configuration_t
  * *`; null means the defaults). `config` is evaluated more than once, so
  * pass a plain pointer, not an expression with effects. Panics on failure.
@@ -49,7 +49,7 @@
   PANIC_IF_NULL(sched)
 
 /**
- * Tear down what SERENE_RUNTIME_INIT brought up, in reverse order: the
+ * Tear down what SERENE_RUNTIME_INIT brought up, in reverse order, the
  * engine (reactor, scheduler, jit) and then the memory manager it lives in.
  * Contexts need no separate release beforehand; the manager reclaims every
  * chain. Release a context earlier only to reclaim its memory early, and

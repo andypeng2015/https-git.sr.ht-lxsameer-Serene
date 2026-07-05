@@ -206,7 +206,7 @@ static void test_mm_aligned_block_allocation(void) {
   TEST_CHECK(((uintptr_t)p1 % alignment) == 0);
   TEST_CHECK(((uintptr_t)p2 % alignment) == 0);
 
-  // Quick sanity: both allocations must belong to the same root block
+  // Quick sanity, both allocations must belong to the same root block
   srn_block_t *block = srn_mm_get_block(mm, b);
   TEST_CHECK(block != nullptr);
 

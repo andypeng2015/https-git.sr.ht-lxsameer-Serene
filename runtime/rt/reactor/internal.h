@@ -26,7 +26,7 @@
 #include "serene/rt/impl/spsc_ring.h"
 #include "serene/rt/reactor.h"
 
-/// A channel: the per-worker submission and completion ring pair.
+/// A channel, the per-worker submission and completion ring pair.
 typedef struct srn_reactor_io_channel_t {
   // requests: worker -> reactor
   srn_spsc_ring_t *sq;

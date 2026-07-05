@@ -92,14 +92,14 @@
               waker outside the worker pool (see srn_fiber_ready).
    - finish   its entry returns and the fiber is reaped.
 
- Signal handling is not part of this subsystem yet. No scheduler entry point
- is async signal safe; `srn_sched_stop` and `srn_sched_drain` take the
- scheduler mutex and signal its condition variable, so calling them from a
- signal handler can self-deadlock. Initiating a shutdown from a signal needs
- the signal turned into ordinary thread context first (a dedicated thread in
- sigwait, or a signalfd registered with the reactor once it supports one).
- An async signal safe stop (an atomic flag plus an eventfd wake instead of
- the condvar) is a known gap to fill when signal handling is available.
+ Signal handling is not part of this subsystem. No scheduler entry point is
+ async signal safe, and by design: a runtime that owns an event loop folds
+ signals into it rather than promising handler safety call by call.
+ `srn_sched_stop` and `srn_sched_drain` take the scheduler mutex and signal
+ its condition variable, so calling them from a signal handler can
+ self-deadlock. A signal-initiated shutdown routes the signal into ordinary
+ thread context first (a dedicated thread in sigwait, or a signalfd
+ registered with the reactor) and calls stop or drain from there.
 
  The spec book's fibers chapter (docs/spec/fibers.typ) is the long-form
  reference. Keep this overview in step with it.
@@ -171,7 +171,7 @@ typedef void *srn_fiber_result_t;
  *
  * A fiber stack is fixed and cannot grow (see the fibers chapter), so the size
  * must hold realistic call chains yet stay cheap to reserve in bulk. 128 KiB
- * strikes that balance: deep enough for the runtime's C and JIT frames, while
+ * strikes that balance, deep enough for the runtime's C and JIT frames, while
  * lazy page commit means a shallow fiber faults in only the one or two pages
  * it touches and leaves the rest a virtual reservation. For scale, an OS
  * thread stack is far too large to spawn fibers by the thousand, and a few KiB
@@ -183,7 +183,7 @@ typedef void *srn_fiber_result_t;
 // Saved machine context
 // -----------------------------------------------------------------------------
 /**
- * The saved context of a suspended fiber is a single word: its stack pointer
+ * The saved context of a suspended fiber is a single word, its stack pointer
  * at the moment it was switched away from. The callee-saved registers live on
  * the fiber's own stack, pushed by srn_fiber_swap and popped when it is
  * resumed.
@@ -248,7 +248,7 @@ typedef srn_fiber_result_t (*srn_fiber_entry_t)(srn_context_t *ctx, void *arg);
  * fiber has switched out. It re-checks the awaited condition and only then
  * registers `self` with whatever will wake it, returning true to stay
  * suspended, or false to resume `self` at once because the condition already
- * holds. The order matters: registering before the re-check can leave a live
+ * holds. The order matters, registering before the re-check can leave a live
  * registration behind a false return, and that stale waker would wake the
  * fiber's NEXT suspend. It must not switch fibers.
  */
@@ -291,7 +291,7 @@ struct srn_fiber_t {
 
   /// Intrusive link threading this fiber onto one of the scheduler's
   /// singly-linked lists (the ready run queue, or a wait queue) without a
-  /// separate node allocation: the next pointer lives in the fiber itself. A
+  /// separate node allocation, the next pointer lives in the fiber itself. A
   /// fiber belongs to at most one such list at a time, so one link suffices.
   srn_fiber_t *link;
 
@@ -411,7 +411,7 @@ srn_fiber_t *srn_fiber_make(
 );
 
 /**
- * Yield cooperatively: re-enqueue the running fiber and run the next ready
+ * Yield cooperatively, re-enqueue the running fiber and run the next ready
  * one. Acts on the fiber currently running on this thread.
  */
 void srn_fiber_yield(void);
@@ -477,7 +477,7 @@ void srn_fiber_swap(srn_fiber_ctx_t *from, srn_fiber_ctx_t *to);
  * Initialise a fresh fiber context so the first srn_fiber_swap into it begins
  * executing fn(arg) on `stack`.
  *
- * `fn` is the fiber's entry: a `void (*)(void *)` that runs on the new stack
+ * `fn` is the fiber's entry, a `void (*)(void *)` that runs on the new stack
  * and receives `arg`. It must NEVER return -- there is no frame beneath it, so
  * a return traps in the trampoline. Instead it transfers control away with
  * srn_fiber_switch (to yield) or srn_fiber_switch_final (when finished), and
@@ -505,7 +505,7 @@ void srn_fiber_switch(srn_fiber_t *from, srn_fiber_t *to);
 
 /**
  * Like srn_fiber_switch, but for a fiber that has finished and must not be
- * resumed: control transfers to `to` and never comes back. The fiber's entry
+ * resumed, control transfers to `to` and never comes back. The fiber's entry
  * function therefore ends at this call -- any code after it is unreachable,
  * which is why this is [[noreturn]]. Nothing is freed here. The spent fiber's
  * stack is left frozen and reclaimed later by its owner (the scheduler reaps a
@@ -579,7 +579,7 @@ bool srn_sched_accepting_submissions(srn_scheduler_t *sched);
 
 /**
  * Rouse parked workers so the owner of `channel` consumes its completions.
- * The reactor's notify hook. The wake is currently a broadcast: `channel`
+ * The reactor's notify hook. The wake is currently a broadcast, `channel`
  * names the worker that must look, but every parked worker is notified and
  * the ones with nothing to do re-park.
  */

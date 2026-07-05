@@ -45,7 +45,7 @@
 /// array of blocks is enough for us, we can tweak the size as we see
 /// fit. But we need to change this for the final stage. We should
 /// be able to dynamically expand the array of blocks.
-/// Notes: Due to my laziness, if you ever change this value, you
+/// Notes. Due to my laziness, if you ever change this value, you
 /// need to change the popcount functions for the block bitmap as well.
 #define MAX_NUMBER_OF_BLOCKS 256U
 

@@ -189,7 +189,7 @@ srn_engine_intern_keyword(srn_context_t *ctx, srn_metadata_t *metadata, const ch
 
   srn_spinlock_lock(&engine->keywords_lock);
 
-  // Fast path: return any existing entry under the same name.
+  // Fast path, return any existing entry under the same name.
   hmap_key_t lookup = {.data = (void *)name, .len = name_len};
   void *found       = hmap_lookup(&engine->keywords, &lookup, nullptr);
   if (found != nullptr) {

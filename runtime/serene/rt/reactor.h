@@ -69,7 +69,7 @@ typedef enum srn_reactor_io_op_t {
   /// Write `buf` to a descriptor. Uses `fd`, `buf`, `len`, `offset`.
   SRN_REACTOR_IO_WRITE,
   /// Cancel one inflight operation, named by its `fiber_data`. Not
-  /// implemented: submitting it panics. It lands together with the fd
+  /// implemented, submitting it panics. It lands together with the fd
   /// deregistration work.
   SRN_REACTOR_IO_CANCEL,
   /// Accept a pending connection on the listening socket `fd`, with `flags`
@@ -106,7 +106,7 @@ typedef enum srn_reactor_io_op_t {
 } srn_reactor_io_op_t;
 
 /**
- * A submission: one request a fiber places on its channel. The reactor copies
+ * A submission, one request a fiber places on its channel. The reactor copies
  * it into the submission queue, so the struct itself need not outlive the call;
  * a buffer it points at (`buf`) must stay valid until the operation completes.
  */
@@ -137,18 +137,18 @@ typedef struct srn_reactor_io_request_t {
   /// ignore. A `struct sockaddr *`, kept as `void *` so this header stays free
   /// of socket headers.
   void *addr;
-  /// Length of `addr`: the exact address length for SRN_REACTOR_IO_CONNECT and
+  /// Length of `addr`, the exact address length for SRN_REACTOR_IO_CONNECT and
   /// SRN_REACTOR_IO_SENDTO, the buffer capacity for SRN_REACTOR_IO_ACCEPT and
   /// SRN_REACTOR_IO_RECVFROM.
   uint32_t addrlen;
-  /// Operation flags: the `MSG_*` flags for the datagram and message ops, the
+  /// Operation flags, the `MSG_*` flags for the datagram and message ops, the
   /// `accept4` flags for SRN_REACTOR_IO_ACCEPT, and the requested readiness
   /// (`EPOLLIN`/`EPOLLOUT`) for SRN_REACTOR_IO_POLL.
   int flags;
 } srn_reactor_io_request_t;
 
 /**
- * A completion: the result of one submission, echoed back on the channel. It is a fallible value
+ * A completion, the result of one submission, echoed back on the channel. It is a fallible value
  * (see errors.h). `maybe_error` is null on success and points at the failure otherwise, so
  * `result`/`addrlen` are meaningful only when there is no error. The backend sets `maybe_error`
  * from a static IO error to avoid unnecessary memory allocation.
@@ -157,7 +157,7 @@ typedef struct srn_reactor_io_completion_t {
   ERROR_HEADER;
   /// The `fiber_data` of the submission this completes.
   void *fiber_data;
-  /// The result of the operation on success: bytes transferred for the
+  /// The result of the operation on success, bytes transferred for the
   /// transfers, the accepted descriptor for SRN_REACTOR_IO_ACCEPT, 0 for SRN_REACTOR_IO_CONNECT and
   /// SRN_REACTOR_IO_NOP. Unspecified when `maybe_error` is set.
   size_t result;
@@ -184,7 +184,7 @@ typedef void (*srn_reactor_notify_fn)(srn_scheduler_t *sched, size_t channel);
 srn_reactor_t *srn_reactor_init(srn_engine_t *engine);
 
 /**
- * Bring the reactor up: allocate `nchannels` channels (one per worker) and
+ * Bring the reactor up, allocate `nchannels` channels (one per worker) and
  * start the reactor thread. `notify` is called with the scheduler and the
  * channel id whenever a channel gains completions.
  */
@@ -192,7 +192,7 @@ srn_reactor_t *srn_reactor_init(srn_engine_t *engine);
 void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_notify_fn notify);
 
 /**
- * Tear the reactor down: stop and join the reactor thread and release its
+ * Tear the reactor down, stop and join the reactor thread and release its
  * channels.
  */
 [[gnu::nonnull(1)]]
@@ -235,7 +235,7 @@ void srn_reactor_op_done(srn_reactor_t *reactor, size_t channel);
 
 /**
  * Whether the reactor has no operations in flight. The scheduler folds this
- * into quiescence: a pool with parked workers and an empty run queue is only
+ * into quiescence, a pool with parked workers and an empty run queue is only
  * truly done when the reactor is idle too.
  */
 [[nodiscard]] [[gnu::nonnull(1)]]

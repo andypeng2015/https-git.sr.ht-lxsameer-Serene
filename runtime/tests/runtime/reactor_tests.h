@@ -25,7 +25,7 @@
 #include <serene/rt/fiber.h>
 #include <serene/rt/reactor.h>
 
-// Mostly white-box: some tests reach into the channel rings directly, below
+// Mostly white-box, some tests reach into the channel rings directly, below
 // srn_reactor_submit, to exercise ring-level behavior in isolation. Raw
 // pushes bypass the admission accounting, so a test using them must keep its
 // outstanding ops under the ring capacity.
@@ -49,7 +49,7 @@
 static void
 reactor_test_submit(srn_reactor_t *r, size_t channel, const srn_reactor_io_request_t *req) {
   while (!srn_spsc_ring_push(r->channels[channel].sq, req)) {
-    // SQ full: the reactor thread will drain it; retry. Yield so valgrind's
+    // SQ full, the reactor thread will drain it; retry. Yield so valgrind's
     // serial scheduler can run the reactor thread rather than spin here.
     sched_yield();
   }
@@ -115,7 +115,7 @@ static void test_reactor_fresh_state() {
 // the submit -> reactor thread -> completion pipeline (white-box submit).
 // ---------------------------------------------------------------------------
 
-// A NOP round-trips: the reactor thread drains the SQ, completes it, and posts
+// A NOP round-trips, the reactor thread drains the SQ, completes it, and posts
 // to the CQ with the same fiber_data and a zero result.
 static void test_reactor_nop_roundtrip() {
   MAKE_ENGINE(mm, engine);
@@ -150,7 +150,7 @@ static void test_reactor_channel_routing() {
   SHUTDOWN_ENGINE(mm, engine);
 }
 
-// A SLEEP completes no earlier than its deadline: the reactor registers a timer
+// A SLEEP completes no earlier than its deadline, the reactor registers a timer
 // and posts the completion once the monotonic clock reaches it.
 static void test_reactor_sleep() {
   MAKE_ENGINE(mm, engine);
@@ -175,7 +175,7 @@ static void test_reactor_sleep() {
   SHUTDOWN_ENGINE(mm, engine);
 }
 
-// Stress the channel rings: the test thread is the SQ producer and the CQ
+// Stress the channel rings, the test thread is the SQ producer and the CQ
 // consumer, the reactor thread is the SQ consumer and the CQ producer -- two
 // SPSC rings under contention. Every submission comes back exactly once, in
 // order (single channel drains FIFO). The case TSan exists for.

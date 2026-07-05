@@ -73,7 +73,7 @@
 #define SRN_MAX_WORKERS 256U
 
 /**
- * Magnitude of each reactor channel's SQ/CQ rings: capacity is `1 << magnitude`
+ * Magnitude of each reactor channel's SQ/CQ rings, capacity is `1 << magnitude`
  * slots, which also bounds a channel's in-flight operations.
  */
 #define SRN_CONFIG_DEFAULT_REACTOR_RING_MAGNITUDE 8U
@@ -127,7 +127,7 @@ typedef enum srn_reactor_backend_e {
 } srn_reactor_backend_e;
 
 typedef struct srn_reactor_config_t {
-  /// Magnitude of each channel's SQ/CQ rings: capacity is `1 << magnitude`.
+  /// Magnitude of each channel's SQ/CQ rings, capacity is `1 << magnitude`.
   /// This also bounds the operations a channel can have in flight, so the
   /// armed-operation table is sized from it rather than grown.
   size_t ring_magnitude;

@@ -30,7 +30,7 @@
 
 /// Per-operation deque and queue tracing (push, pop, steal, wake). This fires
 /// on the hot path, so it floods a debug build and is off unless
-/// SRN_SCHED_TRACE is defined. SCHED_LOG (scheduler lifecycle: stop, shutdown
+/// SRN_SCHED_TRACE is defined. SCHED_LOG (scheduler lifecycle, stop, shutdown
 /// reap) stays on in a debug build. Both are silent in release, since DBG is.
 #ifdef SRN_SCHED_TRACE
 #  define SCHED_TRACE(FMT, ...) DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
@@ -117,7 +117,7 @@ typedef struct srn_worker_t srn_worker_t;
 
 /// The scheduler's lifecycle as one atomic value. `RUNNING` means a run is
 /// servicing the queues. `DRAINING` is the graceful wind down set by
-/// `srn_sched_drain`: workers keep running every runnable fiber and let
+/// `srn_sched_drain`, workers keep running every runnable fiber and let
 /// in-flight IO finish, but new IO submissions are fenced (see
 /// `srn_sched_accepting_submissions`) so fibers unwind instead of parking on
 /// fresh ops, and the pool converges to quiescence. `STOPPING` tells the
@@ -125,7 +125,7 @@ typedef struct srn_worker_t srn_worker_t;
 /// `srn_sched_stop`. `IDLE` is the resting state before a run starts. Workers
 /// read it without the lock, so it is atomic.
 ///
-/// The order matters: a state at or past `DRAINING` no longer accepts new IO,
+/// The order matters, a state at or past `DRAINING` no longer accepts new IO,
 /// which `srn_sched_accepting_submissions` relies on.
 typedef enum srn_sched_state_t {
   SRN_SCHED_IDLE,
@@ -138,7 +138,7 @@ struct srn_scheduler_t {
   srn_engine_t *engine;
   /// Global lock. Guards the global/overflow queue, the registry, and the
   /// worker coordination fields below. It does NOT guard the per-worker local
-  /// queues, which carry their own locks. Lock order is global-before-local: a
+  /// queues, which carry their own locks. Lock order is global-before-local, a
   /// worker may hold this while taking a local lock (only the park scan does),
   /// but a local lock is never held while taking this.
   srn_mutex_t lock;
@@ -148,7 +148,7 @@ struct srn_scheduler_t {
   /// `link`.
   srn_fiber_t *ready_head;
   srn_fiber_t *ready_tail;
-  /// Registry: head of the doubly-linked list (through `reg_prev`/`reg_next`)
+  /// Registry, head of the doubly-linked list (through `reg_prev`/`reg_next`)
   /// of every live fiber, on a different axis from the run queues. A fiber
   /// joins at srn_fiber_make and leaves when reaped, so the list is every fiber
   /// the scheduler is still responsible for, including SUSPENDED ones that sit
@@ -331,7 +331,7 @@ void srn_sched_shutdown(srn_scheduler_t *sched) {
     return;
   }
 
-  // It must run on a thread outside the pool: a worker, or a fiber (which runs
+  // It must run on a thread outside the pool, a worker, or a fiber (which runs
   // on a worker), would be tearing down the scheduler it is itself running on.
   // `current_worker` is null only off a worker, so it is the test for that.
   PANIC_IF(
@@ -357,14 +357,14 @@ void srn_sched_shutdown(srn_scheduler_t *sched) {
 
   // Every worker is gone, so this runs single threaded now.
   //
-  // Any fiber still in the registry never finished: it was left parked in
+  // Any fiber still in the registry never finished, it was left parked in
   // SRN_FIBER_SUSPENDED with no party able to wake it (a deadlock), or was left
   // queued when the run stopped early. Release its stack so it does not leak.
   // The fiber structs themselves live in context blocks and are reclaimed with
   // those blocks, not here. The scheduler is immortal-allocated, so it is not
   // freed either.
   //
-  // Unlike the reap path, this unmaps for good: shutdown runs after the workers
+  // Unlike the reap path, this unmaps for good, shutdown runs after the workers
   // are gone, so the per-thread stack ring from the fiber.h TODO no longer
   // exists and there is nothing to recycle into. (Draining that ring, when it
   // exists, also belongs here.)
@@ -458,7 +458,7 @@ static bool local_push(srn_worker_t *w, srn_fiber_t *fiber) {
   // Publish the slot. write before the bottom store that exposes it to a thief.
   // This is the key barrier. It orders the slot write before the bottom bump
   // that follows. Paired with a thief's `acquire-load` of bottom in
-  // `local_steal`, it guarantees: if a thief sees the new bottom, it also sees
+  // `local_steal`, it guarantees, if a thief sees the new bottom, it also sees
   // the fiber we just wrote, never a stale/garbage slot.
   atomic_thread_fence(memory_order_release);
   atomic_store_explicit(&w->bottom, b + 1, memory_order_relaxed);
@@ -605,7 +605,7 @@ static void push_ready(srn_scheduler_t *sched, srn_fiber_t *fiber) {
   // satisfy, so this is benign; do not add `> 0` style or signed comparisons
   // on `runnable` without fixing the ordering here.
 
-  // On a worker: try its own deque first, falling through on a full deque.
+  // On a worker, try its own deque first, falling through on a full deque.
   if (w != nullptr) {
     if (local_push(w, fiber)) {
       announce_work(sched);
@@ -615,7 +615,7 @@ static void push_ready(srn_scheduler_t *sched, srn_fiber_t *fiber) {
     SCHED_TRACE("worker %zu local deque full, overflow fiber %p to global", w->id, (void *)fiber);
   }
 
-  // Off a worker, or the deque was full: the global queue takes it.
+  // Off a worker, or the deque was full, the global queue takes it.
   global_enqueue(sched, fiber);
 }
 
@@ -639,7 +639,7 @@ static void ready_fiber(srn_scheduler_t *sched, srn_fiber_t *fiber) {
   }
 }
 
-/// Find a fiber to run: the worker's own deque first, then the global queue,
+/// Find a fiber to run, the worker's own deque first, then the global queue,
 /// then a steal of one fiber from each peer in turn. Null when nothing is
 /// runnable anywhere this worker can reach. Decrements `runnable` for whatever
 /// it takes.
@@ -678,7 +678,7 @@ static srn_fiber_t *find_work(srn_worker_t *w) {
 /// until the pool is quiescent. Owns the `current_worker` thread-local for its
 /// duration. The hot path (`find_work` hitting the local deque, run) touches
 /// only this worker's own lock free deque. The global lock is reached to park,
-/// for the global queue, and on every yield: a yielded fiber goes to the
+/// for the global queue, and on every yield, a yielded fiber goes to the
 /// global tail so its peers get a turn, which is the point of yielding.
 static void worker_run(srn_worker_t *worker) {
   srn_scheduler_t *sched = worker->sched;
@@ -947,7 +947,7 @@ void srn_sched_stop(srn_scheduler_t *sched) {
 
 void srn_sched_drain(srn_scheduler_t *sched) {
   PANIC_IF_NULL(sched);
-  // Begin a graceful winddown: only a RUNNING scheduler can enter DRAINING.
+  // Begin a graceful winddown, only a RUNNING scheduler can enter DRAINING.
   // Already draining or stopping, or not running at all, leaves the state as
   // is.
   srn_sched_state_t expected = SRN_SCHED_RUNNING;
@@ -1035,7 +1035,7 @@ void srn_fiber_ready(srn_fiber_t *fiber) {
   // scheduler is resolved from the fiber, not the calling os thread, so the
   // reactor -- the one legitimate waker outside the worker pool, since
   // quiescence accounts for its in-flight ops -- can wake it too. An
-  // unrelated os thread must not: its pending wake is invisible to
+  // unrelated os thread must not, its pending wake is invisible to
   // quiescence, so the run can end before the wake arrives.
   ready_fiber(srn_fiber_get_scheduler_m(fiber), fiber);
 }

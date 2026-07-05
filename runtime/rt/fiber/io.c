@@ -83,7 +83,7 @@ typedef struct submit_ctx_t {
  * worker readies the fiber when it consumes the completion.
  *
  * If the scheduler is winding down (`srn_sched_drain`/`srn_sched_stop`), the
- * submission is fenced: the request is never handed to the reactor, the waiter
+ * submission is fenced, the request is never handed to the reactor, the waiter
  * is set to the CANCELED error, and the commit returns false so the worker
  * readies the fiber at once. The fiber then sees a cancelled result from its IO
  * call and unwinds, instead of parking on an op the wind-down would wait out.
@@ -194,7 +194,7 @@ static io_waiter_t blocking_io(const srn_reactor_io_request_t *req) {
 }
 
 /**
- * The general submit path: build the request on the calling fiber's stack,
+ * The general submit path, build the request on the calling fiber's stack,
  * submit it as the fiber parks, and return the waiter once the worker consumes
  * the completion and wakes it. Each public wrapper projects the returned waiter
  * into its own result type.
@@ -247,7 +247,7 @@ bool srn_fiber_io_retry(srn_error_t *e) {
 srn_error_t *srn_fiber_sleep(uint64_t duration_ns) {
   uint64_t now = srn_now_ns();
 
-  // Saturate instead of wrapping: an absurd duration means "sleep past any
+  // Saturate instead of wrapping, an absurd duration means "sleep past any
   // horizon", not "wake at once".
   uint64_t deadline = duration_ns > UINT64_MAX - now ? UINT64_MAX : now + duration_ns;
 
@@ -373,7 +373,7 @@ srn_io_size_result_t srn_fiber_sendmsg(int fd, const struct msghdr *msg, int fla
 }
 
 // ---------------------------------------------------------------------------
-// Non-suspending helpers. Thin wrappers over the plain syscalls: they map a -1
+// Non-suspending helpers. Thin wrappers over the plain syscalls, they map a -1
 // return to the same static IO error the reactor uses, so callers see one
 // uniform convention. No reactor, no suspend, callable from any context.
 // ---------------------------------------------------------------------------
@@ -460,7 +460,7 @@ srn_fiber_setsockopt(int fd, int level, int optname, const void *optval, socklen
 
 srn_io_fd_result_t srn_fiber_open(const char *path, int flags, mode_t mode) {
 #ifdef __linux__
-  // O_NONBLOCK keeps the reactor thread safe: a pollable descriptor (FIFO,
+  // O_NONBLOCK keeps the reactor thread safe, a pollable descriptor (FIFO,
   // character device) opened here must never make the reactor block in a
   // transfer. Regular files ignore the flag and take the synchronous worker
   // path anyway.

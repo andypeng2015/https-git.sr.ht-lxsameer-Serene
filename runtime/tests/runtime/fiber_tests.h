@@ -41,7 +41,7 @@
     X("fiber::sched::stop", test_fiber_sched_stop)
 
 static void test_fiber_types() {
-  // Smoke test: the public types exist and the build/test wiring works.
+  // Smoke test, the public types exist and the build/test wiring works.
   // The saved context is a single stack-pointer word.
   TEST_CHECK(sizeof(srn_fiber_ctx_t) == sizeof(void *));
   // The lifecycle states run from creation to completion in order.
@@ -52,7 +52,7 @@ static void test_fiber_types() {
   TEST_CHECK(SRN_FIBER_SUSPENDED < SRN_FIBER_DONE);
 }
 
-// The POSIX provider hands back a guard-paged region: `guard` is the mmap base
+// The POSIX provider hands back a guard-paged region, `guard` is the mmap base
 // (the PROT_NONE page), `limit` is the low end of the usable area one page
 // above it, and `start` is the high end where the stack pointer begins.
 static void test_fiber_stack() {
@@ -77,7 +77,7 @@ static void test_fiber_stack() {
   srn_fiber_stack_free(s);
 }
 
-// Ping-pong: a worker fiber and the calling thread hand control back and forth.
+// Ping-pong, a worker fiber and the calling thread hand control back and forth.
 // This exercises the whole switch path -- srn_fiber_ctx_make seeds the worker,
 // the first srn_fiber_switch starts it via the trampoline, each yield resumes
 // the thread, and the worker finishes with srn_fiber_switch_final. The worker
@@ -121,7 +121,7 @@ static void test_fiber_switch() {
   srn_fiber_stack_free(worker_stack);
 }
 
-// A shared return value: these tests do not inspect the payload, only that a
+// A shared return value, these tests do not inspect the payload, only that a
 // fiber ran and finished (a null result is legal too).
 static int fiber_ok_value;
 
@@ -167,7 +167,7 @@ static void test_fiber_sched_run() {
 
 // fiber::sched::yield -- two fibers each log their id twice, yielding between.
 // Run on one worker. Per-worker queues do not guarantee a strict interleaving,
-// so the invariant checked is that both fibers ran to completion: each id
+// so the invariant checked is that both fibers ran to completion, each id
 // appears exactly twice, four entries in all.
 static int fiber_yield_log[4];
 static int fiber_yield_n;
@@ -242,7 +242,7 @@ static void test_fiber_sched_yield_round_robin() {
   srn_sched_run(sched, 1);
 
   TEST_CHECK(fiber_rr_n == 6);
-  // Strict alternation: a yielding fiber never runs two steps back to back
+  // Strict alternation, a yielding fiber never runs two steps back to back
   // while a peer is ready.
   for (int i = 1; i < 6; i++) {
     TEST_CHECK(fiber_rr_log[i] != fiber_rr_log[i - 1]);
@@ -268,7 +268,7 @@ typedef struct {
 static fiber_mbox_t fiber_mbox;
 static int fiber_mbox_got;
 
-// Park commit: register as the mailbox waiter, unless a value is already there
+// Park commit, register as the mailbox waiter, unless a value is already there
 // (in which case decline to park so the consumer resumes at once).
 static bool fiber_mbox_park(srn_fiber_t *self, void *arg) {
   fiber_mbox_t *mb = arg;
@@ -309,7 +309,7 @@ static void test_fiber_sched_suspend() {
   fiber_mbox     = (fiber_mbox_t){0};
   fiber_mbox_got = 0;
 
-  // Order matters: the consumer must be enqueued first so it runs and suspends
+  // Order matters, the consumer must be enqueued first so it runs and suspends
   // before the producer fills the slot.
   (void)srn_fiber_make(ctx, sched, fiber_consumer_entry, nullptr, 0);
   (void)srn_fiber_make(ctx, sched, fiber_producer_entry, nullptr, 0);
@@ -386,7 +386,7 @@ static void test_fiber_sched_registry() {
 }
 
 // fiber::sched::double_wake -- two wakers ready the same suspended fiber (as an
-// IO event and a timeout might race). The wake must be idempotent: the fiber
+// IO event and a timeout might race). The wake must be idempotent, the fiber
 // runs exactly once, not enqueued twice. A double enqueue would resume an
 // already-reaped fiber on the second pass and trip the sanitizer.
 static srn_fiber_t *fiber_dwake_waiter;
@@ -620,7 +620,7 @@ static atomic_int fiber_stop_rounds;
 static srn_fiber_result_t fiber_stopper_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   srn_scheduler_t *sched = arg;
-  // No yield in this loop: a yielded fiber goes to the back of the queue, so
+  // No yield in this loop, a yielded fiber goes to the back of the queue, so
   // yielding would hand the pending fibers a turn before the stop lands.
   for (int i = 0; i < 3; i++) {
     atomic_fetch_add(&fiber_stop_rounds, 1);
@@ -632,7 +632,7 @@ static srn_fiber_result_t fiber_stopper_entry(srn_context_t *ctx, void *arg) {
 static srn_fiber_result_t fiber_pending_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
-  // Never reached: the stopper ends the run first. It adds a large amount, so
+  // Never reached, the stopper ends the run first. It adds a large amount, so
   // any accidental execution is visible in the count.
   atomic_fetch_add(&fiber_stop_rounds, 1000);
   return &fiber_ok_value;

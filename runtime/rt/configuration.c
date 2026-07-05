@@ -26,12 +26,13 @@
 void srn_config_validate(const srn_configuration_t *config) {
   PANIC_IF_NULL(config);
 
-  // Sizes must survive page rounding and the arithmetic built on them. The
-  // halves-of-SIZE_MAX bound keeps the rounding in srn_mm_init and the guard
-  // page addition in the stack allocator from wrapping.
+  // The block size is used verbatim, so it must already be a whole number of
+  // pages; anything else is a misconfiguration, not something to round. The
+  // SIZE_MAX/2 bound keeps downstream arithmetic from wrapping.
   PANIC_IF(
-    config->mm.block_size < FALLBACK_PAGE_SIZE || config->mm.block_size > SIZE_MAX / 2,
-    "config: mm.block_size must be within one page..SIZE_MAX/2"
+    config->mm.block_size < FALLBACK_PAGE_SIZE || config->mm.block_size > SIZE_MAX / 2 ||
+      config->mm.block_size % srn_mm_get_os_page_size() != 0,
+    "config: mm.block_size must be a whole number of OS pages"
   );
   PANIC_IF(
     config->fiber.stack_size < FALLBACK_PAGE_SIZE || config->fiber.stack_size > SIZE_MAX / 2,

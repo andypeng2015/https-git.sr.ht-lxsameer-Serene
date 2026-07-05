@@ -23,8 +23,8 @@ what it costs.
 == The Block, the One Mechanism
 
 Everything starts with the _block_. A block is a large slab of memory taken from
-the operating system in one request. Its target size is `DESIRED_BLOCK_SIZE`,
-128 KiB, rounded up to a whole number of pages so that the slab sits on page
+the operating system in one request. Its target size is the `mm.block_size`
+configuration knob, 128 KiB by default, rounded up to a whole number of pages so that the slab sits on page
 boundaries. Allocation into a block is the cheapest thing an allocator can do. The
 block keeps an `offset` into itself that marks where the used region ends, and to
 allocate you round that offset up to the requested alignment, check that the
@@ -41,10 +41,6 @@ slab, with the payload following it.
 
 ```c
 typedef struct srn_block_t {
-  /// Guards this block's bump pointer. The root block's lock stands for
-  /// the whole chain; intermediate blocks are part of the root.
-  srn_spinlock_t      lock;
-
   /// Next slab in the chain, allocated when this one runs out of room.
   struct srn_block_t *next;
 
@@ -82,35 +78,35 @@ there is no next block, allocates a fresh slab, links it on, and continues into 
 ```c
 static inline void *
 alloc_in_block(srn_mm_t *mm, srn_block_t *root_block, size_t size, size_t alignment) {
+  // The caller holds the chain's lock for the whole call.
   if (size > block_capacity(root_block)) {
-    // A request larger than one slab's payload cannot be served by a chain
-    // of equal-sized slabs. A larger slab size would be required.
-    TODO("We need to allocate a larger block");
+    // A request larger than one slab's payload takes a dedicated slab sized
+    // to the request (the large-allocation rule); this walk is the common
+    // path.
   }
 
   srn_block_t *target_block = root_block;
   for (;;) {
-    srn_spinlock_lock(&target_block->lock);
-
-    size_t aligned_offset = (target_block->offset + (alignment - 1)) & ~(alignment - 1);
+    // Align the absolute address, not the offset. The payload base carries
+    // only the default 16-byte alignment.
+    uintptr_t base        = (uintptr_t)target_block->base;
+    uintptr_t aligned     = (base + target_block->offset + (alignment - 1)) &
+                        ~((uintptr_t)alignment - 1);
+    size_t aligned_offset = (size_t)(aligned - base);
 
     if (aligned_offset + size > block_capacity(target_block)) {
       if (target_block->next != nullptr) {
-        srn_spinlock_unlock(&target_block->lock);
         target_block = target_block->next;
         continue;
       }
       srn_block_t *b = alloc_block_internal(mm);
       target_block->next = b;
       target_block       = b;
-      srn_spinlock_unlock(&target_block->lock);
       continue;
     }
 
-    void *ptr            = target_block->base + aligned_offset;
     target_block->offset = aligned_offset + size;
-    srn_spinlock_unlock(&target_block->lock);
-    return ptr;
+    return (void *)aligned;
   }
 }
 ```
@@ -184,10 +180,9 @@ void *srn_mm_reallocate(srn_mm_t *mm, void *ptr, size_t new_size);
 void  srn_mm_free(srn_mm_t *mm, void *ptr);
 ```
 
-These route through the manager so the backend can change later without touching
-callers, though the `mm` argument is reserved and the implementation does not yet
-read it --- the calls presently forward straight to the C library's `malloc`,
-`realloc`, and `free`. Passing a null pointer to `srn_mm_free` is a no-op, matching
+These route through the manager so the backend can change without touching
+callers; the `mm` argument names the manager whose backend serves the call.
+Passing a null pointer to `srn_mm_free` is a no-op, matching
 the C library's own rule. The runtime uses this path for structures that resize
 over their life, such as the reactor's heap of pending timers and the scheduler's
 run-scoped arrays of workers and threads.
@@ -314,17 +309,17 @@ the occupancy bitmap --- the shared bookkeeping that says which ids are in use a
 which slab each id points at. Any change to that bookkeeping, allocating a block or
 releasing a chain, takes the manager lock.
 
-The second is a lock on each block, guarding only that block's bump pointer. The
-root block's lock stands for its whole chain, and the allocation walk takes it to
-move the offset. Intermediate slabs are treated as part of the root, so a chain has
-one effective lock rather than one per slab.
+The second is one lock per chain, held for the whole allocation walk. The chain
+locks live in the manager, keyed by block id (plus one for the immortal chain),
+not inside the blocks. That placement is load-bearing. A release holds the
+chain's lock while freeing the chain itself, so an allocation racing a release
+either finishes first or resolves the released id to nothing and fails loudly.
 
 The rule that keeps these two from tangling is stated plainly in the manager's own
-notes and never broken --- you take the manager lock only to touch the table and
-bitmap, and you never take it to operate on the contents of a block. Block work
-takes the block lock, table work takes the manager lock, and the two are never held
-at the same time. Because the two lock kinds never nest, there is no lock ordering
-to get right and no deadlock between them to reason about.
+notes --- the manager lock is for the table and bitmap, the chain lock is for a
+chain's contents. Allocation takes only the chain lock. Release takes the manager
+lock and then the chain lock before freeing. That is the one place the two nest, always
+in that order, so there is a single ordering rule and no cycle to deadlock on.
 
 This split is what fits the M:N scheduler. Independent contexts each own their own
 chain, so two fibers working in different contexts, even on different worker
@@ -375,13 +370,13 @@ The costs are the other face of the same choices.
 - Immortal allocations are never reclaimed during a run at all. Anything placed in
   the immortal chain stays until shutdown by definition, so it must be used only
   for state that truly lasts the whole program.
-- The manual allocator is presently just the C library's allocator. Its `mm`
-  argument is reserved for later routing and is currently unused, so the promised
-  ability to swap its backend is not yet realized.
-- Alignment requests are bounded in practice by the slab's 16-byte base. The walk
-  will honour a larger alignment by rounding the offset up, but the guarantees rest
-  on a payload that starts at 16, so an alignment above that is served only as far
-  as the slab's own placement allows.
+- The manual allocator is a thin path beside the block machinery. It exists for
+  structures that resize over their life, and its backend is swappable per
+  manager through the `mm` argument.
+- Alignment requests are honoured for any power of two: the walk aligns the
+  absolute address rather than the offset, so the payload's own 16-byte base
+  does not bound what a caller may ask for. An alignment must still fit a
+  slab's payload, like a size must.
 - The spinlocks busy-wait. Under contention on a shared chain a waiting thread
   burns cycles rather than yielding, which is the right trade for the tiny critical
   section here but is a cost worth naming.
@@ -428,7 +423,7 @@ The memory manager comes down to a handful of commitments.
   align: left,
   table.header([*Aspect*], [*Choice*]),
   [Mechanism], [One primitive --- bump a pointer into a chain of large slabs],
-  [Slab size], [`DESIRED_BLOCK_SIZE` (128 KiB), rounded up to whole pages],
+  [Slab size], [The `mm.block_size` knob (128 KiB by default), rounded up to whole pages],
   [Block table], [Fixed 256 entries, indexed by block id, tracked by a 256-bit bitmap],
   [Arena lifetime], [Whole chain freed at once; no individual free],
   [Immortal lifetime], [One chain that lives until shutdown],

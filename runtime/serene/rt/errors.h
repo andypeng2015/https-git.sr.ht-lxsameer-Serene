@@ -112,14 +112,14 @@ typedef enum srn_error_tag_t {
   /// example), so retrying it unchanged can never succeed.
   INVALID_ARGUMENT,
   /// The channel already has a full ring's worth of operations in flight.
-  /// Transient by construction: it clears as the worker consumes
+  /// Transient by construction, it clears as the worker consumes
   /// completions, so the caller can retry.
   CHANNEL_BUSY,
   UNKNOWN_IO_ERROR,
 } srn_error_tag_t;
 
 /**
- * A runtime error: a tag classifying the failure and a human-readable
+ * A runtime error, a tag classifying the failure and a human-readable
  * message.
  */
 typedef struct srn_error_t {

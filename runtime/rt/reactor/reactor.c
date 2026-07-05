@@ -178,7 +178,7 @@ bool srn_reactor_submit(
   PANIC_IF_NULL(request);
   PANIC_IF(channel >= reactor->nchannels, "reactor: channel id out of range");
 
-  // A clean panic beats what follows otherwise: the backend state is gone
+  // A clean panic beats what follows otherwise, the backend state is gone
   // after shutdown, so the wake below would dereference null.
   PANIC_IF(
     !atomic_load_explicit(&reactor->running, memory_order_acquire),
@@ -189,7 +189,7 @@ bool srn_reactor_submit(
 
   // Admission control. A channel holds at most one ring's worth of ops in
   // flight, counted from submit until the completion is consumed. The cap is
-  // what makes ring overflow impossible: the SQ holds at most the admitted
+  // what makes ring overflow impossible, the SQ holds at most the admitted
   // ops, and the CQ holds at most the admitted ops minus the one being
   // posted, so neither the push below nor the post on the reactor thread can
   // find its ring full. A rejected submit is failed back to the caller as a
@@ -205,7 +205,7 @@ bool srn_reactor_submit(
   // underflowing the counter and breaking quiescence.
   atomic_fetch_add(&reactor->inflight, 1);
 
-  // The SQ is single-producer: the worker that owns this channel.
+  // The SQ is single-producer, the worker that owns this channel.
   PANIC_IF(
     !srn_spsc_ring_push(ch->sq, request),
     "reactor: submission queue full despite admission control; this is a bug"
@@ -310,7 +310,7 @@ static int timer_next_timeout(srn_reactor_t *r) {
 }
 
 /**
- * Fire every timer whose deadline has passed: pop it (in deadline order), post
+ * Fire every timer whose deadline has passed, pop it (in deadline order), post
  * a zero result completion to its channel, and free the entry.
  */
 static void timer_fire_expired(srn_reactor_t *r) {
@@ -349,7 +349,7 @@ static void process_request(srn_reactor_t *r, size_t channel, const srn_reactor_
   case SRN_REACTOR_IO_RECVMSG:
   case SRN_REACTOR_IO_SENDMSG:
   case SRN_REACTOR_IO_POLL:
-    // Descriptor ops go to the backend: it arms the fd and posts the completion
+    // Descriptor ops go to the backend, it arms the fd and posts the completion
     // when it is ready. The backend reports its own failures through a
     // completion, so there is nothing to check here.
     r->backend->submit(r, channel, req);
@@ -397,7 +397,7 @@ void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_
 
   // The ring size is a runtime knob; both rings of every channel use it.
   // Validate the knobs once here, so everything sized from them downstream
-  // (rings, the backend op pool, the reap stack buffers) is sound: a zero
+  // (rings, the backend op pool, the reap stack buffers) is sound, a zero
   // batch is a zero length VLA, and an oversized magnitude wraps the pool
   // arithmetic.
   const size_t ring_mag = reactor->ctx->engine->config.reactor.ring_magnitude;
@@ -432,7 +432,7 @@ void srn_reactor_activate(srn_reactor_t *reactor, size_t nchannels, srn_reactor_
   // spawns.
   reactor->timers = pqmh_make(reactor->ctx, &timer_ctl, 0);
 
-  // Bring the backend up now that nchannels is known: its op pool is sized from
+  // Bring the backend up now that nchannels is known, its op pool is sized from
   // the channel count, so it cannot be initialized before activation.
   srn_error_t *err = reactor->backend->init(reactor);
   PANIC_IF(err != nullptr, err->msg);
