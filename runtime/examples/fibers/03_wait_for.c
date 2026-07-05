@@ -24,8 +24,11 @@
 // once without blocking.
 //
 // A worker fiber computes a value and returns it. A waiter fiber joins on the
-// worker and reads what it produced. The waiter is created first, so it runs
-// and parks before the worker finishes, which is the blocking path.
+// worker and reads what it produced. Both fibers are created with
+// `srn_fiber_make`, which leaves them NEW, so the whole graph is wired
+// before `srn_fiber_schedule` starts anything and creation order carries no
+// meaning. The waiter is scheduled first so it runs and parks before the
+// worker finishes, which is the blocking path.
 
 #include <stdio.h>
 
@@ -60,10 +63,13 @@ int main(void) {
   SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
   srn_context_t *ctx = srn_context_make(engine);
 
-  // Order of creation sets who runs first on one worker. The waiter runs first
-  // and parks, then the worker finishes and wakes it.
-  (void)srn_fiber_make(ctx, sched, waiter, nullptr, 0);
-  worker_fiber = srn_fiber_make(ctx, sched, worker, nullptr, 0);
+  // Nothing runs until scheduled, so the join target can be wired after both
+  // fibers exist. Scheduling order (not creation order) sets who runs first
+  // on one worker, the waiter parks, then the worker finishes and wakes it.
+  srn_fiber_t *waiting = srn_fiber_make(ctx, sched, "waiter", waiter, nullptr, 0);
+  worker_fiber         = srn_fiber_make(ctx, sched, "worker", worker, nullptr, 0);
+  srn_fiber_schedule(waiting);
+  srn_fiber_schedule(worker_fiber);
 
   srn_sched_run(sched, 1);
 

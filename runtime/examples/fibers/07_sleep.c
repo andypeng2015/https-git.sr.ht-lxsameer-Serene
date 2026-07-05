@@ -56,9 +56,9 @@ int main(void) {
   sleeper_args_t a = {"A", 300};
   sleeper_args_t b = {"B", 100};
   sleeper_args_t c = {"C", 200};
-  (void)srn_fiber_make(ctx, sched, sleeper, &a, 0);
-  (void)srn_fiber_make(ctx, sched, sleeper, &b, 0);
-  (void)srn_fiber_make(ctx, sched, sleeper, &c, 0);
+  (void)srn_fiber_spawn(ctx, sleeper, &a);
+  (void)srn_fiber_spawn(ctx, sleeper, &b);
+  (void)srn_fiber_spawn(ctx, sleeper, &c);
 
   // One worker: all three park on their timers, and the run stays alive until
   // the last timer fires -- the reactor keeps it from going quiescent early.

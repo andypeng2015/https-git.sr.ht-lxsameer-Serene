@@ -71,9 +71,9 @@ int main(void) {
 
   // The controller is created first so it reaches the front of the ready queue
   // first and requests the stop before any task is dequeued.
-  (void)srn_fiber_make(ctx, sched, controller, sched, 0);
+  (void)srn_fiber_spawn(ctx, controller, sched);
   for (int i = 0; i < TASK_COUNT; i++) {
-    (void)srn_fiber_make(ctx, sched, task, nullptr, 0);
+    (void)srn_fiber_spawn(ctx, task, nullptr);
   }
 
   // One worker keeps the order deterministic: the controller runs, stops the

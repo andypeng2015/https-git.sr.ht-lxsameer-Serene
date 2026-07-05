@@ -46,7 +46,7 @@ int main(void) {
 
   // Create the fiber. It is registered and made ready, but nothing runs until
   // the scheduler does.
-  srn_fiber_t *fiber = srn_fiber_make(ctx, sched, say_hello, nullptr, 0);
+  srn_fiber_t *fiber = srn_fiber_spawn(ctx, say_hello, nullptr);
 
   // Drive the scheduler on this one thread. It returns once the fiber has run
   // and the ready queue is empty.

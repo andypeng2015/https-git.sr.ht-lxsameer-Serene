@@ -27,8 +27,7 @@ typedef struct srn_error_t srn_error_t;
 typedef struct srn_value_t srn_value_t;
 typedef struct srn_metadata_t srn_metadata_t;
 
-// TODO(lxsameer): Decide how this type supports Unicode, both encodings need reading
-// up first. The decision space, recorded here for that investigation.
+// TODO(lxsameer): Decide how this type supports Unicode.
 //
 // Encoding. Strict UTF-8 keeps every live string valid Unicode by invariant
 // and IO needs no exit checks, ill formed input is rejected or lossily

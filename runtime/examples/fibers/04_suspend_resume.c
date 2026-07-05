@@ -89,8 +89,8 @@ int main(void) {
 
   // The consumer is created first so it runs and parks before the producer
   // fills the slot.
-  (void)srn_fiber_make(ctx, sched, consumer, nullptr, 0);
-  (void)srn_fiber_make(ctx, sched, producer, nullptr, 0);
+  (void)srn_fiber_spawn(ctx, consumer, nullptr);
+  (void)srn_fiber_spawn(ctx, producer, nullptr);
 
   srn_sched_run(sched, 1);
 

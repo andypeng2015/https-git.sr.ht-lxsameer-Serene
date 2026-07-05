@@ -87,7 +87,7 @@ static void test_config_wiring() {
   TEST_CHECK(TYPE(ns) == VError);
 
   // A zero per fiber stack size falls back to the configured default.
-  srn_fiber_t *f = srn_fiber_make(ctx, engine->scheduler, config_wiring_fiber_entry, nullptr, 0);
+  srn_fiber_t *f = srn_fiber_spawn(ctx, config_wiring_fiber_entry, nullptr);
   TEST_ASSERT(f != nullptr);
   TEST_CHECK(srn_fiber_stack_size(f->stack) >= 256U * 1024U);
 
@@ -106,7 +106,7 @@ static void test_runtime_macros() {
   SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
   MAKE_CONTEXT(engine, ctx);
 
-  (void)srn_fiber_make(ctx, sched, config_wiring_fiber_entry, nullptr, 0);
+  (void)srn_fiber_spawn(ctx, config_wiring_fiber_entry, nullptr);
   srn_sched_run(sched, 1);
 
   RELEASE_CONTEXT(ctx);

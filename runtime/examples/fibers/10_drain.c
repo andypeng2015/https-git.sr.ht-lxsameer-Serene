@@ -65,8 +65,8 @@ int main(void) {
   SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
   srn_context_t *ctx = srn_context_make(engine);
 
-  (void)srn_fiber_make(ctx, sched, worker_loop, nullptr, 0);
-  (void)srn_fiber_make(ctx, sched, controller, sched, 0);
+  (void)srn_fiber_spawn(ctx, worker_loop, nullptr);
+  (void)srn_fiber_spawn(ctx, controller, sched);
 
   srn_sched_run(sched, 1);
   printf("run returned; drain converged\n");

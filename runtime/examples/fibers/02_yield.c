@@ -51,7 +51,7 @@ int main(void) {
   srn_context_t *ctx = srn_context_make(engine);
 
   for (long id = 1; id <= 3; id++) {
-    (void)srn_fiber_make(ctx, sched, counter, (void *)(intptr_t)id, 0);
+    (void)srn_fiber_spawn(ctx, counter, (void *)(intptr_t)id);
   }
 
   // One worker, so the turn taking is deterministic and the output interleaves

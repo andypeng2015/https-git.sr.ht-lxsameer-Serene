@@ -371,7 +371,10 @@ void srn_sched_shutdown(srn_scheduler_t *sched) {
   srn_fiber_t *fiber = sched->registry;
   while (fiber != nullptr) {
     srn_fiber_t *next = fiber->reg_next;
-    SCHED_LOG("shutdown reaping unfinished fiber '%s' (suspended with no waker?)", fiber->name);
+    SCHED_LOG(
+      "shutdown reaping unfinished fiber '%s' (never scheduled, or suspended with no waker?)",
+      fiber->name
+    );
     // TODO(lxsameer): Free up the ring here as well
     srn_fiber_stack_free(fiber->stack);
     srn_fiber_on_reap(fiber);
@@ -622,6 +625,21 @@ void srn_sched_enqueue(srn_scheduler_t *sched, srn_fiber_t *fiber) {
 
   fiber->state = SRN_FIBER_READY;
   push_ready(sched, fiber);
+}
+
+void srn_fiber_schedule(srn_fiber_t *fiber) {
+  PANIC_IF_NULL(fiber);
+
+  // The NEW to READY flip admits exactly one scheduler of this fiber, the
+  // same guard ready_fiber uses for SUSPENDED, so a double schedule panics
+  // at the losing call site instead of double enqueuing.
+  srn_fiber_state_t expected = SRN_FIBER_NEW;
+  PANIC_IF(
+    !atomic_compare_exchange_strong(&fiber->state, &expected, SRN_FIBER_READY),
+    "srn_fiber_schedule needs a NEW fiber. A fiber is scheduled exactly once, "
+    "and a suspended one is woken with srn_fiber_ready"
+  );
+  push_ready(srn_fiber_get_scheduler_m(fiber), fiber);
 }
 
 /// Wake a parked fiber by flipping `SUSPENDED` to `READY` and enqueuing it.

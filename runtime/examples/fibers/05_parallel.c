@@ -53,7 +53,7 @@ int main(void) {
 
   atomic_store(&total, 0);
   for (int i = 0; i < FIBER_COUNT; i++) {
-    (void)srn_fiber_make(ctx, sched, increment, nullptr, 0);
+    (void)srn_fiber_spawn(ctx, increment, nullptr);
   }
 
   printf("running %d fibers across %d workers\n", FIBER_COUNT, WORKER_COUNT);

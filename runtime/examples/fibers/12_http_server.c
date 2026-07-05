@@ -92,9 +92,7 @@ static srn_fiber_result_t server(srn_context_t *ctx, void *arg) {
       return nullptr;
     }
 
-    (void)srn_fiber_make(
-      ctx, ctx->engine->scheduler, srn_fiber_web_worker, (void *)(intptr_t)conn.fd, 0
-    );
+    (void)srn_fiber_spawn(ctx, srn_fiber_web_worker, (void *)(intptr_t)conn.fd);
   }
   return nullptr;
 }
@@ -119,7 +117,7 @@ int main(void) {
     .sin_port   = htons(port),
   };
 
-  if (sock < 0 || bind(sock, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(sock, 4) != 0) {
+  if (sock < 0 || bind(sock, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(sock, 128) != 0) {
     perror("listener setup");
     return 1;
   }
@@ -133,7 +131,7 @@ int main(void) {
 
   printf("Running the webserver on 0.0.0.0:%d\n", port);
   server_args_t s = {sock};
-  (void)srn_fiber_make(ctx, sched, server, &s, 0);
+  (void)srn_fiber_spawn(ctx, server, &s);
 
   srn_sched_run(sched, 1);
   close(sock);

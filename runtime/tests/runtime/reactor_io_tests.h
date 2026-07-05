@@ -774,7 +774,7 @@ static void test_io_fiber_read() {
 
   char buf[16]      = {0};
   fiber_io_args_t a = {.fd = sv[0], .buf = buf, .len = sizeof(buf)};
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &a, 0));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_read_entry, &a));
 
   srn_sched_run(sched, 1);
 
@@ -801,7 +801,7 @@ static void test_io_fiber_write() {
 
   char out[]        = "world";
   fiber_io_args_t a = {.fd = sv[0], .buf = out, .len = 5};
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_write_entry, &a, 0));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_write_entry, &a));
 
   srn_sched_run(sched, 1);
 
@@ -841,7 +841,7 @@ static void test_io_fiber_sleep() {
 
   uint64_t delay       = 50ULL * SRN_NS_PER_MS; // 50ms
   fiber_sleep_args_t a = {.duration_ns = delay, .err = nullptr};
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_sleep_entry, &a, 0));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_sleep_entry, &a));
 
   uint64_t before = srn_now_ns();
   srn_sched_run(sched, 1);
@@ -893,7 +893,7 @@ static void test_io_channel_admission() {
   // All fibers submit their sleeps well within the 200ms window, so the
   // channel really holds cap in-flight timers when the extra ones arrive.
   for (size_t i = 0; i < cap + extra; i++) {
-    ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, io_adm_entry, nullptr, 0));
+    ASSERT_NOT_NULL(srn_fiber_spawn(ctx, io_adm_entry, nullptr));
   }
 
   srn_sched_run(sched, 1);
@@ -946,7 +946,7 @@ static void test_io_busy_retry() {
   atomic_store(&io_retry_failed, 0);
 
   for (size_t i = 0; i < n; i++) {
-    ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, io_retry_entry, nullptr, 0));
+    ASSERT_NOT_NULL(srn_fiber_spawn(ctx, io_retry_entry, nullptr));
   }
 
   srn_sched_run(sched, 1);
@@ -982,8 +982,8 @@ static void test_io_fiber_pipe() {
   fiber_io_args_t w  = {.fd = fds[1], .buf = out, .len = n};
   fiber_io_args_t rd = {.fd = fds[0], .buf = in, .len = sizeof(in)};
 
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_write_entry, &w, 0));
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &rd, 0));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_write_entry, &w));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_read_entry, &rd));
 
   srn_sched_run(sched, 1);
 
@@ -1042,8 +1042,8 @@ static void test_io_fiber_drain() {
   fiber_drain_args_t starter = {
     .sched = sched, .duration_ns = 30ULL * SRN_NS_PER_MS, .err = nullptr
   };
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_drain_sleeper, &sleeper, 0));
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_drain_starter, &starter, 0));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_drain_sleeper, &sleeper));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_drain_starter, &starter));
 
   srn_sched_run(sched, 1);
 
@@ -1073,7 +1073,7 @@ static void test_io_fiber_file() {
 
   char buf[16]      = {0};
   fiber_io_args_t a = {.fd = fd, .buf = buf, .len = sizeof(buf)};
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &a, 0));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_read_entry, &a));
 
   srn_sched_run(sched, 1);
 
@@ -1139,8 +1139,8 @@ static void test_io_fiber_accept_connect() {
   fiber_connect_args_t con = {.fd = cli, .to = {.sin_family = AF_INET, .sin_port = port}};
   con.to.sin_addr.s_addr   = htonl(INADDR_LOOPBACK);
 
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_accept_entry, &acc, 0));
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_connect_entry, &con, 0));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_accept_entry, &acc));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_connect_entry, &con));
 
   srn_sched_run(sched, 1);
 
@@ -1207,8 +1207,8 @@ static void test_io_fiber_dgram() {
   s.to.sin_addr.s_addr    = htonl(INADDR_LOOPBACK);
 
   // Receiver first so it is armed before the datagram is sent.
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_recvfrom_entry, &r, 0));
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_sendto_entry, &s, 0));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_recvfrom_entry, &r));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_sendto_entry, &s));
 
   srn_sched_run(sched, 1);
 
@@ -1309,8 +1309,8 @@ static void test_io_fiber_fifo() {
   fiber_io_args_t w  = {.fd = wend.fd, .buf = out, .len = n};
   fiber_io_args_t rd = {.fd = rend.fd, .buf = in, .len = sizeof(in)};
 
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_write_entry, &w, 0));
-  ASSERT_NOT_NULL(srn_fiber_make(ctx, sched, fiber_read_entry, &rd, 0));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_write_entry, &w));
+  ASSERT_NOT_NULL(srn_fiber_spawn(ctx, fiber_read_entry, &rd));
 
   srn_sched_run(sched, 1);
 

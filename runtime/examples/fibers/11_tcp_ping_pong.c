@@ -139,8 +139,8 @@ int main(void) {
 
   server_args_t s = {lst};
   client_args_t c = {a.sin_port};
-  (void)srn_fiber_make(ctx, sched, server, &s, 0);
-  (void)srn_fiber_make(ctx, sched, client, &c, 0);
+  (void)srn_fiber_spawn(ctx, server, &s);
+  (void)srn_fiber_spawn(ctx, client, &c);
 
   srn_sched_run(sched, 1);
   close(lst);

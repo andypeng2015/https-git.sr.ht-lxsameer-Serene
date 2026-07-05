@@ -95,8 +95,8 @@ int main(void) {
   char buf[64]    = {0};
   writer_args_t w = {fds[1], "hello over a pipe"};
   reader_args_t r = {fds[0], buf, sizeof(buf)};
-  (void)srn_fiber_make(ctx, sched, writer, &w, 0);
-  (void)srn_fiber_make(ctx, sched, reader, &r, 0);
+  (void)srn_fiber_spawn(ctx, writer, &w);
+  (void)srn_fiber_spawn(ctx, reader, &r);
 
   srn_sched_run(sched, 1);
 
