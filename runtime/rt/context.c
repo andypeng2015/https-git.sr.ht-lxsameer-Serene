@@ -103,6 +103,13 @@ srn_namespace_t *srn_context_find_namespace(srn_context_t *ctx, const char *name
   PANIC_IF_NULL(ctx);
   PANIC_IF_NULL(name);
   hmap_key_t k = {.data = (void *)name, .len = strlen(name)};
-  return (srn_namespace_t *)hmap_lookup(&ctx->engine->namespaces, &k, nullptr);
+  // Snapshot the map struct under the lock, registration replaces it in the
+  // engine slot and an unsynchronized reader could see a torn root and
+  // length pair. CHAMT nodes are immutable and arena backed, so the walk
+  // itself is safe outside the critical region.
+  srn_spinlock_lock(&ctx->engine->ns_lock);
+  hmap_t namespaces = ctx->engine->namespaces;
+  srn_spinlock_unlock(&ctx->engine->ns_lock);
+  return (srn_namespace_t *)hmap_lookup(&namespaces, &k, nullptr);
 }
 #endif
