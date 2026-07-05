@@ -34,8 +34,6 @@
 
 #include <serene/runtime.h>
 
-static int ok;
-
 #define FIBER_COUNT  1000
 #define WORKER_COUNT 4
 
@@ -46,14 +44,12 @@ static srn_fiber_result_t increment(srn_context_t *ctx, void *arg) {
   (void)arg;
   // The one piece of shared state. An atomic add is safe from any worker.
   atomic_fetch_add(&total, 1);
-  return &ok;
+  return nullptr;
 }
 
 int main(void) {
-  srn_mm_t *mm           = srn_mm_init(nullptr);
-  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx     = srn_context_make(engine);
-  srn_scheduler_t *sched = engine->scheduler;
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   atomic_store(&total, 0);
   for (int i = 0; i < FIBER_COUNT; i++) {
@@ -70,7 +66,6 @@ int main(void) {
   );
 
   srn_context_release(ctx);
-  srn_engine_shutdown(engine);
-  srn_mm_shutdown(mm);
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }

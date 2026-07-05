@@ -824,11 +824,11 @@ typedef struct fiber_sleep_args_t {
 static srn_fiber_result_t fiber_sleep_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   fiber_sleep_args_t *a = (fiber_sleep_args_t *)arg;
-  a->err                = srn_fiber_sleep(a->duration_ns);
+  a->err                = srn_fiber_sleep_ns(a->duration_ns);
   return &fiber_io_done;
 }
 
-// A fiber sleeps via srn_fiber_sleep, it suspends, the reactor's timer keeps
+// A fiber sleeps via srn_fiber_sleep_ns, it suspends, the reactor's timer keeps
 // the worker alive past the point where no fibers are runnable, and the worker
 // resumes the fiber once the deadline passes. The run only returns after the
 // reactor goes idle, so the wall clock has advanced at least the requested
@@ -866,7 +866,7 @@ static atomic_int io_adm_other;
 static srn_fiber_result_t io_adm_entry(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   UNUSED(arg);
-  srn_error_t *e = srn_fiber_sleep(200ULL * SRN_NS_PER_MS);
+  srn_error_t *e = srn_fiber_sleep_ms(200ULL);
   if (e == nullptr) {
     atomic_fetch_add(&io_adm_ok, 1);
   } else if (e->tag == CHANNEL_BUSY) {
@@ -923,7 +923,7 @@ static srn_fiber_result_t io_retry_entry(srn_context_t *ctx, void *arg) {
   UNUSED(arg);
 
   srn_error_t *e;
-  SRN_WITH_RETRY(e, { e = srn_fiber_sleep(20ULL * SRN_NS_PER_MS); });
+  SRN_WITH_RETRY(e, { e = srn_fiber_sleep_ms(20ULL); });
 
   if (e == nullptr) {
     atomic_fetch_add(&io_retry_ok, 1);
@@ -1009,7 +1009,7 @@ typedef struct fiber_drain_args_t {
 static srn_fiber_result_t fiber_drain_sleeper(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   fiber_drain_args_t *a = (fiber_drain_args_t *)arg;
-  a->err                = srn_fiber_sleep(a->duration_ns);
+  a->err                = srn_fiber_sleep_ns(a->duration_ns);
   return &fiber_io_done;
 }
 
@@ -1020,7 +1020,7 @@ static srn_fiber_result_t fiber_drain_starter(srn_context_t *ctx, void *arg) {
   UNUSED(ctx);
   fiber_drain_args_t *a = (fiber_drain_args_t *)arg;
   srn_sched_drain(a->sched);
-  a->err = srn_fiber_sleep(a->duration_ns);
+  a->err = srn_fiber_sleep_ns(a->duration_ns);
   return &fiber_io_done;
 }
 

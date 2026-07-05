@@ -151,7 +151,7 @@ Ready-to-copy templates for **Make**, **Meson**, and **CMake** live in
   reactor owns the rings. Platform backends realise the contract: **epoll** on
   Linux today, with io_uring/kqueue/IOCP planned.
 - `fiber/io.h` — the fiber-facing IO surface: suspending calls (`srn_fiber_read`,
-  `srn_fiber_write`, `srn_fiber_sleep`, `srn_fiber_accept`, `srn_fiber_connect`,
+  `srn_fiber_write`, `srn_fiber_sleep` (family), `srn_fiber_accept`, `srn_fiber_connect`,
   and the send/recv family) plus non-suspending helpers (`srn_fiber_socket`,
   `bind`, `listen`, `open`, ...). A suspending call reads like a blocking one but
   suspends only the calling fiber; its worker keeps running others, and the fiber

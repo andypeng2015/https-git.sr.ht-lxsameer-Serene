@@ -371,10 +371,7 @@ void srn_sched_shutdown(srn_scheduler_t *sched) {
   srn_fiber_t *fiber = sched->registry;
   while (fiber != nullptr) {
     srn_fiber_t *next = fiber->reg_next;
-    SCHED_LOG(
-      "shutdown reaping unfinished fiber '%s' (suspended with no waker?)",
-      fiber->name != nullptr ? fiber->name : "<unnamed>"
-    );
+    SCHED_LOG("shutdown reaping unfinished fiber '%s' (suspended with no waker?)", fiber->name);
     // TODO(lxsameer): Free up the ring here as well
     srn_fiber_stack_free(fiber->stack);
     srn_fiber_on_reap(fiber);

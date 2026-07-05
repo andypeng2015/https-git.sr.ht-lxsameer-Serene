@@ -18,7 +18,7 @@
 
 // Example 07 -- sleeping without blocking the worker.
 //
-// srn_fiber_sleep parks the calling fiber for a duration and lets its worker run
+// srn_fiber_sleep_ms parks the calling fiber for a duration and lets its worker run
 // other fibers meanwhile. The reactor holds a timer per sleeper and wakes it
 // once its deadline passes. This is also why running out of runnable fibers no
 // longer ends a run: the reactor keeps it alive while any timer (or IO) is
@@ -32,15 +32,8 @@
 #include <stdint.h>
 #include <stdio.h>
 
-#include <serene/rt/context.h>
-#include <serene/rt/engine.h>
-#include <serene/rt/fiber.h>
 #include <serene/rt/fiber/io.h>
-#include <serene/rt/mm/interface.h>
-
-static int ok;
-
-#define MS (1000ULL * 1000ULL) // nanoseconds in a millisecond
+#include <serene/runtime.h>
 
 typedef struct {
   const char *name;
@@ -51,16 +44,14 @@ static srn_fiber_result_t sleeper(srn_context_t *ctx, void *arg) {
   (void)ctx;
   sleeper_args_t *a = arg;
   printf("%s: sleeping %llu ms\n", a->name, (unsigned long long)a->ms);
-  srn_error_t *err = srn_fiber_sleep(a->ms * MS);
+  srn_error_t *err = srn_fiber_sleep_ms(a->ms);
   printf("%s: woke up (%s)\n", a->name, err == nullptr ? "ok" : err->msg);
-  return &ok;
+  return nullptr;
 }
 
 int main(void) {
-  srn_mm_t *mm           = srn_mm_init(nullptr);
-  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx     = srn_context_make(engine);
-  srn_scheduler_t *sched = engine->scheduler;
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   sleeper_args_t a = {"A", 300};
   sleeper_args_t b = {"B", 100};
@@ -74,8 +65,7 @@ int main(void) {
   srn_sched_run(sched, 1);
   printf("all sleepers done\n");
 
-  srn_engine_shutdown(engine);
   srn_context_release(ctx);
-  srn_mm_shutdown(mm);
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }

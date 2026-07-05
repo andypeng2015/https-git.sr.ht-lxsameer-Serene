@@ -31,8 +31,8 @@
 
 #include <serene/runtime.h>
 
-// The worker reports a real result, so this example reads an actual payload out
-// of the returned value rather than a bare sentinel.
+// The worker reports a real result, so this example reads an actual payload
+// out of the returned value.
 static int answer;
 
 // Filled in main before the run, so the waiter knows which fiber to join.
@@ -53,14 +53,12 @@ static srn_fiber_result_t waiter(srn_context_t *ctx, void *arg) {
   printf(
     "waiter: worker produced %s\n", result == &answer ? "the expected value" : "an unexpected value"
   );
-  return &answer;
+  return nullptr;
 }
 
 int main(void) {
-  srn_mm_t *mm           = srn_mm_init(nullptr);
-  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx     = srn_context_make(engine);
-  srn_scheduler_t *sched = engine->scheduler;
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   // Order of creation sets who runs first on one worker. The waiter runs first
   // and parks, then the worker finishes and wakes it.
@@ -70,7 +68,6 @@ int main(void) {
   srn_sched_run(sched, 1);
 
   srn_context_release(ctx);
-  srn_engine_shutdown(engine);
-  srn_mm_shutdown(mm);
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }

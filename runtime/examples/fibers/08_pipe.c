@@ -34,13 +34,8 @@
 #include <string.h>
 #include <unistd.h>
 
-#include <serene/rt/context.h>
-#include <serene/rt/engine.h>
-#include <serene/rt/fiber.h>
 #include <serene/rt/fiber/io.h>
-#include <serene/rt/mm/interface.h>
-
-static int ok;
+#include <serene/runtime.h>
 
 typedef struct {
   int fd;
@@ -68,7 +63,7 @@ static srn_fiber_result_t writer(srn_context_t *ctx, void *arg) {
     printf("writer: wrote %zu bytes\n", r.count);
   }
   close(w->fd); // signals EOF to the reader once the bytes are drained
-  return &ok;
+  return nullptr;
 }
 
 static srn_fiber_result_t reader(srn_context_t *ctx, void *arg) {
@@ -82,14 +77,12 @@ static srn_fiber_result_t reader(srn_context_t *ctx, void *arg) {
     printf("reader: read %zu bytes: \"%s\"\n", r.count, rd->buf);
   }
   close(rd->fd);
-  return &ok;
+  return nullptr;
 }
 
 int main(void) {
-  srn_mm_t *mm           = srn_mm_init(nullptr);
-  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx     = srn_context_make(engine);
-  srn_scheduler_t *sched = engine->scheduler;
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   int fds[2];
   if (pipe(fds) != 0) {
@@ -107,8 +100,7 @@ int main(void) {
 
   srn_sched_run(sched, 1);
 
-  srn_engine_shutdown(engine);
   srn_context_release(ctx);
-  srn_mm_shutdown(mm);
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }

@@ -155,7 +155,28 @@ srn_io_size_result_t srn_fiber_write(int fd, const void *buf, size_t len, int64_
  * worker run other fibers meanwhile. Returns null on a normal wake, or the
  * CANCELED error if the sleep was cut short by a scheduler wind down.
  */
-srn_error_t *srn_fiber_sleep(uint64_t duration_ns);
+srn_error_t *srn_fiber_sleep_ns(uint64_t duration_ns);
+
+/**
+ * Suspend the calling fiber for at least `duration_us` microseconds, letting its
+ * worker run other fibers meanwhile. Returns null on a normal wake, or the
+ * CANCELED error if the sleep was cut short by a scheduler wind down.
+ */
+srn_error_t *srn_fiber_sleep_us(uint64_t duration_us);
+
+/**
+ * Suspend the calling fiber for at least `duration_ms` miliseconds, letting its
+ * worker run other fibers meanwhile. Returns null on a normal wake, or the
+ * CANCELED error if the sleep was cut short by a scheduler wind down.
+ */
+srn_error_t *srn_fiber_sleep_ms(uint64_t duration_ms);
+
+/**
+ * Suspend the calling fiber for at least `duration` seconds, letting its
+ * worker run other fibers meanwhile. Returns null on a normal wake, or the
+ * CANCELED error if the sleep was cut short by a scheduler wind down.
+ */
+srn_error_t *srn_fiber_sleep(uint64_t duration);
 
 /**
  * Accept a pending connection on the listening socket `fd`, suspending the

@@ -19,9 +19,9 @@
 // Example 04 -- suspend and resume, the building block for blocking.
 //
 // `srn_fiber_yield` keeps a fiber runnable. `srn_fiber_suspend` parks it off
-// every queue until some party calls `srn_fiber_ready` on it. This is the seam
-// a lock, a channel, or an IO reactor uses to block a fiber on an event and
-// wake it when the event arrives.
+// every queue until some party calls `srn_fiber_ready` on it. This is the
+// mechanism a lock, a channel, or an IO reactor uses to block a fiber on an
+// event and wake it when the event arrives.
 //
 // Suspending is race free by construction. The fiber switches off its stack
 // FIRST, and only then does the scheduler run the commit callback on its own
@@ -36,12 +36,7 @@
 
 #include <stdio.h>
 
-#include "serene/rt/context.h"
-#include "serene/rt/engine.h"
-#include "serene/rt/fiber.h"
-#include "serene/rt/mm/interface.h"
-
-static int ok;
+#include <serene/runtime.h>
 
 typedef struct {
   int value;
@@ -70,7 +65,7 @@ static srn_fiber_result_t consumer(srn_context_t *ctx, void *arg) {
   printf("consumer: waiting for a value\n");
   srn_fiber_suspend(park_on_empty, &mailbox);
   printf("consumer: received %d\n", mailbox.value);
-  return &ok;
+  return nullptr;
 }
 
 static srn_fiber_result_t producer(srn_context_t *ctx, void *arg) {
@@ -85,14 +80,12 @@ static srn_fiber_result_t producer(srn_context_t *ctx, void *arg) {
     mailbox.waiter = nullptr;
     srn_fiber_ready(w);
   }
-  return &ok;
+  return nullptr;
 }
 
 int main(void) {
-  srn_mm_t *mm           = srn_mm_init(nullptr);
-  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx     = srn_context_make(engine);
-  srn_scheduler_t *sched = engine->scheduler;
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   // The consumer is created first so it runs and parks before the producer
   // fills the slot.
@@ -102,7 +95,6 @@ int main(void) {
   srn_sched_run(sched, 1);
 
   srn_context_release(ctx);
-  srn_engine_shutdown(engine);
-  srn_mm_shutdown(mm);
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }

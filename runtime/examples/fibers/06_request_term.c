@@ -23,8 +23,11 @@
 // notices the request at the top of its loop and stops once the fiber it is
 // running yields or finishes, so a fiber is never cut off mid step. Work still
 // queued is left unrun, and its stacks are reclaimed at shutdown through the
-// scheduler's registry. The call is safe from any thread, which is what makes
-// it usable from a signal handler reacting to Ctrl-C or SIGTERM.
+// scheduler's registry. The call is safe from any thread but NOT from a
+// signal handler, it takes the scheduler mutex and signals its condition
+// variable. A Ctrl-C or SIGTERM shutdown routes the signal into ordinary
+// thread context first (a thread in sigwait, or a signalfd registered with
+// the reactor) and stops from there.
 //
 // A controller fiber runs first and requests termination, then returns
 // normally. It is the slice in flight, and termination lets it finish cleanly.
@@ -38,8 +41,6 @@
 
 #include <serene/runtime.h>
 
-static int ok;
-
 #define TASK_COUNT 16
 
 static atomic_int tasks_ran;
@@ -48,7 +49,7 @@ static srn_fiber_result_t task(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
   atomic_fetch_add(&tasks_ran, 1);
-  return &ok;
+  return nullptr;
 }
 
 static srn_fiber_result_t controller(srn_context_t *ctx, void *arg) {
@@ -59,14 +60,12 @@ static srn_fiber_result_t controller(srn_context_t *ctx, void *arg) {
   printf("controller: stopping the scheduler before the tasks run\n");
   srn_sched_stop(sched);
   // Returning normally is the clean boundary the worker stops on.
-  return &ok;
+  return nullptr;
 }
 
 int main(void) {
-  srn_mm_t *mm           = srn_mm_init(nullptr);
-  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx     = srn_context_make(engine);
-  srn_scheduler_t *sched = engine->scheduler;
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   atomic_store(&tasks_ran, 0);
 
@@ -88,12 +87,9 @@ int main(void) {
 
   // Teardown order matters once a run stops with work still queued. The unrun
   // tasks are still on the scheduler's registry, yet their fiber structs live
-  // in this context's blocks. srn_engine_shutdown reaps the scheduler, walking
-  // that registry, so it has to run before the context that owns those structs
-  // is released. The examples that drain every fiber leave an empty registry,
-  // so the order does not matter for them.
-  srn_engine_shutdown(engine);
-  srn_context_release(ctx);
-  srn_mm_shutdown(mm);
+  // in this context's blocks, so the context must not be released while they
+  // are unreaped. SERENE_RUNTIME_SHUTDOWN reaps the scheduler first and the
+  // memory manager then reclaims every context chain, this one included.
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }

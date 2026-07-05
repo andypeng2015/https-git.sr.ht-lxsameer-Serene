@@ -39,6 +39,7 @@ if host_machine.system() == 'linux'
     '09_tcp_echo',
     '10_drain',
     '11_tcp_ping_pong',
+    '12_http_server',
   ]
 endif
 

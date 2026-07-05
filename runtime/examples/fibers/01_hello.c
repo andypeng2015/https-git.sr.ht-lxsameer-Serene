@@ -19,27 +19,23 @@
 // Example 01 -- hello fiber.
 //
 // The smallest complete fiber program. It shows the bootstrap every other
-// example repeats: build a memory manager, an engine, and a context, reach the
-// scheduler the engine already created, spawn one fiber, then run the scheduler
-// until the work drains.
+// example repeats. One macro brings up the memory manager and the engine and
+// binds the scheduler the engine already created, then the program makes a
+// context, spawns one fiber, and runs the scheduler until the work drains.
 //
 // A fiber's entry has the shape `srn_fiber_result_t (srn_context_t *, void *)`.
-// It returns a non-null result. The launcher rejects a null result, so a fiber
-// with nothing to report returns the address of a shared sentinel.
+// The return value is type erased and lands on the fiber's `result` field. A
+// null result is legal, the natural value for a fiber run for its effects.
 
 #include <stdio.h>
 
 #include <serene/runtime.h>
 
-// A fiber result has to be non-null. This sentinel stands in for a fiber that
-// produces no meaningful value.
-static int ok;
-
 static srn_fiber_result_t say_hello(srn_context_t *ctx, void *arg) {
   (void)ctx;
   (void)arg;
   printf("hello from a fiber\n");
-  return &ok;
+  return nullptr;
 }
 
 int main(void) {

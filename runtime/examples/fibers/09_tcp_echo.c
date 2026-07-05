@@ -37,13 +37,8 @@
 #include <sys/socket.h>
 #include <unistd.h>
 
-#include <serene/rt/context.h>
-#include <serene/rt/engine.h>
-#include <serene/rt/fiber.h>
 #include <serene/rt/fiber/io.h>
-#include <serene/rt/mm/interface.h>
-
-static int ok;
+#include <serene/runtime.h>
 
 typedef struct {
   int listener;
@@ -64,7 +59,7 @@ static srn_fiber_result_t server(srn_context_t *ctx, void *arg) {
   srn_io_accept_result_t a = srn_fiber_accept(s->listener, nullptr, 0);
   if (HAS_ERROR(a)) {
     printf("server: accept failed: %s\n", a.maybe_error->msg);
-    return &ok;
+    return nullptr;
   }
   int conn               = a.fd;
   char buf[64]           = {0};
@@ -76,7 +71,7 @@ static srn_fiber_result_t server(srn_context_t *ctx, void *arg) {
     (void)srn_fiber_write(conn, buf, r.count, -1);
   }
   close(conn);
-  return &ok;
+  return nullptr;
 }
 
 static srn_fiber_result_t client(srn_context_t *ctx, void *arg) {
@@ -85,7 +80,7 @@ static srn_fiber_result_t client(srn_context_t *ctx, void *arg) {
   int fd           = socket(AF_INET, SOCK_STREAM, 0);
   if (fd < 0) {
     perror("socket");
-    return &ok;
+    return nullptr;
   }
   set_nonblock(fd);
 
@@ -96,7 +91,7 @@ static srn_fiber_result_t client(srn_context_t *ctx, void *arg) {
   if (err != nullptr) {
     printf("client: connect failed: %s\n", err->msg);
     close(fd);
-    return &ok;
+    return nullptr;
   }
 
   const char *msg = "ping";
@@ -109,14 +104,12 @@ static srn_fiber_result_t client(srn_context_t *ctx, void *arg) {
   }
   printf("client: sent \"%s\", got back \"%s\"\n", msg, buf);
   close(fd);
-  return &ok;
+  return nullptr;
 }
 
 int main(void) {
-  srn_mm_t *mm           = srn_mm_init(nullptr);
-  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx     = srn_context_make(engine);
-  srn_scheduler_t *sched = engine->scheduler;
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   int lst              = socket(AF_INET, SOCK_STREAM, 0);
   struct sockaddr_in a = {.sin_family = AF_INET};
@@ -140,8 +133,7 @@ int main(void) {
   srn_sched_run(sched, 1);
   close(lst);
 
-  srn_engine_shutdown(engine);
   srn_context_release(ctx);
-  srn_mm_shutdown(mm);
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }

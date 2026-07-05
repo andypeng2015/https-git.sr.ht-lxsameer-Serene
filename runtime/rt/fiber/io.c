@@ -53,6 +53,10 @@
 #  error "io.c needs to be patched to support this platform"
 #endif
 
+#define MICROSEC 1000ULL
+#define MILLISEC 1000ULL * MICROSEC
+#define SEC      1000ULL * MILLISEC
+
 /**
  * Lives on the suspended fiber's stack; the worker fills it from the completion
  * and the fiber reads it on resume. It mirrors the completion's payload minus
@@ -244,7 +248,7 @@ bool srn_fiber_io_retry(srn_error_t *e) {
   return true;
 }
 
-srn_error_t *srn_fiber_sleep(uint64_t duration_ns) {
+srn_error_t *srn_fiber_sleep_ns(uint64_t duration_ns) {
   uint64_t now = srn_now_ns();
 
   // Saturate instead of wrapping, an absurd duration means "sleep past any
@@ -257,6 +261,25 @@ srn_error_t *srn_fiber_sleep(uint64_t duration_ns) {
   };
   return io_wait(req).maybe_error;
 }
+
+/**
+ * Convert a coarser duration to nanoseconds, saturating instead of wrapping.
+ * A wrapped product would turn an absurdly long sleep into a short one,
+ * srn_fiber_sleep_ns saturates its deadline for the same reason.
+ */
+static uint64_t to_ns(uint64_t duration, uint64_t ns_per_unit) {
+  return duration > UINT64_MAX / ns_per_unit ? UINT64_MAX : duration * ns_per_unit;
+}
+
+srn_error_t *srn_fiber_sleep_us(uint64_t duration_us) {
+  return srn_fiber_sleep_ns(to_ns(duration_us, MICROSEC));
+}
+
+srn_error_t *srn_fiber_sleep_ms(uint64_t duration_ms) {
+  return srn_fiber_sleep_ns(to_ns(duration_ms, MILLISEC));
+}
+
+srn_error_t *srn_fiber_sleep(uint64_t duration) { return srn_fiber_sleep_ns(to_ns(duration, SEC)); }
 
 srn_io_size_result_t srn_fiber_read(int fd, void *buf, size_t len, int64_t offset) {
   srn_reactor_io_request_t req = {

@@ -32,8 +32,6 @@
 
 #include <serene/runtime.h>
 
-static int ok;
-
 static srn_fiber_result_t counter(srn_context_t *ctx, void *arg) {
   (void)ctx;
   // The argument carries the fiber's label, passed as a small integer.
@@ -45,14 +43,12 @@ static srn_fiber_result_t counter(srn_context_t *ctx, void *arg) {
     srn_fiber_yield();
   }
   printf("fiber %ld: done\n", id);
-  return &ok;
+  return nullptr;
 }
 
 int main(void) {
-  srn_mm_t *mm           = srn_mm_init(nullptr);
-  srn_engine_t *engine   = srn_engine_make(mm, nullptr);
-  srn_context_t *ctx     = srn_context_make(engine);
-  srn_scheduler_t *sched = engine->scheduler;
+  SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
+  srn_context_t *ctx = srn_context_make(engine);
 
   for (long id = 1; id <= 3; id++) {
     (void)srn_fiber_make(ctx, sched, counter, (void *)(intptr_t)id, 0);
@@ -63,7 +59,6 @@ int main(void) {
   srn_sched_run(sched, 1);
 
   srn_context_release(ctx);
-  srn_engine_shutdown(engine);
-  srn_mm_shutdown(mm);
+  SERENE_RUNTIME_SHUTDOWN(engine);
   return 0;
 }
