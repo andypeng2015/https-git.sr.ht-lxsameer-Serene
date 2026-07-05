@@ -100,6 +100,11 @@
  */
 #define SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN 4096U
 
+/**
+ * Deepest value nesting the recursive value protocols accept.
+ */
+#define SRN_CONFIG_DEFAULT_MAX_VALUE_DEPTH 512U
+
 // -----------------------------------------------------------------------------
 // Memory-manager knobs
 // -----------------------------------------------------------------------------
@@ -157,6 +162,15 @@ typedef struct srn_limits_config_t {
 
   /// Longest namespace name accepted, in bytes.
   size_t ns_name_max_len;
+
+  // TODO: Enforce this limit. Print, eq, and hash recurse one C stack frame
+  // per nesting level, so a deep value overflows a fixed size fiber stack.
+  // Thread a countdown through the three walks, print elides deeper
+  // structure, eq and hash report a resource error. An iterative rewrite
+  // with heap worklists removes the limit entirely and is the long term
+  // shape.
+  /// Deepest value nesting print, eq, and hash accept.
+  size_t max_value_depth;
 } srn_limits_config_t;
 
 // -----------------------------------------------------------------------------
@@ -219,6 +233,7 @@ void srn_config_validate(const srn_configuration_t *config);
       },                                                                     \
     .limits = {                                                              \
       .string_max_len  = SRN_CONFIG_DEFAULT_STRING_MAX_LEN,                  \
-      .ns_name_max_len = SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN                  \
+      .ns_name_max_len = SRN_CONFIG_DEFAULT_NS_NAME_MAX_LEN,                 \
+      .max_value_depth = SRN_CONFIG_DEFAULT_MAX_VALUE_DEPTH                  \
     }                                                                        \
   })
