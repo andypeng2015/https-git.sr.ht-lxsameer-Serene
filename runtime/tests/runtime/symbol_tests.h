@@ -27,7 +27,7 @@
 
 #define SYMBOL_TESTS(X)                                                                \
   X("symbol::make", test_symbol_make), X("symbol::intern_symbol", test_symbol_intern), \
-    X("symbol::gensym", test_gensym)
+    X("symbol::gensym", test_gensym), X("symbol::gensym_freshness", test_gensym_freshness)
 
 static void test_symbol_make() {
   MAKE_ENGINE(mm, engine);
@@ -95,6 +95,35 @@ static void test_gensym() {
 
   TEST_CHECK(srn_string_eq(AS_SYMBOL(sym1)->name, AS_STRING(sym1_name)));
   TEST_CHECK(srn_string_eq(AS_SYMBOL(sym2)->name, AS_STRING(sym2_name)));
+
+  RELEASE_CONTEXT(ctx);
+  SHUTDOWN_ENGINE(mm, engine);
+}
+
+// A generated symbol must be fresh. The spelling is readable text, so a user
+// symbol can occupy the name the next id would produce, and the generator
+// has to move to a new id instead of returning the occupant.
+static void test_gensym_freshness() {
+  MAKE_ENGINE(mm, engine);
+  MAKE_CONTEXT(engine, ctx);
+
+  srn_value_t *name = srn_string_make(ctx, &absurd_metadata, "serene.tests");
+  srn_value_t *ns   = srn_namespace_make(ctx, &absurd_metadata, AS_STRING(name));
+
+  // Occupy the exact spelling the next generated symbol would take. The
+  // namespace consumed id 100, so the next object id is 101 (the counter
+  // behavior symbol::gensym pins).
+  srn_value_t *taken    = srn_string_make(ctx, &absurd_metadata, "gensym_101");
+  srn_value_t *user_sym = srn_symbol_intern(ctx, &absurd_metadata, AS_NS(ns), AS_STRING(taken));
+  TEST_CHECK(IS_A(user_sym, VSymbol));
+
+  srn_value_t *g = srn_symbol_gen(ctx, &absurd_metadata, AS_NS(ns), nullptr);
+  TEST_CHECK(IS_A(g, VSymbol));
+
+  // Not the occupant, not its spelling, and interned alongside it.
+  TEST_CHECK(g != user_sym);
+  TEST_CHECK(!srn_string_eq(AS_SYMBOL(g)->name, AS_STRING(taken)));
+  TEST_CHECK(AS_NS(ns)->sym_table.len == 2);
 
   RELEASE_CONTEXT(ctx);
   SHUTDOWN_ENGINE(mm, engine);

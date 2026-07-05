@@ -80,19 +80,42 @@ srn_value_t *srn_symbol_intern(
 srn_value_t *srn_symbol_gen(
   srn_context_t *ctx, srn_metadata_t *metadata, srn_namespace_t *ns, srn_string_t *optional_name
 ) {
-  // We don't use the optional name for now
+  // TODO(lxsameer): Fold the optional name into the generated spelling.
   UNUSED(optional_name);
   PANIC_IF_NULL(ctx);
-  srn_object_id_t id = srn_allocate_object_id(ctx->engine);
+  PANIC_IF_NULL(ns);
 
-  // Calculate the length
-  int len = snprintf(nullptr, 0, "gensym_%" PRIu64, id);
-  PANIC_IF(len < 0, "This should never happen!");
+  // A generated symbol must be fresh, a symbol nothing else already names.
+  // The spelling is readable text, so a user symbol can occupy it. When the
+  // name is taken, a new id gives a new name to try. The lock covers the
+  // lookup and the insert, the pairing srn_symbol_intern relies on too.
+  for (;;) {
+    srn_object_id_t id = srn_allocate_object_id(ctx->engine);
 
-  // Including the null terminator
-  char *name = srn_allocate(ctx, len + 1, alignof(char));
-  (void)snprintf(name, len + 1, "gensym_%" PRIu64, id);
+    // Calculate the length
+    int len = snprintf(nullptr, 0, "gensym_%" PRIu64, id);
+    PANIC_IF(len < 0, "This should never happen!");
 
-  srn_value_t *sym_name = srn_string_make(ctx, metadata, name);
-  return srn_symbol_intern(ctx, metadata, ns, AS_STRING(sym_name));
+    // Including the null terminator
+    char *name = srn_allocate(ctx, len + 1, alignof(char));
+    (void)snprintf(name, len + 1, "gensym_%" PRIu64, id);
+
+    srn_value_t *sym_name = srn_string_make(ctx, metadata, name);
+    hmap_key_t k = {.data = &AS_STRING(sym_name)->buffer, .len = AS_STRING(sym_name)->size};
+
+    srn_spinlock_lock(&ns->sym_table_lock);
+    if (hmap_lookup(&ns->sym_table, &k, nullptr) != nullptr) {
+      srn_spinlock_unlock(&ns->sym_table_lock);
+      continue;
+    }
+
+    // The table retains the symbol for the namespace's lifetime, so the
+    // value and its name copy are allocated through the namespace's root
+    // context, not the generating caller's transient one.
+    srn_value_t *sym = srn_symbol_make(ns->root_context, metadata, ns, AS_STRING(sym_name));
+
+    ns->sym_table = hmap_insert(&ns->sym_table, &k, (void *)sym);
+    srn_spinlock_unlock(&ns->sym_table_lock);
+    return sym;
+  }
 }

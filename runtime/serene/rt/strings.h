@@ -27,6 +27,37 @@ typedef struct srn_error_t srn_error_t;
 typedef struct srn_value_t srn_value_t;
 typedef struct srn_metadata_t srn_metadata_t;
 
+// TODO(lxsameer): Decide how this type supports Unicode, both encodings need reading
+// up first. The decision space, recorded here for that investigation.
+//
+// Encoding. Strict UTF-8 keeps every live string valid Unicode by invariant
+// and IO needs no exit checks, ill formed input is rejected or lossily
+// converted at entry. WTF-8 is UTF-8 plus unpaired surrogates and exists to
+// round trip ill formed UTF-16 (Windows paths, JS strings), the cost is a
+// sanitize or reject step at every IO boundary. A third shape is two types,
+// strict UTF-8 for language strings plus a separate OS string type for FFI
+// with explicit conversions (the Rust String/OsString split).
+//
+// Validation. Validate at construction (srn_string_make and the reader)
+// returning error values, so validity is an invariant of the type and
+// nothing downstream revalidates. Trusting pre validated input instead is
+// what makes the vendored utf8.h dangerous.
+//
+// Length. Bytes stay the primitive. The user facing length can be bytes
+// only, or bytes plus a code point count cached during the validation pass
+// (O(1) length, iteration instead of integer indexing), or grapheme
+// clusters, which need Unicode segmentation tables and belong in a library
+// rather than the runtime.
+//
+// Implementation. A strict validator and decoder is roughly fifty lines as
+// a DFA (Hoehrmann's design is the standard reference), total and
+// allocation free. utf8proc only earns its place if normalization, case
+// folding, or grapheme segmentation move into the runtime.
+//
+// Symbol identity. Precomposed and combining spellings of the same text are
+// different byte sequences, so byte identity interning treats them as two
+// symbols. Normalizing identifiers at read time fixes that at the price of
+// normalization tables in the reader. Whichever wins belongs in the spec.
 typedef struct srn_string_t {
   /// Size of the buffer
   size_t size;
