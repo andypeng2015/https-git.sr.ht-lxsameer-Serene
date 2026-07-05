@@ -136,14 +136,42 @@ void srn_fiber_on_reap(srn_fiber_t *fiber) {
 #endif
 }
 
+#if SRN_ASAN
+/**
+ * Entry of the throwaway fiber srn_fiber_init_thread runs once per thread.
+ * srn_fiber_on_entry makes ASan report the stack this fiber was started
+ * from, the loop's own stack, and records its bounds on the loop fiber.
+ */
+static void stack_bounds_probe(void *loop_ptr) {
+  srn_fiber_t *loop = loop_ptr;
+  srn_fiber_on_entry(loop);
+  srn_fiber_switch_final(loop);
+}
+#endif
+
 void srn_fiber_init_thread(srn_fiber_t *f) {
-  // Represent the calling thread as the running fiber. Its stack bounds are not
-  // queried here (there is no portable way). Under the sanitizer the first
-  // fiber's srn_fiber_on_entry records them. The saved context (fiber_ctx)
-  // stays empty, and the first switch away from the thread fills it.
+  // Represent the calling thread as the running fiber. The saved context
+  // (fiber_ctx) stays empty, and the first switch away from the thread fills
+  // it.
   memset(f, 0, sizeof(*f));
   f->state = SRN_FIBER_RUNNING;
   f->name  = "thread";
+#if SRN_ASAN
+  // ASan needs this loop's stack bounds on every switch back to it, and a
+  // worker that only ever resumes stolen fibers never launches a fresh
+  // fiber, so srn_fiber_on_entry would never report them. Run a throwaway
+  // fiber once, its entry records the bounds through the same protocol
+  // every real fiber uses. The probe finishes before the switch back, so
+  // srn_fiber_switch_final already has real bounds to announce.
+  srn_fiber_t probe;
+  memset(&probe, 0, sizeof(probe));
+  probe.state = SRN_FIBER_READY;
+  probe.name  = "stack-bounds-probe";
+  probe.stack = srn_fiber_stack_alloc(1); // rounds up to one page plus guard
+  srn_fiber_ctx_make(&probe.fiber_ctx, probe.stack, stack_bounds_probe, f);
+  srn_fiber_switch(f, &probe);
+  srn_fiber_stack_free(probe.stack);
+#endif
 #if SRN_TSAN
   // The loop fiber stands in for this OS thread, so it takes the thread's own
   // current TSan fiber rather than a freshly created one.

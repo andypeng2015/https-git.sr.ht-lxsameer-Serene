@@ -23,22 +23,46 @@
 
 #include "base.h"
 #include "serene/rt/fiber.h"
+#include "serene/rt/mm/interface.h"
 
-#define FIBER_TESTS(X)                                                                 \
-  X("fiber::types", test_fiber_types), X("fiber::switch", test_fiber_switch),          \
-    X("fiber::stack", test_fiber_stack), X("fiber::sched::run", test_fiber_sched_run), \
-    X("fiber::sched::yield", test_fiber_sched_yield),                                  \
-    X("fiber::sched::yield_round_robin", test_fiber_sched_yield_round_robin),          \
-    X("fiber::sched::suspend", test_fiber_sched_suspend),                              \
-    X("fiber::sched::park_abort", test_fiber_sched_park_abort),                        \
-    X("fiber::sched::registry", test_fiber_sched_registry),                            \
-    X("fiber::sched::double_wake", test_fiber_sched_double_wake),                      \
-    X("fiber::sched::wait_for", test_fiber_sched_wait_for),                            \
-    X("fiber::sched::wait_for_done", test_fiber_sched_wait_for_done),                  \
-    X("fiber::sched::wait_for_many", test_fiber_sched_wait_for_many),                  \
-    X("fiber::sched::mt_run", test_fiber_sched_mt_run),                                \
-    X("fiber::sched::mt_yield", test_fiber_sched_mt_yield),                            \
+#define FIBER_TESTS(X)                                                        \
+  X("fiber::types", test_fiber_types), X("fiber::switch", test_fiber_switch), \
+    X("fiber::stack", test_fiber_stack),                                      \
+    X("fiber::thread_stack_bounds", test_fiber_thread_stack_bounds),          \
+    X("fiber::sched::run", test_fiber_sched_run),                             \
+    X("fiber::sched::yield", test_fiber_sched_yield),                         \
+    X("fiber::sched::yield_round_robin", test_fiber_sched_yield_round_robin), \
+    X("fiber::sched::suspend", test_fiber_sched_suspend),                     \
+    X("fiber::sched::park_abort", test_fiber_sched_park_abort),               \
+    X("fiber::sched::registry", test_fiber_sched_registry),                   \
+    X("fiber::sched::double_wake", test_fiber_sched_double_wake),             \
+    X("fiber::sched::wait_for", test_fiber_sched_wait_for),                   \
+    X("fiber::sched::wait_for_done", test_fiber_sched_wait_for_done),         \
+    X("fiber::sched::wait_for_many", test_fiber_sched_wait_for_many),         \
+    X("fiber::sched::mt_run", test_fiber_sched_mt_run),                       \
+    X("fiber::sched::mt_yield", test_fiber_sched_mt_yield),                   \
     X("fiber::sched::stop", test_fiber_sched_stop)
+
+// A worker loop fiber must know its own stack bounds from init. A worker
+// that only ever resumes stolen fibers never launches a fresh fiber, so
+// srn_fiber_on_entry never reports its loop stack, and without the bounds a
+// switch back to the loop hands ASan a null stack. Only the ASan build
+// records them, the other builds have no reader.
+static void test_fiber_thread_stack_bounds() {
+  srn_fiber_t loop;
+  srn_fiber_init_thread(&loop);
+  TEST_CHECK(loop.state == SRN_FIBER_RUNNING);
+#if SRN_ASAN
+  TEST_CHECK(loop.stack.limit != nullptr);
+  TEST_CHECK(loop.stack.start != nullptr);
+  // A local's address cannot anchor the check, ASan's fake stack moves
+  // address taken locals off the real thread stack. Sanity of the reported
+  // range is what is checkable, ordered bounds spanning at least one page.
+  TEST_CHECK(srn_fiber_stack_size(loop.stack) >= srn_mm_get_os_page_size());
+#else
+  TEST_CHECK(loop.stack.limit == nullptr);
+#endif
+}
 
 static void test_fiber_types() {
   // Smoke test, the public types exist and the build/test wiring works.
