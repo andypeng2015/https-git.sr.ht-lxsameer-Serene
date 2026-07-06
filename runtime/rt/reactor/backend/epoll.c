@@ -47,6 +47,7 @@ compares `data` by value instead of dereferencing it.
 
 #include "serene/rt/engine.h"
 #include "serene/rt/errors.h"
+#include "serene/rt/mm/interface.h"
 
 #ifdef __linux__
 
@@ -444,8 +445,13 @@ static srn_error_t *epoll_backend_init(srn_reactor_t *reactor) {
   epoll_state_t *st = ALLOC(ctx, epoll_state_t);
   size_t cap        = (size_t)1 << ctx->engine->config.reactor.ring_magnitude;
   st->total_slots   = reactor->nchannels * cap;
-  st->ops           = ALLOCN(ctx, epoll_op_t, st->total_slots);
-  st->fdmap         = hmap_empty(ctx);
+  // The pool scales with the channel count and outgrows an arena block on
+  // many-core machines (a single arena allocation is bounded by the block
+  // size). Its size is known here and it dies at backend shutdown, so it is
+  // a plain allocation, like the reactor's timers.
+  st->ops = srn_mm_malloc(ctx->engine->mm, st->total_slots * sizeof(epoll_op_t));
+  PANIC_IF_NULL(st->ops);
+  st->fdmap = hmap_empty(ctx);
 
   // Chain every slot into the free list: 0 -> 1 -> ... -> last -> end.
   for (size_t i = 0; i < st->total_slots; i++) {
@@ -499,6 +505,8 @@ static void epoll_backend_shutdown(srn_reactor_t *reactor) {
 
   close(st->wake_fd);
   close(st->epfd);
+  srn_mm_free(reactor->ctx->engine->mm, st->ops);
+  st->ops                = nullptr;
   reactor->backend_state = nullptr;
 }
 

@@ -64,9 +64,11 @@
 #define SRN_CONFIG_DEFAULT_FIBER_STACK_SIZE ((size_t)128 * 1024)
 
 /**
- * Worker count a run uses when the caller does not specify one.
+ * Worker count a run uses when the caller does not specify one. Zero
+ * delegates to the machine, one worker per CPU the process may run on,
+ * resolved at run time by srn_thread_cpu_count.
  */
-#define SRN_CONFIG_DEFAULT_WORKERS 1U
+#define SRN_CONFIG_DEFAULT_WORKERS 0U
 
 /**
  * Upper bound a requested worker count is clamped to.
@@ -124,7 +126,8 @@ typedef struct srn_fiber_config_t {
   /// this.
   size_t stack_size;
 
-  /// Worker count used when a run does not specify one.
+  /// Worker count used when a run does not specify one. Zero delegates to
+  /// the CPU count at run time.
   size_t workers;
 
   /// Hard ceiling a requested worker count is clamped to.

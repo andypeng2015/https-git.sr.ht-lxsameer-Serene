@@ -36,16 +36,22 @@ void srn_config_validate(const srn_configuration_t *config) {
       ((size_t)1 << config->mm.block_size_magnitude) % srn_mm_get_os_page_size() != 0,
     "config: mm.block_size_magnitude must yield a whole number of OS pages, within 30"
   );
+
   PANIC_IF(
     config->fiber.stack_size < FALLBACK_PAGE_SIZE || config->fiber.stack_size > SIZE_MAX / 2,
     "config: fiber.stack_size must be within one page..SIZE_MAX/2"
   );
 
-  PANIC_IF(config->fiber.workers < 1, "config: fiber.workers must be at least 1");
+  // A workers count of zero is valid, it delegates to the CPU count at run
+  // time.
   PANIC_IF(
-    config->fiber.max_workers < config->fiber.workers ||
-      config->fiber.max_workers > SRN_MAX_WORKERS,
-    "config: fiber.max_workers must be within fiber.workers..SRN_MAX_WORKERS"
+    config->fiber.max_workers < 1 || config->fiber.max_workers > SRN_MAX_WORKERS,
+    "config: fiber.max_workers must be within 1..SRN_MAX_WORKERS"
+  );
+
+  PANIC_IF(
+    config->fiber.workers > config->fiber.max_workers,
+    "config: fiber.workers must not exceed fiber.max_workers"
   );
 
   // The ring magnitude bounds every ring, the admission cap, and the backend

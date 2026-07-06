@@ -32,6 +32,11 @@
 #if defined(__unix__) || defined(__APPLE__)
 
 #  include <errno.h>
+#  include <unistd.h>
+
+#  ifdef __linux__
+#    include <sched.h>
+#  endif
 
 #  include "serene/rt/fiber/thread.h"
 #  include "serene/utils.h"
@@ -81,6 +86,23 @@ srn_thread_status_t srn_thread_spawn(srn_thread_t *t, void (*fn)(void *), void *
     THREAD_LOG("pthread_create failed (errno %d)", rc);
   }
   return status_from_errno(rc);
+}
+
+size_t srn_thread_cpu_count(void) {
+#  ifdef __linux__
+  // The affinity mask, not the machine. A process pinned to a subset of the
+  // CPUs (taskset, a cgroup cpuset) should size its pool by that subset,
+  // sysconf below reports the whole machine regardless.
+  cpu_set_t set;
+  if (sched_getaffinity(0, sizeof(set), &set) == 0) {
+    int n = CPU_COUNT(&set);
+    if (n > 0) {
+      return (size_t)n;
+    }
+  }
+#  endif
+  long n = sysconf(_SC_NPROCESSORS_ONLN);
+  return n > 0 ? (size_t)n : 1;
 }
 
 srn_thread_status_t srn_thread_join(srn_thread_t *t) {

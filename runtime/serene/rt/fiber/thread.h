@@ -79,6 +79,11 @@ srn_thread_status_t srn_thread_spawn(srn_thread_t *t, void (*fn)(void *), void *
 /// Block until the thread started for `t` returns.
 srn_thread_status_t srn_thread_join(srn_thread_t *t);
 
+/// The number of CPUs the calling process may run threads on, at least 1.
+/// Affinity aware where the platform allows, a process restricted to 4 of
+/// 64 CPUs (taskset, a cgroup cpuset) reports 4, not 64.
+size_t srn_thread_cpu_count(void);
+
 srn_thread_status_t srn_mutex_init(srn_mutex_t *m);
 srn_thread_status_t srn_mutex_lock(srn_mutex_t *m);
 srn_thread_status_t srn_mutex_unlock(srn_mutex_t *m);

@@ -133,7 +133,7 @@ int main(void) {
   server_args_t s = {sock};
   (void)srn_fiber_spawn(ctx, server, &s);
 
-  srn_sched_run(sched, 1);
+  srn_sched_run(sched, 0);
   close(sock);
 
   srn_context_release(ctx);
