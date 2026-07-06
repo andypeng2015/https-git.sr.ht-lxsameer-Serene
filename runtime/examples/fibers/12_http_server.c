@@ -68,13 +68,15 @@ static srn_fiber_result_t srn_fiber_web_worker(srn_context_t *ctx, void *arg) {
     "%s",
     body_len, body
   );
-
+  srn_fiber_t *self = srn_fiber_current();
+  printf("[%s] sleeping\n", self->name);
   srn_fiber_sleep(rd_num);
+
   auto result = srn_fiber_write(client_fd, response, (size_t)len, -1);
   if (HAS_ERROR(result)) {
     printf("Failed to write: %s\n", result.maybe_error->msg);
   }
-  srn_fiber_t *self = srn_fiber_current();
+
   printf("[%s] Replied back to the client\n", self->name);
   close(client_fd);
   return nullptr;
@@ -117,7 +119,7 @@ int main(void) {
     .sin_port   = htons(port),
   };
 
-  if (sock < 0 || bind(sock, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(sock, 128) != 0) {
+  if (sock < 0 || bind(sock, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(sock, 1024) != 0) {
     perror("listener setup");
     return 1;
   }
