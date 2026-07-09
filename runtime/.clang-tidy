@@ -18,7 +18,8 @@ Checks: >
   -misc-no-rec*,
   -hicpp-signed-bit*,
   -readability-identifier-length,
-  -readability-function-cognitive-comp*
+  -readability-function-cognitive-comp*,
+  -hicpp-no-assembler,
 
 WarningsAsErrors: >
   clang-analyzer-*,

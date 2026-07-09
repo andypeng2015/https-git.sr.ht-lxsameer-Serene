@@ -33,6 +33,7 @@
 #include <unistd.h>
 
 #include <serene/rt/fiber/io.h>
+#include <serene/rt/trace.h>
 #include <serene/runtime.h>
 
 typedef struct server_args_t {
@@ -40,8 +41,12 @@ typedef struct server_args_t {
 } server_args_t;
 
 static srn_fiber_result_t srn_fiber_web_worker(srn_context_t *ctx, void *arg) {
-  int client_fd = (int)(intptr_t)arg;
-  int rd_num    = (rand() % (5 - 1 + 1)) + 1;
+
+  int client_fd     = (int)(intptr_t)arg;
+  int rd_num        = (rand() % (5 - 1 + 1)) + 1;
+  srn_fiber_t *self = srn_fiber_current();
+
+  SRN_TRACEPOINT(http_worker_start, self->name, rd_num);
 
   // Drain the request first. Closing a socket with unread bytes makes the
   // kernel answer with RST instead of FIN and the client reports a reset.
@@ -68,7 +73,7 @@ static srn_fiber_result_t srn_fiber_web_worker(srn_context_t *ctx, void *arg) {
     "%s",
     body_len, body
   );
-  srn_fiber_t *self = srn_fiber_current();
+
   printf("[%s] sleeping\n", self->name);
   srn_fiber_sleep(rd_num);
 
@@ -77,8 +82,11 @@ static srn_fiber_result_t srn_fiber_web_worker(srn_context_t *ctx, void *arg) {
     printf("Failed to write: %s\n", result.maybe_error->msg);
   }
 
+  SRN_TRACEPOINT(http_worker_end, self->name, rd_num);
+
   printf("[%s] Replied back to the client\n", self->name);
   close(client_fd);
+
   return nullptr;
 }
 
@@ -96,6 +104,7 @@ static srn_fiber_result_t server(srn_context_t *ctx, void *arg) {
 
     (void)srn_fiber_spawn(ctx, srn_fiber_web_worker, (void *)(intptr_t)conn.fd);
   }
+
   return nullptr;
 }
 
@@ -119,7 +128,7 @@ int main(void) {
     .sin_port   = htons(port),
   };
 
-  if (sock < 0 || bind(sock, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(sock, 1024) != 0) {
+  if (sock < 0 || bind(sock, (struct sockaddr *)&a, sizeof(a)) != 0 || listen(sock, 128) != 0) {
     perror("listener setup");
     return 1;
   }
@@ -133,6 +142,7 @@ int main(void) {
 
   printf("Running the webserver on 0.0.0.0:%d\n", port);
   server_args_t s = {sock};
+  SRN_TRACEPOINT(http_main_start);
   (void)srn_fiber_spawn(ctx, server, &s);
 
   srn_sched_run(sched, 0);

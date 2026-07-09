@@ -76,16 +76,6 @@ cpp_args = [
   '-v',
 ]
 
-linker_args = []
-
-if cc.has_link_argument('-fuse-ld=lld')
-  linker_args += ['-fuse-ld=lld', '-Wl,--icf=all']
-endif
-
-
-add_project_link_arguments(linker_args, language: 'c')
-add_project_link_arguments(linker_args, language: 'cpp')
-
 # Add compile arguments
 add_project_arguments(c_args, language : 'c')
 add_project_arguments(cpp_args, language : 'cpp')

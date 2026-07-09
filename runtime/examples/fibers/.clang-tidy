@@ -1,0 +1,31 @@
+---
+Checks: >
+  -*,
+  clang-analyzer-*,
+  bugprone-*,
+  performance-*,
+  readability-*,
+  portability-*,
+  modernize-*,
+  hicpp-*,
+  misc-*,
+  cert-*,
+  clang-diagnostic-*,
+  clang-misra-*,
+  google-*,
+  llvm-*,
+  -bugprone-easily-*,
+  -misc-no-rec*,
+  -hicpp-signed-bit*,
+  -readability-identifier-length,
+  -readability-function-cognitive-comp*
+
+WarningsAsErrors: >
+  clang-analyzer-*,
+  bugprone-*,
+  cert-*
+
+HeaderFilterRegex: '.*'
+FormatStyle: file
+UseColor: true
+SystemHeaders: false

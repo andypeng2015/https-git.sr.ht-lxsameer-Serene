@@ -25,6 +25,7 @@
 , libxml2
 , cmake
 , libffi
+, bpftrace
 , upx
 , ccache
 , pkg-config
@@ -36,8 +37,14 @@
 , version
 , writeTextFile
 , writeScriptBin
+, binutils
+, callPackage
+
 }:
 let
+  # perf/SDT tracepoint helpers (probes-clear, probes-add, probes-refresh).
+  debug = callPackage ./debug.nix { };
+
   triples = [
     "riscv64-linux-gnu"
     "x86_64-unknown-windows"
@@ -244,7 +251,14 @@ let
     analyze
   ]
   # liburing is Linux only -- it is the preferred reactor backend there.
-  ++ lib.optionals stdenv.isLinux [ liburing liburing.dev ]
+  ++ lib.optionals stdenv.isLinux [
+    liburing
+    liburing.dev
+    debug.probes-clear
+    debug.probes-add
+    debug.probes-refresh
+    bpftrace
+  ]
   ++ (builtins.map crossCompileSetup triples);
 
   shell = (mkShell.override { stdenv = llvmPackages_latest.stdenv; }) {

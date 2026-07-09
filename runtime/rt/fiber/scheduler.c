@@ -26,9 +26,11 @@
 #include "serene/rt/fiber/thread.h"
 #include "serene/rt/mm/interface.h"
 #include "serene/rt/reactor.h"
+#include "serene/rt/trace.h"
 #include "serene/utils.h"
 
-#define SCHED_LOG(FMT, ...) DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
+#define SCHED_LOG(FMT, ...)   DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
+#define SCHED_TRACEPOINT(...) SRN_TRACEPOINT_WITH_GROUP(fiber __VA_OPT__(, ) __VA_ARGS__)
 
 /// Per-operation deque and queue tracing (push, pop, steal, wake). This fires
 /// on the hot path, so it floods a debug build and is off unless
@@ -763,23 +765,31 @@ static void worker_run(srn_worker_t *worker) {
     }
 
     worker->current = fiber;
+    // Read here because the switch may reap the fiber, after which only the address value survives,
+    // not the name.
+    SCHED_TRACEPOINT(sched_fiber_running, worker->id, (void *)fiber, fiber->name);
+
     // The worker routine is the single owner of the RUNNING transition, for a
     // fiber's first run and every resume after a yield.
     fiber->state = SRN_FIBER_RUNNING;
+
     srn_fiber_switch(&worker->loop, fiber);
+
+    const char *slice_reason;
 
     // `fiber` has switched back, and is not on any queue. How it gave up the
     // CPU is read from the fiber. A parked fiber left a commit on itself
     // (`park_commit` set), a finished one is `DONE`, and a yielded one is still
     // `RUNNING`.
     if (fiber->park_commit != nullptr) {
+      slice_reason = "suspend";
       // Parked. It is fully off the CPU now, with its context saved, so this is
       // the first moment it is safe to wake (by others). Stamp `SUSPENDED`
       // here, not in `srn_fiber_suspend` before the switch, so the label only
       // ever marks a fiber that is parked and safe to resume. A waker flipping
       // `SUSPENDED` to `READY` can therefore never catch a fiber still parking.
       fiber->state = SRN_FIBER_SUSPENDED;
-
+      SCHED_TRACEPOINT(sched_fiber_suspended, worker->id, (void *)fiber, fiber->name);
       // `park_commit`/`park_arg` are one-shot, carrying the commit across the
       // switch. Clearing them now loses nothing, since the next suspend sets
       // them again and the fiber never reads them on resume.
@@ -796,6 +806,8 @@ static void worker_run(srn_worker_t *worker) {
         ready_fiber(sched, fiber);
       }
     } else if (fiber->state == SRN_FIBER_DONE) {
+      slice_reason = "done";
+      SCHED_TRACEPOINT(sched_fiber_done, worker->id, (void *)fiber, fiber->name);
       // Detach the waiter list (fibers blocked in `srn_fiber_wait_for`) and
       // drop the fiber from the registry under the global lock, which also
       // guards the waiter list against `wait_for_park`. Then wake the waiters
@@ -820,6 +832,7 @@ static void worker_run(srn_worker_t *worker) {
       srn_fiber_stack_free(fiber->stack);
       srn_fiber_on_reap(fiber);
     } else {
+      slice_reason = "yield";
       // Yielded. It is fully off the CPU now, with its context saved, so this
       // is the first moment it is safe to put back on a queue, where another
       // worker may take it at once. `srn_fiber_yield` does not enqueue before
@@ -828,8 +841,13 @@ static void worker_run(srn_worker_t *worker) {
       // the worker pops its deque LIFO, so a local push would run the same
       // fiber again immediately and starve its peers, making yield a no-op.
       fiber->state = SRN_FIBER_READY;
+      SCHED_TRACEPOINT(sched_fiber_ready, worker->id, (void *)fiber, fiber->name);
       global_enqueue(sched, fiber);
     }
+    // Slice end, once the reason is known. Pairs with worke_run_end by the
+    // fiber address. Passes only the pointer value, never a dereference, so it
+    // is safe even after the done branch reaped the fiber's stack.
+    SCHED_TRACEPOINT(sched_fiber_finished, worker->id, (void *)fiber, slice_reason);
 
     worker->current = nullptr;
   }
@@ -843,6 +861,9 @@ static void worker_run(srn_worker_t *worker) {
 static void worker_main(void *arg) {
   srn_worker_t *worker = arg;
   srn_fiber_init_thread(&worker->loop);
+
+  SCHED_TRACEPOINT(sched_thread_init, worker->id);
+
   worker_run(worker);
 }
 
