@@ -1,0 +1,1664 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Fiber Trace Viewer v3</title>
+    <!--
+
+         ======= SUPER IMPORTANT =======
+         THIS FILE IS VIBE CODED, meaning I haven't even reviewed it
+         ===============================
+
+         Fiber Trace Viewer — VERSION 3
+         Input: raw USDT event JSON keyed by track id
+         ({ts, id, cat, worker, event, data}); see TRACE LOADING below.
+         v3 features: switch-event pairing, web-track shadows with data.fiber
+         linkage, per-lane heights, zoom buttons + shift-drag range zoom,
+         time margin control, responsive full-page width, track isolation,
+         flow-link toggle.
+    -->
+    <!--
+         d3 v7 from a CDN. d3 is not a charting library — it's a toolkit for
+         binding data to DOM elements (here: SVG shapes) and keeping the two in
+         sync. Everything you see below is plain SVG (<line>, <circle>, <g>, ...)
+         that we create and position ourselves; d3 just makes the bookkeeping
+         ergonomic. The global `d3` object is the only thing this script adds.
+    -->
+    <script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+    <style>
+     body {
+       font-family: system-ui, sans-serif;
+       margin: 2rem;
+     }
+
+     #chart svg {
+       display: block;
+       border: 1px solid #ddd;
+     }
+
+     .span, .flow {
+       cursor: pointer;
+     }
+
+     /* Invisible fat stroke to make thin lines easy to hover/click.
+        SVG hit-testing follows the painted stroke width, so a transparent
+        12px line on top of a 2px line widens the pointer target without
+        changing the visuals. */
+     .hit {
+       stroke: transparent;
+       stroke-width: 12;
+       fill: none;
+     }
+
+     .span-line {
+       stroke-width: 2;
+     }
+
+     .span-line.hl {
+       stroke-width: 4;
+     }
+
+     /* Web tracks (cat: "web") shadow a fiber's lifecycle rather than
+        being scheduler slices themselves, so they render muted; the
+        highlight state (hover/search) restores full opacity. */
+     .span.cat-web:not(.hl) {
+       opacity: 0.45;
+     }
+
+     .event {
+       fill: #fff;          /* hollow: white core, colored ring */
+       stroke-width: 2;
+     }
+
+     /* Terminal dots (end.event === "end") are filled: the fiber's lifetime
+        genuinely ends at this dot, so it gets visual weight. Their inline
+        fill is set from JS (it needs the color scale); this rule only exists
+        so :not(.terminal) selectors below have something to exclude. */
+     .event.terminal {
+       stroke-width: 2;
+     }
+
+     .flow-link {
+       stroke: #bbb;
+       stroke-width: 1.5;
+       stroke-dasharray: 4 3;   /* dashes: 4px on, 3px off */
+       fill: none;
+     }
+
+     .flow-link.hl {
+       stroke: #666;
+       stroke-width: 2.5;
+     }
+
+     /* Focus mode: while any track is highlighted (hover or search), the
+        JS puts class "focus" on the <svg>; this rule then fades every span
+        and flow that did NOT get the "hl" class. Letting CSS do the fading
+        means the JS only has to manage two class names. */
+     svg.focus .span:not(.hl),
+     svg.focus .flow:not(.hl) {
+       opacity: 0.25;
+     }
+
+     .zoom-catcher {
+       fill: transparent;   /* transparent still receives pointer events; "none" would not */
+       cursor: grab;
+     }
+
+     .zoom-catcher:active {
+       cursor: grabbing;
+     }
+
+     .lane-divider {
+       stroke: #eee;
+     }
+
+     .axis text {
+       font-size: 12px;
+     }
+
+     /* ---- Controls row ---- */
+     #controls {
+       margin-bottom: 0.75rem;
+       display: flex;
+       align-items: center;
+       gap: 10px;
+     }
+
+     #search {
+       font: inherit;
+       font-size: 13px;
+       padding: 5px 9px;
+       border: 1px solid #ccc;
+       border-radius: 4px;
+       width: 260px;
+     }
+
+     #unit, #load-btn, #zoom-in, #zoom-out, #zoom-reset {
+       font: inherit;
+       font-size: 13px;
+       padding: 5px 9px;
+       border: 1px solid #ccc;
+       border-radius: 4px;
+       background: #fff;
+       cursor: pointer;
+     }
+
+     #zoom-in, #zoom-out, #zoom-reset {
+       padding: 5px 8px;
+       min-width: 30px;
+     }
+
+     #tmargin-label, #flows-label {
+       font-size: 12px;
+       color: #555;
+       display: flex;
+       align-items: center;
+       gap: 4px;
+       white-space: nowrap;
+     }
+
+     #flows-label {
+       cursor: pointer;
+       user-select: none;
+     }
+
+     #flows-toggle {
+       cursor: pointer;
+       margin: 0;
+     }
+
+     #tmargin {
+       font: inherit;
+       font-size: 13px;
+       width: 44px;
+       padding: 4px 4px 4px 8px;
+       border: 1px solid #ccc;
+       border-radius: 4px;
+     }
+
+     #tmargin:focus {
+       outline: none;
+       border-color: #888;
+     }
+
+     /* Isolation pill: appears in the toolbar while a track (family) is
+        isolated; clicking it shows everything again. */
+     #iso-clear {
+       font: inherit;
+       font-size: 12px;
+       padding: 4px 10px;
+       border: 1px solid #5b7fd1;
+       border-radius: 12px;
+       background: rgba(91, 127, 209, 0.12);
+       color: #3a5aa8;
+       cursor: pointer;
+       white-space: nowrap;
+     }
+
+     #iso-clear:hover {
+       background: rgba(91, 127, 209, 0.22);
+     }
+
+     /* Inline "isolate" button rendered inside the details panel header. */
+     .iso-btn {
+       font: inherit;
+       font-size: 11px;
+       margin-left: 8px;
+       padding: 2px 8px;
+       border: 1px solid #ccc;
+       border-radius: 4px;
+       background: #fff;
+       cursor: pointer;
+       vertical-align: middle;
+     }
+
+     .iso-btn:hover {
+       border-color: #5b7fd1;
+       color: #3a5aa8;
+     }
+
+     #load-btn:hover, #unit:hover,
+     #zoom-in:hover, #zoom-out:hover, #zoom-reset:hover {
+       border-color: #999;
+     }
+
+     /* Shift+drag range-select: a translucent band over the plot showing
+        the time window that will be zoomed into on release. pointer-events
+        none so the drag it visualizes never gets stolen by it. */
+     .range-select {
+       fill: rgba(91, 127, 209, 0.15);
+       stroke: #5b7fd1;
+       stroke-width: 1;
+       pointer-events: none;
+     }
+
+     #search:focus {
+       outline: none;
+       border-color: #888;
+     }
+
+     #search-status {
+       font-size: 12px;
+       color: #777;
+     }
+
+     /* ---- Tooltip ----
+        A single reusable <div>, fixed-positioned next to the cursor.
+        pointer-events: none is essential: without it the tooltip itself
+        would sit under the cursor and steal the hover from the chart,
+        causing flicker. */
+     #tooltip {
+       position: fixed;
+       pointer-events: none;
+       background: rgba(30, 30, 30, 0.92);
+       color: #fff;
+       font-size: 12px;
+       line-height: 1.5;
+       padding: 6px 10px;
+       border-radius: 4px;
+       max-width: 300px;
+       visibility: hidden;
+       z-index: 10;
+     }
+
+     #tooltip .tt-title {
+       font-weight: 600;
+     }
+
+     /* ---- Details panel ----
+        Sticky: pinned to the viewport bottom while the (potentially tall)
+        chart above it scrolls, settling into normal flow at the end of
+        the page. Needs an opaque background + shadow since spans scroll
+        underneath it. Collapsible via the header bar: the .collapsed
+        class hides the body, leaving a slim always-visible strip. */
+     #details {
+       position: sticky;
+       bottom: 0;
+       z-index: 5;              /* above the chart, below the tooltip (10) */
+       margin-top: 1rem;
+       border: 1px solid #ddd;
+       border-radius: 4px;
+       background: #fff;
+       box-shadow: 0 -2px 10px rgba(0, 0, 0, 0.08);
+       font-size: 14px;
+       color: #333;
+     }
+
+     #details-header {
+       display: flex;
+       align-items: center;
+       justify-content: space-between;
+       padding: 0.4rem 1rem;
+       cursor: pointer;
+       user-select: none;
+       font-size: 12px;
+       color: #777;
+       border-bottom: 1px solid #eee;
+     }
+
+     #details.collapsed #details-header {
+       border-bottom: none;
+     }
+
+     #details-toggle {
+       font: inherit;
+       border: none;
+       background: none;
+       cursor: pointer;
+       color: #777;
+       padding: 0 2px;
+     }
+
+     /* The body is capped so a long lifetime table scrolls inside the
+        panel instead of the panel swallowing the whole viewport. */
+     #details-body {
+       padding: 0.75rem 1rem;
+       max-height: 40vh;
+       overflow: auto;
+     }
+
+     #details.collapsed #details-body {
+       display: none;
+     }
+
+     #details h2 {
+       margin: 0 0 0.5rem;
+       font-size: 15px;
+     }
+
+     #details table {
+       border-collapse: collapse;
+     }
+
+     #details td, #details th {
+       padding: 2px 14px 2px 0;
+       text-align: left;
+       vertical-align: top;
+     }
+
+     #details th {
+       color: #777;
+       font-weight: 500;
+     }
+
+     #details .placeholder {
+       color: #999;
+     }
+
+     /* Shown in #chart until the first trace is loaded. */
+     .empty-state {
+       border: 1px dashed #ccc;
+       border-radius: 4px;
+       padding: 3rem 1rem;
+       text-align: center;
+       color: #999;
+       font-size: 14px;
+       line-height: 1.7;
+     }
+    </style>
+  </head>
+  <body>
+    <h1>Fiber Trace Viewer <span id="trace-name" style="font-size:0.55em;color:#999;font-weight:400"></span></h1>
+    <div id="controls">
+      <select id="unit" title="Time unit of the trace data">
+        <option value="ns" selected>ns</option>
+        <option value="us">µs</option>
+        <option value="ms">ms</option>
+        <option value="s">s</option>
+      </select>
+      <button id="load-btn" type="button">Load trace…</button>
+      <input id="load-input" type="file" accept=".json,.js,.ndjson,.csv,.txt,application/json,text/csv" hidden />
+      <button id="zoom-out" type="button" title="Zoom out">−</button>
+      <button id="zoom-in" type="button" title="Zoom in">+</button>
+      <button id="zoom-reset" type="button" title="Reset zoom">⟲</button>
+      <label id="tmargin-label" title="Empty time padded before the first and after the last event, as % of the trace span">
+        margin <input id="tmargin" type="number" min="0" max="50" step="1" value="3" />%
+      </label>
+      <label id="flows-label" title="Show or hide the dashed migration links between a track's consecutive slices">
+        <input id="flows-toggle" type="checkbox" checked /> flows
+      </label>
+      <input id="search" type="text" placeholder="Search track ids… (Enter isolates, Esc clears)" autocomplete="off" />
+      <button id="iso-clear" type="button" title="Exit isolation and show all tracks" hidden></button>
+      <span id="search-status"></span>
+      <span id="hint" style="margin-left:auto;font-size:12px;color:#999">scroll or +/− to zoom · drag to pan · shift+drag a range · double-click resets</span>
+    </div>
+    <div id="chart"></div>
+    <div id="details">
+      <div id="details-header" title="Click to collapse/expand">
+        <span id="details-caption">Details</span>
+        <button id="details-toggle" type="button">▾</button>
+      </div>
+      <div id="details-body"><span class="placeholder">Load a trace to begin — then click a span or a flow link to see details.</span></div>
+    </div>
+    <div id="tooltip"></div>
+
+    <script>
+     /* =====================================================================
+        ARCHITECTURE OVERVIEW
+        =====================================================================
+        The chart is built by build(trace), which runs four phases:
+
+        1. DERIVE      indexes (uid, per-lifetime groups), migration links,
+        and per-lane nesting depth for overlapping spans.
+        2. LAYOUT      sizes, scales (data value -> pixel), SVG skeleton.
+        3. RENDER      one SVG element per datum via d3's data join.
+        4. INTERACT    hover/click/zoom handlers mutating tiny bits of
+        state and re-rendering only what changed.
+
+        build() is called once at startup with generated demo data, and
+        again whenever a trace file is loaded — it wipes #chart and
+        reconstructs everything from the new trace. Everything the controls
+        (search / unit / load, wired ONCE at the bottom) need to reach is
+        kept in module-level `let`s that build() reassigns.
+
+        THE TRACE MODEL. One shape everywhere, demo data included:
+
+        trace = { name, threads: ["worker-0", ...], spans: [...] }
+        span  = { id, cat, thread,
+        start: { t, event, payload? },  // the two endpoint DOTS
+        end:   { t, event, payload? } } // are real scheduler events
+
+        `id` is a LIFETIME (track) id shared by every span of the same
+        track as it migrates across workers. `cat` is the track's category
+        from the source events: "fiber" (a fiber's run slices) or "web"
+        (a web handler shadowing a fiber; drawn muted). There is no span
+        "state": every slice is a run slice; what varies — and what drives
+        color — is HOW it ended (end.event): "suspend" (will run again),
+        "end" (track terminated; its dot is drawn filled), "switch" (a
+        handoff boundary: the track kept running but its worker/fiber
+        assignment changed), or "implicit" (close synthesized because the
+        next open arrived while one was open). `payload` carries the
+        source event's non-empty `data` object (e.g. {fiber: "f#7:6"}).
+
+        d3 concepts you'll meet, in one paragraph each as they appear:
+        selections & chaining, the data join, scales, axes, d3.group,
+        the (event, datum) handler signature, and the zoom behavior.
+        ================================================================== */
+
+     // ---- Module-level state ---------------------------------------------
+     // Reassigned by build(); read by the control handlers at the bottom
+     // and by the tooltip/details builders (which are defined once — they
+     // only touch data through these variables).
+     let svgEl, spanSel, flowSel;
+     let spansByLifetime, outLinkByUid, inLinkByUid;
+     let allIds = [];
+     let linkedIds = new Map();   // track id -> Set of associated track ids
+     // (built from data.fiber payloads: a web
+     //  track and the fiber it shadows point
+     //  at each other)
+     let hoveredId = null;        // lifetime id under the cursor, or null
+     let searchedIds = new Set(); // lifetime ids matched by the search box
+     let zoomControls = null;     // {in, out, reset} — set by build(); used
+     // by the zoom buttons wired once at the
+     // bottom, same pattern as search/unit
+     let timeMarginPct = 3;       // empty time padded on each side of the
+     // data, as % of the trace's time span
+     let currentTrace = null;     // last trace built — lets the margin
+     // control rebuild without reloading
+     let isolatedIds = null;      // Set of track ids to show exclusively,
+     // or null = show everything. When set,
+     // build() filters the trace down to just
+     // these tracks before laying out.
+     let showFlows = true;        // whether the dashed migration links are
+     // drawn; toggled by the "flows" checkbox
+
+     // Show/hide the flow layer. display:none (not opacity) so hidden
+     // links also stop catching hover/click through their fat hit lines.
+     // Called by the checkbox AND at the end of every build(), so the
+     // setting survives rebuilds (isolation, margin changes, resize).
+     function applyFlowVisibility() {
+       flowSel?.style("display", showFlows ? null : "none");
+     }
+
+     // ---- Isolation -------------------------------------------------------
+     // "Isolate" hides everything unrelated to the given track(s): the
+     // trace is filtered to those ids plus their payload-linked tracks
+     // (a fiber drags its web shadow along and vice versa) and rebuilt.
+     // A REBUILD rather than display:none, deliberately: unused lanes
+     // vanish, lane heights recompute without the hidden spans' nesting,
+     // and — since the x domain is derived from the spans that remain —
+     // the view auto-fits the isolated track's lifetime.
+     function isolateTracks(ids) {
+       const expanded = new Set(ids);
+       for (const id of ids) {
+         for (const linked of linkedIds.get(id) ?? []) expanded.add(linked);
+       }
+       if (!expanded.size) return;
+       isolatedIds = expanded;
+       build(currentTrace);
+     }
+
+     function clearIsolation() {
+       if (!isolatedIds) return;
+       isolatedIds = null;
+       build(currentTrace);
+     }
+
+     // The "showing N tracks" pill in the toolbar doubles as the exit.
+     function refreshIsolationPill() {
+       const pill = d3.select("#iso-clear");
+       if (isolatedIds) {
+         const ids = [...isolatedIds];
+         const label = ids.length <= 2 ? ids.join(", ") : `${ids.length} tracks`;
+         pill.attr("hidden", null).text(`showing ${label} ✕`);
+       } else {
+         pill.attr("hidden", true);
+       }
+     }
+     let axisLabel;
+     let timeUnit = "ns";         // label-only: values are shown raw
+
+     // scaleOrdinal maps discrete values to discrete values by position.
+     // The domain is the four ways a slice can end (see model above).
+     const color = d3.scaleOrdinal()
+                     .domain(["suspend", "end", "switch", "implicit"])
+                     .range(["#4c9f70", "#d1495b", "#5b7fd1", "#f2c14e"]);
+
+     const endEventLabel = {
+       suspend: "ends in suspend",
+       end: "ends in end (terminated)",
+       switch: "ends in switch (handoff)",
+       implicit: "implicit close",
+     };
+
+     const tooltip = d3.select("#tooltip");
+
+     // `details` targets the panel BODY — every existing details.html(...)
+     // call site writes there, while the header/collapse chrome around it
+     // stays untouched across content updates.
+     const details = d3.select("#details-body");
+     const detailsPanel = d3.select("#details");
+
+     function setDetailsCollapsed(collapsed) {
+       detailsPanel.classed("collapsed", collapsed);
+       d3.select("#details-toggle").text(collapsed ? "▸" : "▾");
+     }
+
+     // New content implies the user wants to read it: showing span/link
+     // details or a load report pops a collapsed panel back open.
+     function expandDetails() {
+       setDetailsCollapsed(false);
+     }
+
+     d3.select("#details-header").on("click", () =>
+       setDetailsCollapsed(!detailsPanel.classed("collapsed")));
+
+     // ---- Tooltip helpers -------------------------------------------------
+     // `event` here is the native browser MouseEvent; clientX/Y pair with
+     // the tooltip's position: fixed.
+     function showTooltip(event, html) {
+       tooltip.html(html)
+              .style("left", `${event.clientX + 14}px`)
+              .style("top", `${event.clientY + 14}px`)
+              .style("visibility", "visible");
+     }
+     function moveTooltip(event) {
+       tooltip.style("left", `${event.clientX + 14}px`)
+              .style("top", `${event.clientY + 14}px`);
+     }
+     function hideTooltip() {
+       tooltip.style("visibility", "hidden");
+     }
+
+     // ---- Highlight state -------------------------------------------------
+     // Two independent sources can highlight tracks: the search box
+     // (persistent) and hover (transient). Instead of imperatively toggling
+     // things on and off (which breaks when the sources overlap), we keep
+     // the state in two variables and refreshHighlights() re-derives every
+     // element's appearance from their union. Declarative: state -> render.
+     function refreshHighlights() {
+       if (!svgEl) return;   // nothing built yet (no trace loaded)
+       const active = new Set(searchedIds);
+       if (hoveredId !== null) {
+         active.add(hoveredId);
+         // Payload associations: hovering a web track lights up the fiber
+         // it shadows, and hovering a fiber lights up its web shadow(s).
+         for (const other of linkedIds.get(hoveredId) ?? []) active.add(other);
+       }
+
+       // .classed(name, bool) adds/removes a CSS class. With "focus" on the
+       // <svg>, the stylesheet fades everything that lacks "hl".
+       svgEl.classed("focus", active.size > 0);
+
+       // selection.each(fn) iterates the selection like forEach. Inside,
+       // `this` is the DOM node and the first arg is that node's bound
+       // datum (see "data join" below) — which is why these use
+       // function () {...} rather than arrows: arrows would not receive
+       // the node as `this`.
+       spanSel.each(function (s) {
+         const on = active.has(s.id);
+         const g = d3.select(this).classed("hl", on);
+         g.select(".span-line").classed("hl", on);
+         g.selectAll(".event").attr("r", on ? 5.5 : 3.5);
+         // Terminal dots keep their permanent fill; only the hollow ones
+         // toggle. .style(name, null) REMOVES the inline style, so a dot
+         // falls back to the stylesheet's #fff — no hardcoded "off" color.
+         g.selectAll(".event:not(.terminal)")
+          .style("fill", on ? color(s.end.event) : null);
+       });
+
+       flowSel.each(function (l) {
+         const on = active.has(l.id);
+         d3.select(this).classed("hl", on)
+           .select(".flow-link").classed("hl", on);
+       });
+     }
+
+     function setHovered(id) {
+       hoveredId = id;
+       refreshHighlights();
+     }
+
+     // ---- Tooltip / details content builders ------------------------------
+     // Pure string builders — they read current state (timeUnit) at call
+     // time, so e.g. changing the unit dropdown affects the very next hover.
+
+     function payloadHtml(ep) {
+       return ep.payload ? `<br>payload: ${JSON.stringify(ep.payload)}` : "";
+     }
+
+     function spanTooltipHtml(s) {
+       const hops = spansByLifetime.get(s.id).length;
+       const fiber = s.start.payload?.fiber ?? s.end.payload?.fiber;
+       return `<div class="tt-title">${s.id} on ${s.thread} · ${s.cat ?? "fiber"}</div>
+        ${s.start.t}–${s.end.t} ${timeUnit} · duration ${s.end.t - s.start.t} ${timeUnit}
+        · ${endEventLabel[s.end.event] ?? s.end.event}<br>
+        lifetime ${s.id}: ${hops} slice${hops > 1 ? "s" : ""} total${
+          fiber ? `<br>shadows fiber ${fiber}` : ""}`;
+     }
+
+     // Tooltip for a single event dot. kind: "start" | "end". The dot IS a
+     // scheduler event, so the title names it (running / suspend / end / …).
+     function eventTooltipHtml(s, kind) {
+       const ep = s[kind];              // the endpoint record {t, event, payload?}
+       let extra = "";
+       if (kind === "start") {
+         const l = inLinkByUid.get(s.uid);
+         extra = l
+               ? `migrated in from ${l.from.thread} (left @${l.from.end.t} ${timeUnit}, latency ${s.start.t - l.from.end.t} ${timeUnit})`
+               : `first captured event of ${s.id}`;
+       } else {
+         const l = outLinkByUid.get(s.uid);
+         if (l) {
+           extra = `resumes on ${l.to.thread} @${l.to.start.t} ${timeUnit} (latency ${l.to.start.t - s.end.t} ${timeUnit})`;
+         } else if (s.end.event === "end") {
+           extra = `fiber terminated here`;
+         } else {
+           extra = `last captured event of ${s.id} — no "end" seen, capture likely stopped first`;
+         }
+       }
+       return `<div class="tt-title">"${ep.event}" event · ${s.id} on ${s.thread}</div>
+        t = ${ep.t} ${timeUnit} · slice ${s.start.t}–${s.end.t} ${timeUnit}<br>
+        ${extra}${payloadHtml(ep)}`;
+     }
+
+     function linkTooltipHtml(l) {
+       return `<div class="tt-title">${l.id}: ${l.from.thread} → ${l.to.thread}</div>
+        suspend @${l.from.end.t} ${timeUnit} → running @${l.to.start.t} ${timeUnit}
+        · latency ${l.to.start.t - l.from.end.t} ${timeUnit}`;
+     }
+
+     // Details panel: always shows the whole lifetime as a table, with the
+     // clicked span (matched by uid) bolded. Also computes busy time (sum
+     // of slice durations) vs wall time (first start to last end).
+     function lifetimeTableHtml(id, clickedUid) {
+       const seq = [...spansByLifetime.get(id)].sort((a, b) => a.start.t - b.start.t);
+       const payloadCell = (s) => {
+         const p = { ...(s.start.payload ?? {}), ...(s.end.payload ?? {}) };
+         return Object.keys(p).length ? JSON.stringify(p) : "";
+       };
+       const rows = seq.map(s => `
+        <tr${s.uid === clickedUid ? ' style="font-weight:600"' : ""}>
+          <td>${s.thread}</td><td>${s.start.event} → ${s.end.event}</td>
+          <td>${s.start.t}–${s.end.t} ${timeUnit}</td><td>${s.end.t - s.start.t} ${timeUnit}</td>
+          <td>${payloadCell(s)}</td>
+        </tr>`).join("");
+       const total = d3.sum(seq, s => s.end.t - s.start.t);   // d3.sum: sum of accessor over array
+       const wall = seq[seq.length - 1].end.t - seq[0].start.t;
+       const terminated = seq[seq.length - 1].end.event === "end";
+       const linked = [...(linkedIds.get(id) ?? [])];
+       return `
+        <table>
+          <tr><th>Thread</th><th>Events</th><th>Interval</th><th>Duration</th><th>Data</th></tr>
+          ${rows}
+        </table>
+        <p style="margin:0.5rem 0 0">
+          category ${seq[0].cat ?? "fiber"} ·
+          ${seq.length} slices · busy ${total} ${timeUnit} · wall ${wall} ${timeUnit} ·
+          ${seq.length - 1} boundar${seq.length - 1 === 1 ? "y" : "ies"} ·
+          ${terminated ? "terminated" : "not terminated in capture"}${
+            linked.length ? ` · linked: ${linked.join(", ")}` : ""}
+</p>`;
+     }
+
+     // The isolate button is plain markup with the target id in a data
+     // attribute; a single DELEGATED click listener on #details (wired
+     // once at the bottom) picks it up, so these innerHTML-built buttons
+     // need no per-render handler hookup.
+     function isolateBtnHtml(id) {
+       return `<button class="iso-btn" data-isolate="${id}">isolate</button>`;
+     }
+
+     function showSpanDetails(s) {
+       expandDetails();
+       details.html(`<h2>Lifetime ${s.id} — clicked slice on ${s.thread}
+  ${isolateBtnHtml(s.id)}</h2>
+${lifetimeTableHtml(s.id, s.uid)}`);
+     }
+
+     function showLinkDetails(l) {
+       expandDetails();
+       details.html(`<h2>Lifetime ${l.id} — migration ${l.from.thread} → ${l.to.thread}
+  (latency ${l.to.start.t - l.from.end.t} ${timeUnit})
+  ${isolateBtnHtml(l.id)}</h2>
+${lifetimeTableHtml(l.id, null)}`);
+     }
+
+     /* =====================================================================
+        build(trace) — construct the whole chart from a trace object.
+        ================================================================== */
+     function build(trace) {
+       // Wipe any previous chart and transient state. The control handlers
+       // at the bottom are registered on elements OUTSIDE #chart, so they
+       // survive rebuilds and simply see the reassigned module variables.
+       currentTrace = trace;    // ALWAYS the full trace — isolation below
+       // works on a filtered copy, so clearing it
+       // can rebuild everything from here.
+       if (isolatedIds) {
+         const spans = trace.spans.filter(s => isolatedIds.has(s.id));
+         const used = new Set(spans.map(s => s.thread));
+         trace = {
+           ...trace,
+           spans,
+           threads: (trace.threads ?? []).filter(th => used.has(th)),
+         };
+       }
+       refreshIsolationPill();
+       d3.select("#chart").selectAll("*").remove();
+       hoveredId = null;
+       hideTooltip();
+       d3.select("#trace-name").text(trace.name ? `— ${trace.name}` : "");
+
+       // ---- 1. DERIVE ---------------------------------------------------
+
+       // Lanes: one per thread, preserving the trace's thread order. Spans
+       // referencing a thread missing from trace.threads get a lane created
+       // on the fly rather than being dropped silently.
+       const lanes = (trace.threads ?? []).map(name => ({ name, segments: [] }));
+       const laneByName = new Map(lanes.map(l => [l.name, l]));
+       for (const s of trace.spans) {
+         if (!laneByName.has(s.thread)) {
+           const lane = { name: s.thread, segments: [] };
+           lanes.push(lane);
+           laneByName.set(s.thread, lane);
+         }
+       }
+
+       // Indexing. The lifetime id is shared by many spans, so each span
+       // also gets a `uid` unique to it (used to key event->link maps and
+       // to mark "the clicked span" in the details table). laneIndex is
+       // denormalized onto each span so a span object alone is enough to
+       // position and describe it.
+       const laneIndexByName = new Map(lanes.map((l, i) => [l.name, i]));
+       const allSpans = trace.spans;
+       allSpans.forEach((s, j) => {
+         s.laneIndex = laneIndexByName.get(s.thread);
+         s.uid = `${s.id}#${j}`;
+         laneByName.get(s.thread).segments.push(s);
+       });
+
+       // d3.group(array, keyFn) builds a Map<key, item[]> — same idea as
+       // Object.groupBy / a reduce into a Map. Here: lifetime id -> spans.
+       spansByLifetime = d3.group(allSpans, s => s.id);
+       allIds = [...spansByLifetime.keys()];
+
+       // Payload associations. Any endpoint payload with a `fiber` field
+       // ties its track to that fiber (the raw format uses this on "web"
+       // tracks). Stored bidirectionally so hover expansion is symmetric.
+       linkedIds = new Map();
+       const associate = (a, b) => {
+         if (!a || !b || a === b) return;
+         if (!linkedIds.has(a)) linkedIds.set(a, new Set());
+         linkedIds.get(a).add(b);
+       };
+       for (const s of allSpans) {
+         for (const ep of [s.start, s.end]) {
+           const fiber = ep.payload?.fiber;
+           associate(s.id, fiber);
+           associate(fiber, s.id);
+         }
+       }
+
+       // Derived flow links. A "flow" is a migration: for each lifetime,
+       // sort its spans by start time and connect the END event of each
+       // span to the START event of the next. Nothing in the input declares
+       // these — shared ids are the source of truth. (This relies on the
+       // scheduler invariant that a fiber's slices never overlap in time.)
+       const links = [];
+       for (const [id, spans] of spansByLifetime) {
+         const seq = [...spans].sort((a, b) => a.start.t - b.start.t);
+         for (let k = 0; k + 1 < seq.length; k++) {
+           links.push({ id, from: seq[k], to: seq[k + 1] });
+         }
+       }
+
+       // Which migration link (if any) does an event participate in?
+       // Keyed by span uid: an END event can have an outgoing link, a START
+       // event an incoming one. O(1) lookups for the event tooltips.
+       outLinkByUid = new Map(links.map(l => [l.from.uid, l]));
+       inLinkByUid  = new Map(links.map(l => [l.to.uid, l]));
+
+       // Nesting depth. Spans on the same thread may overlap in time; we
+       // draw an overlapped span one row lower (flame-graph style). Classic
+       // sweep: sort by start time (ties: longer span first so a parent
+       // precedes the child it contains), keep a stack of "still open"
+       // spans, pop the ones that ended before the current span starts —
+       // the stack size that remains is how many enclosing spans there are.
+       for (const lane of lanes) {
+         const sorted = [...lane.segments]
+           .sort((a, b) => a.start.t - b.start.t || b.end.t - a.end.t);
+         const open = [];
+         for (const s of sorted) {
+           while (open.length && open[open.length - 1].end.t <= s.start.t) open.pop();
+           s.depth = open.length;
+           open.push(s);
+         }
+         // d3.max(array, accessor) — like Math.max over a mapped array, but
+         // returns undefined (not -Infinity) for an empty array, hence ?? 0.
+         lane.maxDepth = d3.max(lane.segments, s => s.depth) ?? 0;
+       }
+
+       // ---- 2. LAYOUT -----------------------------------------------------
+
+       // Vertical layout is computed from the data: each lane is exactly
+       // tall enough for ITS OWN deepest nesting (a lane with no overlaps
+       // stays one row tall; only lanes where spans actually stack grow),
+       // and the SVG grows to fit all lanes (a 32-worker trace simply
+       // renders tall — scroll). Lane tops are cumulative offsets.
+       const rowHeight = 14;                 // px per nesting level
+       const lanePad = 8;                    // px gap between lanes
+       let yCursor = 0;
+       for (const lane of lanes) {
+         lane.height = (lane.maxDepth + 1) * rowHeight;
+         lane.y0 = yCursor;
+         yCursor += lane.height + lanePad;
+       }
+
+       // The d3 "margin convention": pick a total size, reserve margins for
+       // axis/labels, and draw the plot inside a <g> shifted by (left, top).
+       // Everything inside that <g> can then use (0,0)..(width,height)
+       // coordinates and ignore the margins entirely.
+       // The total width is measured from the #chart container at build
+       // time, so the SVG always fills the page; a (debounced) window
+       // resize listener at the bottom rebuilds on width changes.
+       const margin = { top: 60, right: 20, bottom: 20, left: 80 };
+       const totalWidth = Math.max(
+         document.getElementById("chart").clientWidth || 800, 480);
+       const width = totalWidth - margin.left - margin.right;
+       const height = Math.max(yCursor - lanePad, rowHeight);
+
+       // d3.select(cssSelector) wraps a DOM node in a d3 "selection".
+       // A selection is a tiny wrapper (think jQuery) whose methods —
+       // .append(tag), .attr(name, value), .style(), .text(), .on() —
+       // all return a selection, so calls chain. .append() returns a
+       // selection of the NEW node, which is why the chain below "descends"
+       // into the <svg> it just created.
+       svgEl = d3.select("#chart")
+                 .append("svg")
+                 .attr("width", width + margin.left + margin.right)
+                 .attr("height", height + margin.top + margin.bottom);
+
+       // <g> is SVG's grouping element (like a <div>): it has no shape
+       // itself but children inherit its transform. This applies the margin.
+       const svg = svgEl.append("g")
+                        .attr("transform", `translate(${margin.left},${margin.top})`);
+
+       // Scales. A d3 scale is just a configurable FUNCTION mapping data
+       // values ("domain") to pixels ("range"): x(2000) -> 380. scaleLinear
+       // is plain linear interpolation. Scales are the backbone of every d3
+       // chart: positions are always written as scale(value), never as
+       // hand-computed pixels, so changing the mapping (e.g. zoom) only
+       // requires swapping the scale.
+       //
+       // The domain is the data's time extent padded by timeMarginPct on
+       // each side, so the first and last event dots float free of the
+       // plot borders instead of being clipped by them. Padding lives in
+       // the DOMAIN (data units), not the pixel range: that way it scales
+       // with zoom, survives redraw(), and "reset" returns to the padded
+       // view. `|| 1` guards a degenerate single-instant trace.
+       const tMin = d3.min(allSpans, s => s.start.t) ?? 0;
+       const tMax = d3.max(allSpans, s => s.end.t) ?? 1;
+       const tPad = (tMax - tMin || 1) * (timeMarginPct / 100);
+
+       const x = d3.scaleLinear()
+                   .domain([tMin - tPad, tMax + tPad])   // data space, incl. margins
+                   .range([0, width]);                   // pixel space: left .. right edge
+
+       // The vertical layout is simple enough that plain functions beat a
+       // scale: top edge of lane i (precomputed cumulative offset), and the
+       // y of a span's row center (lane top + one row per nesting level +
+       // half a row to center).
+       const laneY = (i) => lanes[i].y0;
+       const spanY = (s) => laneY(s.laneIndex) + s.depth * rowHeight + rowHeight / 2;
+
+       // Axes. d3.axisTop(scale) returns a "component": a function that,
+       // when handed a <g> selection, fills it with tick lines/labels for
+       // that scale. selection.call(fn) invokes fn(selection) and returns
+       // the selection (chain-friendly). We keep xAxisG so redraw() can
+       // re-call the axis with the zoomed scale later — re-calling updates
+       // ticks in place rather than duplicating them.
+       const xAxisG = svg.append("g").attr("class", "axis");
+       axisLabel = xAxisG.append("text")
+                         .attr("x", width)
+                         .attr("y", -24)
+                         .attr("fill", "currentColor")     // axis text is styled via CSS otherwise
+                         .attr("text-anchor", "end")       // right-align: SVG text anchors, not boxes
+                         .text(`time (${timeUnit})`);
+
+       // Lane labels + dividers. Static, one per lane — a plain forEach is
+       // clearer than a data join for write-once elements like these.
+       lanes.forEach((lane, i) => {
+         svg.append("text")
+            .attr("x", -10)                 // 10px left of the plot, inside the margin
+            .attr("y", lane.y0 + lane.height / 2)
+            .attr("dy", "0.35em")           // optical vertical centering of text
+            .attr("text-anchor", "end")
+            .attr("font-size", 12)
+            .text(lane.name);
+
+         if (i > 0) {
+           svg.append("line")
+              .attr("class", "lane-divider")
+              .attr("x1", 0).attr("x2", width)
+              .attr("y1", lane.y0 - lanePad / 2)
+              .attr("y2", lane.y0 - lanePad / 2);
+         }
+       });
+
+       // Zoom scaffolding, part 1: a transparent rect covering the plot, so
+       // drags/wheels on EMPTY plot area reach the zoom behavior (a <g>
+       // only receives pointer events where it has painted children).
+       // Gestures on spans/links bubble up to the same behavior.
+       // .insert(tag, before) is .append() with a position — ":first-child"
+       // puts it underneath everything so it never blocks hover targets.
+       svg.insert("rect", ":first-child")
+          .attr("class", "zoom-catcher")
+          .attr("width", width)
+          .attr("height", height);
+
+       // Zoom scaffolding, part 2: a clipPath. Once zoomed/panned, spans
+       // extend beyond the visible time window; the clip crops them to the
+       // plot area so they don't draw over the lane labels or margins.
+       // SVG mechanics: define <clipPath id> inside <defs> (a non-rendered
+       // stash), then reference it by url(#id) from the group to be
+       // cropped. The 8px slack keeps edge dots from being cut in half.
+       svgEl.append("defs").append("clipPath")
+            .attr("id", "plot-clip")
+            .append("rect")
+            .attr("x", -8).attr("y", -8)
+            .attr("width", width + 16)
+            .attr("height", height + 16);
+
+       // Everything time-positioned (flows + lanes) renders inside this
+       // clipped group; axis and labels stay outside it.
+       const plot = svg.append("g").attr("clip-path", "url(#plot-clip)");
+
+       // ---- 3. RENDER -----------------------------------------------------
+       //
+       // THE DATA JOIN — the one d3 idea you really need.
+       //
+       //   parent.selectAll(".thing")   // "the set of .thing elements..."
+       //     .data(array)               // "...that should mirror this array"
+       //     .join("g")                 // create/remove elements until DOM
+       //                                //  count == array length
+       //
+       // The result is a selection with exactly one element per array item,
+       // and each element remembers its item as its bound DATUM. From then
+       // on, every .attr()/.style()/.on() can take a FUNCTION instead of a
+       // value; d3 calls it per element as fn(datum, index) and uses the
+       // return value. That's the whole trick: you describe one element's
+       // appearance in terms of its datum, d3 applies it across the set.
+       // (Inside build() after the wipe, selectAll matches nothing, so
+       // .join simply creates everything — but the same code would also
+       // update or remove elements if run against existing ones, which is
+       // why it's called a "join".)
+
+       // Flow links. One <g class="flow"> per link, drawn BEFORE the lanes
+       // so the hollow dots paint on top of the dashed line ends (SVG has
+       // no z-index: later siblings paint over earlier ones).
+       flowSel = plot.append("g")
+                     .selectAll(".flow")
+                     .data(links)
+                     .join("g")
+                     .attr("class", "flow");
+
+       // Each flow group holds two <line>s with identical geometry: the
+       // visible dashed one, and the invisible fat "hit" one for pointer
+       // targeting. Only the y's are set here — all x positions in the
+       // chart are written exclusively by redraw() so zoom stays one path.
+       for (const cls of ["flow-link", "hit"]) {
+         flowSel.append("line")
+                .attr("class", cls)
+                .attr("y1", l => spanY(l.from))    // per-datum function: l is the link
+                .attr("y2", l => spanY(l.to));
+       }
+
+       // Handlers are registered with selection.on(type, fn); d3 calls fn
+       // as fn(event, datum) — the native DOM event plus the element's
+       // bound datum, so no lookup from event.target back to your data is
+       // needed. Handlers sit on the group: entering either the line or its
+       // hit area counts, and click works anywhere on the link.
+       flowSel
+         .on("mouseenter", function (event, l) {
+           setHovered(l.id);
+           showTooltip(event, linkTooltipHtml(l));
+         })
+         .on("mousemove", moveTooltip)
+         .on("mouseleave", () => {
+           setHovered(null);
+           hideTooltip();
+         })
+         .on("click", (event, l) => showLinkDetails(l));
+
+       // Lanes: one <g> per thread, shifted to its vertical slot. Children
+       // then use lane-local y coordinates.
+       const lane = plot.selectAll(".lane")
+                        .data(lanes)
+                        .join("g")
+                        .attr("class", "lane")
+                        .attr("transform", (l, i) => `translate(0,${laneY(i)})`);
+
+       // NESTED join: selecting within `lane` and calling .data with a
+       // function makes each lane group join against ITS OWN lane's
+       // segments (l is that lane's datum). Net result: one <g class="span">
+       // per span, already inside the right lane. Each span group is
+       // shifted to its nesting row; children only need x coords after.
+       spanSel = lane.selectAll(".span")
+                     .data(l => l.segments)
+                     .join("g")
+                     .attr("class", s => `span cat-${s.cat ?? "fiber"}`)
+                     .attr("transform", s => `translate(0,${s.depth * rowHeight + rowHeight / 2})`);
+
+       // Per span: hit line + visible line (x's come from redraw())...
+       spanSel.append("line")
+              .attr("class", "hit");
+
+       spanSel.append("line")
+              .attr("class", "span-line")
+              .attr("stroke", s => color(s.end.event));   // scale as function: end event -> color
+
+       // ...and two event dots. Dots ARE the events: the endpoint records
+       // start / end each carry the scheduler event name they represent.
+       // A dot whose event is "end" is TERMINAL — the fiber's last event
+       // ever — and is drawn filled instead of hollow.
+       // The ev-start/ev-end classes exist so redraw() can position the two
+       // kinds differently while treating them uniformly otherwise.
+       //
+       // Dot hover layering: mouseenter does NOT bubble, so a listener on
+       // the circle fires in addition to the group's. Entering the group
+       // over the line shows the span tooltip; sliding onto a dot swaps in
+       // the event tooltip; sliding off the dot (circle's mouseleave)
+       // restores the span tooltip, since the cursor is still inside the
+       // group. Clicks bubble, so clicking a dot still triggers the group's
+       // click (span details).
+       for (const kind of ["start", "end"]) {
+         spanSel.append("circle")
+                .attr("class", s => {
+                  const terminal = kind === "end" && s.end.event === "end";
+                  return `event ev-${kind}${terminal ? " terminal" : ""}`;
+                })
+                .attr("r", 3.5)
+                .attr("stroke", s => color(s.end.event))
+                .style("fill", s =>
+                  kind === "end" && s.end.event === "end" ? color("end") : null)
+                .on("mouseenter", (event, s) => showTooltip(event, eventTooltipHtml(s, kind)))
+                .on("mouseleave", (event, s) => showTooltip(event, spanTooltipHtml(s)));
+       }
+
+       spanSel
+         .on("mouseenter", function (event, s) {
+           setHovered(s.id);
+           showTooltip(event, spanTooltipHtml(s));
+         })
+         .on("mousemove", moveTooltip)
+         .on("mouseleave", () => {
+           setHovered(null);
+           hideTooltip();
+         })
+         .on("click", (event, s) => showSpanDetails(s));
+
+       // ---- 4. INTERACT ---------------------------------------------------
+
+       // Zoom & pan. This is SEMANTIC zoom: instead of scaling the drawing
+       // (transform on the group — which would fatten strokes and dots),
+       // the gesture produces a rescaled COPY of the x scale and redraw()
+       // recomputes every x position from it. Marks stay crisp at any zoom
+       // level, and the vertical layout never moves (time-axis-only zoom).
+       let zx = x;   // the "current" x scale; starts as the unzoomed one
+
+       // The single source of truth for x positions: axis ticks, span lines
+       // (hit + visible via selectAll("line")), both dot kinds, and flow
+       // endpoints. Called once now and again on every zoom event. Radii
+       // and classes aren't touched here, so highlights survive zooming.
+       function redraw() {
+         xAxisG.call(d3.axisTop(zx).ticks(10));
+         spanSel.selectAll("line")
+                .attr("x1", s => zx(s.start.t))
+                .attr("x2", s => zx(s.end.t));
+         spanSel.selectAll(".ev-start").attr("cx", s => zx(s.start.t));
+         spanSel.selectAll(".ev-end").attr("cx", s => zx(s.end.t));
+         flowSel.selectAll("line")
+                .attr("x1", l => zx(l.from.end.t))
+                .attr("x2", l => zx(l.to.start.t));
+       }
+       redraw();
+
+       // d3.zoom() is a "behavior": a function that, applied to a selection
+       // via .call(), attaches all the wheel/drag/touch listeners and does
+       // the gesture math, emitting "zoom" events carrying a transform
+       // {k, x, y} (scale factor + translation). transform.rescaleX(x)
+       // returns a new scale whose domain is the visible time window.
+       // Real traces earn the higher max zoom: a 1s window at ns resolution
+       // needs ~1e5x before µs-scale slices are legible.
+       const MAX_ZOOM = 500000;
+       const zoom = d3.zoom()
+                      .scaleExtent([1, MAX_ZOOM])                  // allowed zoom: 1x .. 5e5x
+                      .extent([[0, 0], [width, height]])           // viewport of the gesture
+                      .translateExtent([[0, 0], [width, height]])  // can't pan past the data
+       // The filter decides which pointer events start a gesture. This is
+       // d3's default (primary button, and ctrl only for wheel-pinch)
+       // minus shift-drags — those are claimed by the range-select below.
+                      .filter(event =>
+                        (!event.ctrlKey || event.type === "wheel") && !event.button
+                                  && !(event.shiftKey && event.type !== "wheel"))
+                      .on("zoom", (event) => {                     // event.transform = current {k,x,y}
+                        zx = event.transform.rescaleX(x);
+                        redraw();
+                      });
+
+       // Attached to the margin-translated group (not the outer <svg>) so
+       // the pointer coordinates the behavior sees line up with plot
+       // coordinates — otherwise zooming would anchor 80px (margin.left)
+       // off the cursor. Gestures over spans/links bubble up to this group
+       // too, so wheel-zoom works anywhere; d3-zoom also suppresses the
+       // click after a real drag, so drag-panning that starts on a span
+       // won't fire its click handler.
+       svg.call(zoom)
+          .on("dblclick.zoom", null);   // remove d3's default dblclick-to-zoom-in
+       // (".zoom" is a d3 event NAMESPACE: this removes only the listener
+       //  the zoom behavior registered, leaving room for our own below.)
+
+       // Programmatic zooming. zoom.transform / zoom.scaleBy applied to a
+       // TRANSITION animate to the target transform, firing the same
+       // "zoom" events along the way, so redraw() runs every frame and the
+       // buttons share one code path with the gestures. All programmatic
+       // transforms are clamped by the behavior's scale/translate extents.
+       const resetZoom = () =>
+         svg.transition().duration(250).call(zoom.transform, d3.zoomIdentity);
+
+       // Zoom to an explicit time window [d0, d1] (data units). Solves for
+       // the transform that puts d0 on the left edge and d1 on the right:
+       // k spreads the window across the full width, then the translate
+       // shifts d0's base-scale pixel to 0. animate=false applies the
+       // transform instantly (used when restoring the view after a
+       // rebuild, where an animation would just be noise).
+       const zoomToDomain = (d0, d1, animate = true) => {
+         if (!(d1 > d0)) return;
+         const k = Math.min(width / (x(d1) - x(d0)), MAX_ZOOM);
+         const t = d3.zoomIdentity.scale(k).translate(-x(d0), 0);
+         (animate ? svg.transition().duration(250) : svg)
+           .call(zoom.transform, t);
+       };
+
+       zoomControls = {
+         in: () => svg.transition().duration(200).call(zoom.scaleBy, 2),
+         out: () => svg.transition().duration(200).call(zoom.scaleBy, 0.5),
+         reset: resetZoom,
+         toDomain: zoomToDomain,
+         visibleDomain: () => zx.domain(),   // current view in data units
+       };
+
+       // Shift+drag range-select zoom. Hold shift, sweep a horizontal band,
+       // release: the chart zooms so that band fills the view. Implemented
+       // with three plain pointer handlers rather than d3.brush — a brush
+       // installs its own event-catching overlay above the plot, which
+       // would swallow the span/flow hover targets; this way the zoom
+       // behavior's filter simply cedes shift-drags to us and everything
+       // else keeps working. The move/up listeners go on the WINDOW so the
+       // gesture survives the cursor leaving the SVG mid-drag.
+       const rangeRect = svg.append("rect")
+                            .attr("class", "range-select")
+                            .attr("y", -4)
+                            .attr("height", height + 8)
+                            .style("display", "none");
+
+       let rangeStart = null;   // x pixel where the drag began, or null
+
+       svg.on("mousedown.range", (event) => {
+         if (!event.shiftKey || event.button !== 0) return;
+         event.preventDefault();               // no text selection while dragging
+         // d3.pointer(event, node) = pointer coords in node's local
+         // coordinate system — here: plot coordinates, matching zx.
+         rangeStart = d3.pointer(event, svg.node())[0];
+         rangeRect.style("display", null)
+                  .attr("x", rangeStart).attr("width", 0);
+       });
+
+       d3.select(window)
+         .on("mousemove.range", (event) => {
+           if (rangeStart === null) return;
+           const cur = d3.pointer(event, svg.node())[0];
+           rangeRect
+             .attr("x", Math.min(rangeStart, cur))
+             .attr("width", Math.abs(cur - rangeStart));
+         })
+         .on("mouseup.range", (event) => {
+           if (rangeStart === null) return;
+           const cur = d3.pointer(event, svg.node())[0];
+           const [p0, p1] = [Math.min(rangeStart, cur), Math.max(rangeStart, cur)];
+           rangeStart = null;
+           rangeRect.style("display", "none");
+           // Ignore sub-3px sweeps — that's a shift-click, not a selection.
+           if (p1 - p0 < 3) return;
+           // Convert the swept PIXELS to a time window through the CURRENT
+           // scale (zx, not x), so range-selecting while already zoomed
+           // refines the view rather than jumping back to absolute pixels.
+           zoomToDomain(zx.invert(p0), zx.invert(p1));
+         });
+
+       // Reclaimed double-click: animate back to fully zoomed out.
+       svg.on("dblclick", resetZoom);
+
+       // Legend: how a slice ended (line + hollow-dot colors), plus the
+       // terminal-dot convention. Drawn in the top margin (negative y).
+       // color.domain() returns the ordinal scale's input values. Labels
+       // are compacted vs the tooltip wording so four entries fit.
+       const legendLabel = {
+         suspend: "suspend",
+         end: "end (terminated)",
+         switch: "switch (handoff)",
+         implicit: "implicit close",
+       };
+       const legend = svg.append("g")
+                         .attr("transform", `translate(0,${-margin.top + 6})`);
+
+       let legendX = 0;
+       color.domain().forEach((ev) => {
+         const g = legend.append("g")
+                         .attr("transform", `translate(${legendX},0)`);
+         g.append("circle")
+          .attr("cx", 6).attr("cy", 6).attr("r", 5)
+          .attr("fill", ev === "end" ? color(ev) : "#fff")   // terminal shown filled
+          .attr("stroke", color(ev))
+          .attr("stroke-width", 2);
+         g.append("text")
+          .attr("x", 18).attr("y", 10)
+          .attr("font-size", 12)
+          .text(legendLabel[ev] ?? ev);
+         // Advance by an estimated label width (~6.6px/char) plus padding.
+         legendX += 18 + (legendLabel[ev] ?? ev).length * 6.6 + 24;
+       });
+
+       // A rebuild may have invalidated old search matches; re-evaluating
+       // the current input text keeps a persistent search consistent with
+       // the new track ids (and repaints highlights either way). Flow
+       // visibility is likewise re-applied to the freshly created links.
+       applyFlowVisibility();
+       runSearch(searchInput.node().value);
+     }
+
+     /* =====================================================================
+        TRACE LOADING — accepted formats, all auto-detected:
+
+        1. Raw USDT event dump (THE canonical format) — an object KEYED BY
+        TRACK ID, each value a list of event records:
+
+        { "f#7:6": [
+        { "ts": 2081937547, "id": "f#7:6", "cat": "fiber",
+        "worker": 14, "event": "running", "data": {} },
+        ...
+        ],
+        "web_worker_199": [
+        { "ts": 2081938839, "id": "web_worker_199", "cat": "web",
+        "worker": 14, "event": "running",
+        "data": { "fiber": "f#7:6" } },
+        ...
+        ] }
+
+        or a flat array of the same event records. A leading `name = `
+        assignment and trailing commas are tolerated, so a copy-pasted
+        JS debug dump loads as-is.
+
+        Events are paired into slices per track id:
+        running          opens a slice on `worker`
+        suspend / end    closes it (end = the track terminated)
+        switch           closes it AND reopens at the same instant on
+        the event's worker — used by "web" tracks,
+        whose handler keeps running while its fiber
+        assignment / carrier changes
+        Non-empty `data` objects ride along as the event's payload and
+        show up in tooltips and the details table; a `data.fiber` field
+        on a web track links it to the fiber it is shadowing (hovering
+        the web track highlights that fiber too).
+
+        2. trace2json.py output (format v2 object):
+        { meta: {name, unit, origin, version},
+        threads: [...],
+        spans: [{id, thread, start:{t,event}, end:{t,event}}] }
+
+        3. NDJSON — one raw event record (format 1) per line.
+
+        4. CSV with header ts,id,category,worker_id,phase,data
+        (parsed with d3.csvParse, then treated as raw events).
+        ================================================================== */
+
+     const OPEN_EVENTS = new Set(["running"]);
+     const CLOSE_EVENTS = new Set(["suspend", "end"]);
+     const SWITCH_EVENTS = new Set(["switch"]);   // close current slice AND open the next
+
+     // Pair a raw event list into spans. Same state machine as
+     // trace2json.py's pair_spans(), extended for the raw USDT format:
+     //   "running"        opens a slice on the event's worker
+     //   "suspend"/"end"  close the open slice for that track id
+     //   "switch"         closes the open slice and immediately reopens on
+     //                    the event's worker (used by "web" tracks: the
+     //                    handler keeps running but its carrier/fiber
+     //                    assignment changed at this instant)
+     // Defensive cases: open-while-open closes the previous slice
+     // implicitly, close-without-open and zero/negative durations are
+     // dropped, still-open-at-end slices are dropped. Every case is
+     // counted for the load report.
+     function pairEvents(rows) {
+       const counts = { unknown: 0, bad: 0, implicit: 0, orphan: 0, zero: 0, open: 0 };
+
+       const events = [];
+       for (const r of rows) {
+         // Normalize both spellings: raw dumps use cat/worker/event,
+         // the CSV uses category/worker_id/phase.
+         const cat = r.cat ?? r.category ?? "fiber";
+         const ev = r.event ?? r.phase;
+         const ts = +r.ts;
+         const worker = +(r.worker ?? r.worker_id);
+         if (!OPEN_EVENTS.has(ev) && !CLOSE_EVENTS.has(ev) && !SWITCH_EVENTS.has(ev)) {
+           counts.unknown++; continue;
+         }
+         if (!Number.isFinite(ts) || !Number.isFinite(worker)) { counts.bad++; continue; }
+         events.push({ ts, id: r.id, cat, worker, event: ev, data: r.data });
+       }
+
+       // The emitter interleaves per-worker buffers, so rows are only
+       // approximately ordered; without this sort a late row could close a
+       // slice "before" it opened. Array.prototype.sort is stable, so
+       // equal-ts events keep file order (the emitter's intent).
+       events.sort((a, b) => a.ts - b.ts);
+
+       const openSlice = new Map();   // id -> {t0, cat, worker, event, data}
+       const raw = [];
+       const closeWith = (prev, e, ev1, data1) => raw.push({
+         id: e.id, cat: prev.cat, worker: prev.worker,
+         t0: prev.t0, ev0: prev.event, data0: prev.data,
+         t1: e.ts, ev1, data1,
+       });
+       for (const e of events) {
+         if (OPEN_EVENTS.has(e.event)) {
+           const prev = openSlice.get(e.id);
+           if (prev) {
+             if (e.ts > prev.t0) closeWith(prev, e, "implicit", null);
+             counts.implicit++;
+           }
+           openSlice.set(e.id, { t0: e.ts, cat: e.cat, worker: e.worker, event: e.event, data: e.data });
+         } else if (SWITCH_EVENTS.has(e.event)) {
+           // A switch is a boundary, not a stop: close the open slice at
+           // this ts, then reopen at the SAME ts on the event's worker.
+           // A switch without an open slice just opens one (the capture
+           // started mid-track).
+           const prev = openSlice.get(e.id);
+           if (prev) {
+             if (e.ts > prev.t0) closeWith(prev, e, "switch", e.data);
+             else counts.zero++;
+           } else {
+             counts.orphan++;
+           }
+           openSlice.set(e.id, { t0: e.ts, cat: e.cat ?? prev?.cat, worker: e.worker, event: e.event, data: e.data });
+         } else {
+           const prev = openSlice.get(e.id);
+           if (!prev) { counts.orphan++; continue; }
+           openSlice.delete(e.id);
+           if (e.ts <= prev.t0) { counts.zero++; continue; }
+           closeWith(prev, e, e.event, e.data);
+         }
+       }
+       counts.open = openSlice.size;
+
+       // Rebase so the trace starts at t = 0 (matches trace2json.py).
+       const origin = d3.min(raw, s => s.t0) ?? 0;
+       const endpoint = (t, event, data) => {
+         const ep = { t: t - origin, event };
+         if (data && Object.keys(data).length) ep.payload = data;  // non-empty only
+         return ep;
+       };
+       const spans = raw.map(s => ({
+         id: s.id,
+         cat: s.cat,
+         thread: `worker-${s.worker}`,
+         start: endpoint(s.t0, s.ev0, s.data0),
+         end: endpoint(s.t1, s.ev1, s.data1),
+       }));
+
+       const workers = [...new Set(raw.map(s => s.worker))].sort((a, b) => a - b);
+       return { threads: workers.map(w => `worker-${w}`), spans, counts, origin };
+     }
+
+     // Turn whatever parseTraceFile() produced into the trace model.
+     // Returns { trace, report } where report is HTML for the details panel.
+     function normalizeTrace(content, fileName) {
+       // Case: trace2json.py v2 object.
+       if (!Array.isArray(content) && content && Array.isArray(content.spans)) {
+         const spans = content.spans.map(s => ({
+           id: s.id, cat: s.cat ?? "fiber", thread: s.thread,
+           start: { ...s.start }, end: { ...s.end },
+         }));
+         const threads = content.threads
+                        ?? [...new Set(spans.map(s => s.thread))];
+         const meta = content.meta ?? {};
+         return {
+           trace: { name: meta.name ?? fileName, unit: meta.unit, threads, spans },
+           report: `<p>${spans.length} spans · ${threads.length} threads ·
+                                                format v${meta.version ?? "?"} (pre-paired)${meta.origin ? ` · origin ${meta.origin}` : ""}</p>`,
+         };
+       }
+
+       // Case: object keyed by track id — { "f#7:6": [events...], ... }.
+       // Flatten the per-track lists into one event stream; the pairing
+       // below regroups by id anyway. The key doubles as the id in case an
+       // event record omits its own.
+       if (!Array.isArray(content) && content
+           && Object.values(content).every(v => Array.isArray(v))) {
+         content = Object.entries(content).flatMap(([trackId, evs]) =>
+           evs.map(e => ({ id: trackId, ...e })));
+       }
+
+       // Case: raw event rows (JSON array, NDJSON lines, or CSV rows).
+       if (Array.isArray(content)) {
+         const { threads, spans, counts, origin } = pairEvents(content);
+         if (!spans.length) {
+           throw new Error("no complete slices could be paired from the events");
+         }
+         const notes = [];
+         if (counts.unknown) notes.push(`${counts.unknown} unknown-event rows skipped`);
+         if (counts.bad) notes.push(`${counts.bad} malformed rows skipped`);
+         if (counts.implicit) notes.push(`${counts.implicit} implicit closes`);
+         if (counts.orphan) notes.push(`${counts.orphan} closes/switches without open`);
+         if (counts.zero) notes.push(`${counts.zero} zero/negative slices dropped`);
+         if (counts.open) notes.push(`${counts.open} still open at end dropped`);
+         // Track counts per category ("12 fiber + 3 web tracks").
+         const byCat = d3.rollup(spans, v => new Set(v.map(s => s.id)).size, s => s.cat ?? "fiber");
+         const catSummary = [...byCat].map(([c, n]) => `${n} ${c}`).join(" + ");
+         return {
+           trace: { name: fileName, threads, spans },
+           report: `<p>${spans.length} spans · ${catSummary} tracks · ${threads.length} workers ·
+                                                origin ${origin}${notes.length ? "<br>" + notes.join(" · ") : ""}</p>`,
+         };
+       }
+
+       throw new Error("unrecognized trace shape (expected an event array or a {spans: []} object)");
+     }
+
+     function refreshFromTrace(content, fileName) {
+       const { trace, report } = normalizeTrace(content, fileName);
+
+       // A fresh trace has fresh ids — stale isolation would filter it
+       // down to nothing.
+       isolatedIds = null;
+
+       // v2 files know their own unit; reflect it in the dropdown.
+       if (trace.unit) {
+         const opt = trace.unit === "µs" ? "us" : trace.unit;
+         const sel = document.getElementById("unit");
+         if ([...sel.options].some(o => o.value === opt)) {
+           sel.value = opt;
+           timeUnit = trace.unit;
+         }
+       }
+
+       build(trace);
+       expandDetails();
+       details.html(`<h2>Loaded ${trace.name}</h2>${report}
+                                              <p class="placeholder">Click a span or a flow link to see details.</p>`);
+     }
+
+     function parseTraceFile(name, text) {
+       if (/\.csv$/i.test(name)) return d3.csvParse(text);
+       // Tolerate JS debug dumps: strip a leading `identifier =` and
+       // trailing commas before ] or } (both illegal in strict JSON).
+       let t = text.trim().replace(/^[A-Za-z_$][\w$]*\s*=\s*/, "");
+       if (t.startsWith("[")) {
+         return JSON.parse(t.replace(/,\s*([\]}])/g, "$1"));
+       }
+       if (t.startsWith("{")) {
+         try {
+           return JSON.parse(t);                    // a single object (v2 format)
+         } catch {
+           return t.split("\n")                     // ...or NDJSON, one event/line
+                   .map(l => l.trim().replace(/,$/, ""))
+                   .filter(Boolean)
+                   .map(l => JSON.parse(l));
+         }
+       }
+       return JSON.parse(t);
+     }
+
+     /* =====================================================================
+        CONTROLS — wired once; they operate on whatever build() last built
+        through the module-level variables.
+        ================================================================== */
+
+     // Search. Matches track (lifetime) ids, case-insensitive, substring-
+     // based; multiple terms separated by commas/spaces are OR'd. Matches
+     // persist (unlike hover) until the input is cleared; Esc clears.
+     // Note the substring semantics: "f#1:" also matches f#1:1..f#1:14 —
+     // that prefix trick is the practical way to select one fiber's whole
+     // family; switch .includes(t) to === t for exact matching if unwanted.
+     const searchInput = d3.select("#search");
+     const searchStatus = d3.select("#search-status");
+
+     function runSearch(raw) {
+       const terms = raw.toLowerCase().split(/[\s,]+/).filter(Boolean);
+       searchedIds = terms.length
+                   ? new Set(allIds.filter(id => terms.some(t => id.toLowerCase().includes(t))))
+                   : new Set();
+
+       if (!terms.length) {
+         searchStatus.text("");
+       } else if (searchedIds.size === 0) {
+         searchStatus.text("no tracks match");
+       } else {
+         const list = [...searchedIds];
+         const shown = list.slice(0, 12).join(", ");
+         searchStatus.text(`${list.length} of ${allIds.length} tracks: ${shown}${list.length > 12 ? ", …" : ""}`);
+       }
+       refreshHighlights();
+     }
+
+     // In d3 handlers written as function () {}, `this` is the DOM element
+     // (here: the <input>), same as addEventListener.
+     searchInput
+       .on("input", function () { runSearch(this.value); })
+       .on("keydown", function (event) {
+         if (event.key === "Enter" && searchedIds.size) {
+           // Enter promotes the current matches from highlight to
+           // isolation: everything else disappears. Type "f#13:3" +
+           // Enter to see just that fiber (and its web shadow).
+           isolateTracks([...searchedIds]);
+         }
+         if (event.key === "Escape") {
+           this.value = "";
+           runSearch("");
+           clearIsolation();
+           this.blur();
+         }
+       });
+
+     // Exit isolation: the toolbar pill…
+     d3.select("#iso-clear").on("click", clearIsolation);
+
+     // Flow links on/off. Pure visibility — the links stay built and
+     // bound, so re-enabling is instant and highlight state is intact.
+     d3.select("#flows-toggle").on("change", function () {
+       showFlows = this.checked;
+       applyFlowVisibility();
+     });
+
+     // …or programmatically via the details panel's isolate buttons.
+     // Delegated: #details' content is rebuilt via innerHTML on every
+     // click, so listeners on the buttons themselves would be wiped;
+     // one listener on the stable container catches them all instead.
+     details.on("click", (event) => {
+       const id = event.target?.dataset?.isolate;
+       if (id) isolateTracks([id]);
+     });
+
+     // Time unit dropdown. Updates the shared timeUnit and the axis label.
+     // Tooltips/details build their strings on demand, so they pick up the
+     // new unit automatically from the next hover/click on.
+     d3.select("#unit").on("change", function () {
+       timeUnit = this.value === "us" ? "µs" : this.value;
+       axisLabel?.text(`time (${timeUnit})`);
+     });
+
+     // Zoom buttons. Like search/unit they are wired once and reach the
+     // current chart through module state (zoomControls is reassigned by
+     // every build()).
+     d3.select("#zoom-in").on("click", () => zoomControls?.in());
+     d3.select("#zoom-out").on("click", () => zoomControls?.out());
+     d3.select("#zoom-reset").on("click", () => zoomControls?.reset());
+
+     // Time margin. Changing it rebuilds the chart from the last trace
+     // with a re-padded x domain (the padding is baked into the base
+     // scale, so a redraw alone can't change it). A rebuild resets the
+     // zoom — inherent, since the "fully zoomed out" view is exactly
+     // what's being redefined. "change" (not "input") so typing a
+     // two-digit value doesn't rebuild after the first keystroke.
+     d3.select("#tmargin").on("change", function () {
+       const v = Math.min(50, Math.max(0, +this.value || 0));
+       this.value = v;                        // reflect clamping in the box
+       if (v === timeMarginPct) return;
+       timeMarginPct = v;
+       if (currentTrace) build(currentTrace);
+     });
+
+     // Responsive width. The SVG's width is measured from the container
+     // at build time, so a window resize needs a rebuild to take effect.
+     // Debounced (resize fires continuously during a drag), and the
+     // visible time window is captured before and restored (instantly)
+     // after, so resizing while zoomed into a region keeps that region
+     // in view instead of snapping back to the full trace.
+     let resizeTimer = null;
+     d3.select(window).on("resize.chart", () => {
+       clearTimeout(resizeTimer);
+       resizeTimer = setTimeout(() => {
+         if (!currentTrace) return;
+         const dom = zoomControls?.visibleDomain();
+         build(currentTrace);
+         if (dom) zoomControls.toDomain(dom[0], dom[1], false);
+       }, 150);
+     });
+
+     // Load trace. Reads a user-selected file, parses it (see the format
+     // list above parseTraceFile), and rebuilds the chart from it.
+     const loadInput = document.getElementById("load-input");
+     d3.select("#load-btn").on("click", () => loadInput.click());
+     d3.select(loadInput).on("change", function () {
+       const file = this.files?.[0];
+       if (!file) return;
+       const reader = new FileReader();
+       reader.onload = () => {
+         try {
+           refreshFromTrace(parseTraceFile(file.name, reader.result), file.name);
+         } catch (err) {
+           expandDetails(); details.html(`<h2>Load failed</h2>
+                                              <p>Could not load ${file.name}: ${err.message}</p>`);
+         }
+       };
+       reader.onerror = () => {
+         expandDetails(); details.html(`<h2>Load failed</h2><p>Could not read ${file.name}.</p>`);
+       };
+       reader.readAsText(file);
+       this.value = "";   // clear so re-selecting the same file re-fires "change"
+     });
+
+     /* =====================================================================
+        STARTUP — no bundled data. The viewer opens empty and waits for a
+        trace; build() wipes #chart's children, so this placeholder is
+        cleaned up automatically by the first successful load.
+        ================================================================== */
+     d3.select("#chart").append("div")
+       .attr("class", "empty-state")
+       .html(`No trace loaded.<br>
+                                              Use <b>Load trace…</b> to open a raw USDT event dump —
+                                              JSON keyed by track id, a flat event array, NDJSON, or CSV
+                                              (see the format notes in this file's source).`);
+    </script>
+  </body>
+</html>

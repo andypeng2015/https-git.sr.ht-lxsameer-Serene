@@ -1,0 +1,48 @@
+#!/usr/bin/env bpftrace
+/*
+ * fibers.bt -- live timeline of fiber state transitions.
+ *
+ * Run the program you want to trace the fibers from in background for example:
+ * ./foo &
+ * then attach to it via `sudo bpftrace -p <pid> fibers.bt -o result`
+ *
+ * This program will generate a CSV based on the state of the fibers.
+ */
+
+BEGIN {
+    printf("usdts = [\n");
+}
+
+usdt:*:serene_fiber:sched_fiber_running {
+    printf("  {\"ts\": %lld, \"id\": \"%s\", \"cat\": \"fiber\", \"worker\": %d, \"event\": \"running\", \"data\": {}},\n", elapsed, str(arg2), arg0);
+}
+
+usdt:*:serene_fiber:sched_fiber_suspended {
+    printf("  {\"ts\": %lld, \"id\": \"%s\", \"cat\": \"fiber\", \"worker\": %d, \"event\": \"suspend\", \"data\": {}},\n", elapsed, str(arg2), arg0);
+}
+
+/*
+usdt:*:serene_fiber:sched_fiber_ready {
+    printf("  {\"ts\": %lld, \"id\": \"%s\", \"cat\": \"fiber\", \"worker\": %d, \"event\": \"resume\", \"data\": {}},\n", elapsed, arg0, str(arg2));
+}
+*/
+usdt:*:serene_fiber:sched_fiber_done {
+    printf("  {\"ts\": %lld, \"id\": \"%s\", \"cat\": \"fiber\", \"worker\": %d, \"event\": \"end\", \"data\": {}},\n", elapsed, str(arg2), arg0);
+}
+
+usdt:*:serene:http_worker_start {
+   printf("  {\"ts\": %lld, \"id\": \"web_worker_%d\", \"cat\": \"web\", \"worker\": %d, \"event\": \"running\", \"data\": {\"fiber\": \"%s\"}},\n", elapsed,  arg1, arg0, str(arg2));
+}
+
+usdt:*:serene:http_worker_switch {
+   printf("  {\"ts\": %lld, \"id\": \"web_worker_%d\", \"cat\": \"web\", \"worker\": %d, \"event\": \"switch\", \"data\": {\"fiber\": \"%s\"}},\n", elapsed,  arg1, arg0, str(arg2));
+}
+
+
+usdt:*:serene:http_worker_end {
+   printf("  {\"ts\": %lld, \"id\": \"web_worker_%d\", \"cat\": \"web\", \"worker\": %d, \"event\": \"end\", \"data\": {\"fiber\": \"%s\"}},\n", elapsed, arg1, arg0, str(arg2));
+}
+
+END {
+   printf("]\n");
+}

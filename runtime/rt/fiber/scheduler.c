@@ -26,11 +26,9 @@
 #include "serene/rt/fiber/thread.h"
 #include "serene/rt/mm/interface.h"
 #include "serene/rt/reactor.h"
-#include "serene/rt/trace.h"
 #include "serene/utils.h"
 
-#define SCHED_LOG(FMT, ...)   DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
-#define SCHED_TRACEPOINT(...) SRN_TRACEPOINT_WITH_GROUP(fiber __VA_OPT__(, ) __VA_ARGS__)
+#define SCHED_LOG(FMT, ...) DBG("SCHED", FMT __VA_OPT__(, ) __VA_ARGS__)
 
 /// Per-operation deque and queue tracing (push, pop, steal, wake). This fires
 /// on the hot path, so it floods a debug build and is off unless
@@ -767,7 +765,7 @@ static void worker_run(srn_worker_t *worker) {
     worker->current = fiber;
     // Read here because the switch may reap the fiber, after which only the address value survives,
     // not the name.
-    SCHED_TRACEPOINT(sched_fiber_running, worker->id, (void *)fiber, fiber->name);
+    FIBER_TRACEPOINT(sched_fiber_running, worker->id, (void *)fiber, fiber->name);
 
     // The worker routine is the single owner of the RUNNING transition, for a
     // fiber's first run and every resume after a yield.
@@ -789,7 +787,7 @@ static void worker_run(srn_worker_t *worker) {
       // ever marks a fiber that is parked and safe to resume. A waker flipping
       // `SUSPENDED` to `READY` can therefore never catch a fiber still parking.
       fiber->state = SRN_FIBER_SUSPENDED;
-      SCHED_TRACEPOINT(sched_fiber_suspended, worker->id, (void *)fiber, fiber->name);
+      FIBER_TRACEPOINT(sched_fiber_suspended, worker->id, (void *)fiber, fiber->name);
       // `park_commit`/`park_arg` are one-shot, carrying the commit across the
       // switch. Clearing them now loses nothing, since the next suspend sets
       // them again and the fiber never reads them on resume.
@@ -807,7 +805,7 @@ static void worker_run(srn_worker_t *worker) {
       }
     } else if (fiber->state == SRN_FIBER_DONE) {
       slice_reason = "done";
-      SCHED_TRACEPOINT(sched_fiber_done, worker->id, (void *)fiber, fiber->name);
+      FIBER_TRACEPOINT(sched_fiber_done, worker->id, (void *)fiber, fiber->name);
       // Detach the waiter list (fibers blocked in `srn_fiber_wait_for`) and
       // drop the fiber from the registry under the global lock, which also
       // guards the waiter list against `wait_for_park`. Then wake the waiters
@@ -841,13 +839,13 @@ static void worker_run(srn_worker_t *worker) {
       // the worker pops its deque LIFO, so a local push would run the same
       // fiber again immediately and starve its peers, making yield a no-op.
       fiber->state = SRN_FIBER_READY;
-      SCHED_TRACEPOINT(sched_fiber_ready, worker->id, (void *)fiber, fiber->name);
+      FIBER_TRACEPOINT(sched_fiber_ready, worker->id, (void *)fiber, fiber->name);
       global_enqueue(sched, fiber);
     }
     // Slice end, once the reason is known. Pairs with worke_run_end by the
     // fiber address. Passes only the pointer value, never a dereference, so it
     // is safe even after the done branch reaped the fiber's stack.
-    SCHED_TRACEPOINT(sched_fiber_finished, worker->id, (void *)fiber, slice_reason);
+    FIBER_TRACEPOINT(sched_fiber_finished, worker->id, (void *)fiber, slice_reason);
 
     worker->current = nullptr;
   }
@@ -862,7 +860,7 @@ static void worker_main(void *arg) {
   srn_worker_t *worker = arg;
   srn_fiber_init_thread(&worker->loop);
 
-  SCHED_TRACEPOINT(sched_thread_init, worker->id);
+  FIBER_TRACEPOINT(sched_thread_init, worker->id);
 
   worker_run(worker);
 }
@@ -947,6 +945,8 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers) {
   // worker that owns the channel a completion lands on.
   srn_reactor_activate(sched->engine->reactor, nworkers, srn_sched_wake_worker);
 
+  FIBER_TRACEPOINT(sched_run, nworkers);
+
   // Spawn nworkers - 1 os threads. The calling os thread runs worker 0 inline.
   // A spawn failure at startup is fatal, a partial pool would never reach `idle
   // == nworkers` and so never quiesce.
@@ -954,6 +954,7 @@ void srn_sched_run(srn_scheduler_t *sched, size_t nworkers) {
     if (srn_thread_spawn(&sched->os_threads[i], worker_main, &sched->workers[i]) != SRN_THREAD_OK) {
       PANIC("failed to spawn an os thread");
     }
+    FIBER_TRACEPOINT(sched_thread_spawn, i);
   }
 
   worker_main(&sched->workers[0]);

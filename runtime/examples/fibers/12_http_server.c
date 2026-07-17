@@ -36,22 +36,38 @@
 #include <serene/rt/trace.h>
 #include <serene/runtime.h>
 
+#include "serene/utils.h"
+
+static atomic_uint counter;
+
 typedef struct server_args_t {
   int listener;
 } server_args_t;
 
+typedef struct worker_args_t {
+  int fd;
+  uint64_t id;
+} worker_args_t;
+
 static srn_fiber_result_t srn_fiber_web_worker(srn_context_t *ctx, void *arg) {
 
-  int client_fd     = (int)(intptr_t)arg;
+  worker_args_t *wargs = arg;
+  int client_fd        = wargs->fd;
+
   int rd_num        = (rand() % (5 - 1 + 1)) + 1;
   srn_fiber_t *self = srn_fiber_current();
+  auto worker_id    = srn_sched_current_worker_id();
 
-  SRN_TRACEPOINT(http_worker_start, self->name, rd_num);
+  SRN_TRACEPOINT(http_worker_start, worker_id, wargs->id, self->name, rd_num);
 
   // Drain the request first. Closing a socket with unread bytes makes the
   // kernel answer with RST instead of FIN and the client reports a reset.
   char req[1024];
+
   (void)srn_fiber_read(client_fd, req, sizeof(req), -1);
+
+  worker_id = srn_sched_current_worker_id();
+  SRN_TRACEPOINT(http_worker_switch, worker_id, wargs->id, self->name, rd_num);
 
   char body[256];
   int body_len = snprintf(
@@ -77,12 +93,16 @@ static srn_fiber_result_t srn_fiber_web_worker(srn_context_t *ctx, void *arg) {
   printf("[%s] sleeping\n", self->name);
   srn_fiber_sleep(rd_num);
 
+  worker_id = srn_sched_current_worker_id();
+  SRN_TRACEPOINT(http_worker_switch, worker_id, wargs->id, self->name, rd_num);
+
   auto result = srn_fiber_write(client_fd, response, (size_t)len, -1);
   if (HAS_ERROR(result)) {
     printf("Failed to write: %s\n", result.maybe_error->msg);
   }
 
-  SRN_TRACEPOINT(http_worker_end, self->name, rd_num);
+  worker_id = srn_sched_current_worker_id();
+  SRN_TRACEPOINT(http_worker_end, worker_id, wargs->id, self->name, rd_num);
 
   printf("[%s] Replied back to the client\n", self->name);
   close(client_fd);
@@ -102,7 +122,11 @@ static srn_fiber_result_t server(srn_context_t *ctx, void *arg) {
       return nullptr;
     }
 
-    (void)srn_fiber_spawn(ctx, srn_fiber_web_worker, (void *)(intptr_t)conn.fd);
+    worker_args_t *wargs = ALLOC(ctx, worker_args_t);
+    PANIC_IF_NULL(wargs);
+    wargs->fd = conn.fd;
+    wargs->id = atomic_fetch_add(&counter, 1);
+    (void)srn_fiber_spawn(ctx, srn_fiber_web_worker, (void *)wargs);
   }
 
   return nullptr;
@@ -116,6 +140,8 @@ static void set_nonblock(int fd) {
 int main(void) {
   SERENE_RUNTIME_INIT_WITH_SCHED(engine, sched, nullptr);
   srn_context_t *ctx = srn_context_make(engine);
+
+  atomic_init(&counter, 0);
 
   int one  = 1;
   int sock = socket(AF_INET, SOCK_STREAM, 0);

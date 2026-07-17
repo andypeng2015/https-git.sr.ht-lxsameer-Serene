@@ -110,6 +110,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#include "serene/rt/trace.h"
+
 #ifndef __x86_64__
 #  error "no fiber context switch for this architecture (need ctx_<arch>.c and switch_<arch>.S)"
 #endif
@@ -140,6 +142,8 @@
 #ifndef SRN_TSAN
 #  define SRN_TSAN 0
 #endif
+
+#define FIBER_TRACEPOINT(...) SRN_TRACEPOINT_WITH_GROUP(fiber __VA_OPT__(, ) __VA_ARGS__)
 
 typedef struct srn_engine_t srn_engine_t;
 typedef struct srn_context_t srn_context_t;
