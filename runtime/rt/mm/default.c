@@ -154,16 +154,21 @@ static srn_memory_provider_t stdlib_provider = {
 
 void *srn_mm_malloc(srn_mm_t *mm, size_t size) {
   UNUSED(mm);
-  return malloc(size);
+  void *ptr = malloc(size);
+  MM_TRACEPOINT(mm_malloc, (uint64_t)size, ptr);
+  return ptr;
 }
 
 void *srn_mm_reallocate(srn_mm_t *mm, void *ptr, size_t new_size) {
   UNUSED(mm);
-  return realloc(ptr, new_size);
+  void *out = realloc(ptr, new_size);
+  MM_TRACEPOINT(mm_realloc, ptr, (uint64_t)new_size, out);
+  return out;
 }
 
 void srn_mm_free(srn_mm_t *mm, void *ptr) {
   UNUSED(mm);
+  MM_TRACEPOINT(mm_free, ptr);
   free(ptr);
 }
 
@@ -200,6 +205,7 @@ static inline void *alloc_block_internal(srn_mm_t *mm) {
     (srn_block_t *)mm->provider->allocate(mm->block_size, DEFAULT_BLOCK_ALIGNMENT);
   PANIC_IF_NULL(block);
   init_block(mm, block);
+  MM_TRACEPOINT(mm_block_new, (void *)block, (uint64_t)mm->block_size);
   return block;
 }
 
@@ -220,16 +226,19 @@ static inline void destroy_chain(srn_mm_t *mm, srn_block_id_t root_id) {
   srn_spinlock_lock(chain_lock);
 
   srn_block_t *block = get_block(mm, root_id);
+  size_t freed       = 0;
   while (block != nullptr) {
     srn_block_t *tmp = block;
     block            = tmp->next;
 
     mm->provider->release(tmp);
+    freed++;
   }
 
   mm->blocks[root_id] = nullptr;
   mm->block_count--;
   deallocated_block_id(mm, root_id);
+  MM_TRACEPOINT(mm_chain_free, (uint64_t)root_id, (uint64_t)freed);
   srn_spinlock_unlock(chain_lock);
   srn_unlock_memory_manager(mm);
 }
@@ -285,6 +294,7 @@ alloc_in_block(srn_mm_t *mm, srn_block_t *root_block, size_t size, size_t alignm
       srn_block_t *b     = alloc_block_internal(mm);
       target_block->next = b;
       target_block       = b;
+      MM_TRACEPOINT(mm_chain_grow, (void *)root_block, (void *)b);
       MM_LOG("New block: %p", (void *)target_block);
       continue;
     }
@@ -409,6 +419,7 @@ void *srn_mm_allocate_in_block_aligned(
 
   void *ptr = alloc_in_block(mm, block, size, alignment);
   srn_spinlock_unlock(chain_lock);
+  MM_TRACEPOINT(mm_alloc, (uint64_t)block_id, (uint64_t)size, ptr);
   return ptr;
 }
 
@@ -416,6 +427,7 @@ void *srn_mm_immortal_allocate_aligned(srn_mm_t *mm, size_t size, size_t alignme
   srn_spinlock_lock(&mm->immortal_lock);
   void *ptr = alloc_in_block(mm, mm->immortal_block, size, alignment);
   srn_spinlock_unlock(&mm->immortal_lock);
+  MM_TRACEPOINT(mm_immortal_alloc, (uint64_t)size, ptr);
   return ptr;
 }
 
