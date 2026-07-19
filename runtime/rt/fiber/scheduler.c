@@ -382,6 +382,7 @@ void srn_sched_shutdown(srn_scheduler_t *sched) {
       fiber->name
     );
     // TODO(lxsameer): Free up the ring here as well
+    FIBER_TRACEPOINT(fiber_stack_free, (void *)fiber, fiber->name);
     srn_fiber_stack_free(fiber->stack);
     srn_fiber_on_reap(fiber);
     fiber->reg_prev = nullptr;
@@ -618,6 +619,7 @@ static void push_ready(srn_scheduler_t *sched, srn_fiber_t *fiber) {
       return;
     }
 
+    FIBER_TRACEPOINT(sched_overflow, w->id, (void *)fiber);
     SCHED_TRACE("worker %zu local deque full, overflow fiber %p to global", w->id, (void *)fiber);
   }
 
@@ -681,6 +683,7 @@ static srn_fiber_t *find_work(srn_worker_t *w) {
       fiber                = local_steal(victim);
 
       if (fiber != nullptr) {
+        FIBER_TRACEPOINT(sched_steal, w->id, victim->id, (void *)fiber);
         SCHED_TRACE("worker %zu stole fiber %p from worker %zu", w->id, (void *)fiber, victim->id);
         break;
       }
@@ -737,9 +740,11 @@ static void worker_run(srn_worker_t *worker) {
 
         // All the os threads are idle. Time to stop
         atomic_store(&sched->state, SRN_SCHED_STOPPING);
+        FIBER_TRACEPOINT(sched_quiesce, worker->id);
         srn_cond_notify_all(&sched->work);
       }
 
+      FIBER_TRACEPOINT(sched_worker_park, worker->id);
       while (atomic_load(&sched->runnable) == 0 &&
              atomic_load(&sched->state) != SRN_SCHED_STOPPING &&
              !srn_reactor_channel_has_completions(sched->engine->reactor, worker->id)) {
@@ -752,6 +757,7 @@ static void worker_run(srn_worker_t *worker) {
       // it has woken. This os thread is no longer parked. Snapshot whether
       // we're stopping, then drop the lock.
       atomic_fetch_sub(&sched->idle, 1);
+      FIBER_TRACEPOINT(sched_worker_unpark, worker->id);
       bool stop = atomic_load(&sched->state) == SRN_SCHED_STOPPING;
       srn_mutex_unlock(&sched->lock);
 
@@ -827,6 +833,7 @@ static void worker_run(srn_worker_t *worker) {
 
       // TODO(lxsameer): Instead of freeing the stack, return it to the ring
       // pool
+      FIBER_TRACEPOINT(fiber_stack_free, (void *)fiber, fiber->name);
       srn_fiber_stack_free(fiber->stack);
       srn_fiber_on_reap(fiber);
     } else {

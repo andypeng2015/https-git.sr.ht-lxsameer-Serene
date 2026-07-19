@@ -46,6 +46,7 @@
 #include <stdint.h>
 
 #include "serene/rt/errors.h"
+#include "serene/rt/trace.h"
 
 typedef struct srn_engine_t srn_engine_t;
 typedef struct srn_reactor_backend_t srn_reactor_backend_t;
@@ -53,6 +54,8 @@ typedef struct srn_reactor_backend_t srn_reactor_backend_t;
 /// The implementation is internal to the runtime
 typedef struct srn_reactor_t srn_reactor_t;
 typedef struct srn_scheduler_t srn_scheduler_t;
+
+#define REACTOR_TRACEPOINT(...) SRN_TRACEPOINT_WITH_GROUP(reactor __VA_OPT__(, ) __VA_ARGS__)
 
 /**
  * The operation a submission asks the reactor to perform.

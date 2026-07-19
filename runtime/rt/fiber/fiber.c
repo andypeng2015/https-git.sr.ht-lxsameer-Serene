@@ -224,6 +224,8 @@ srn_fiber_t *srn_fiber_make(
     srn_fiber_autoname(ctx->engine, f->name, sizeof(f->name));
   }
 
+  FIBER_TRACEPOINT(fiber_created, f->name, srn_fiber_stack_size(f->stack));
+
 #if SRN_TSAN
   f->tsan_fiber = __tsan_create_fiber(0);
 #endif

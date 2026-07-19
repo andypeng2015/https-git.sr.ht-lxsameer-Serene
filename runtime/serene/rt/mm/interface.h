@@ -22,6 +22,7 @@
 #include <stdio.h>
 
 #include "serene/rt/configuration.h"
+#include "serene/rt/trace.h"
 #include "serene/utils.h"
 
 /** @file
@@ -38,6 +39,8 @@
       happens on the chain level not per block
     - It's users responsibility to copy the data between different chains.
 */
+
+#define MM_TRACEPOINT(...) SRN_TRACEPOINT_WITH_GROUP(mm __VA_OPT__(, ) __VA_ARGS__)
 
 #define FALLBACK_PAGE_SIZE 4096U
 

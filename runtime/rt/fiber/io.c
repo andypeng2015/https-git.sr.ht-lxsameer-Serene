@@ -97,6 +97,7 @@ static bool reactor_submit_commit(srn_fiber_t *fiber, void *arg) {
   submit_ctx_t *s = (submit_ctx_t *)arg;
 
   if (!srn_sched_accepting_submissions(s->scheduler)) {
+    FIBER_TRACEPOINT(fiber_io_canceled, s->channel, (int)s->request.op);
     s->waiter->maybe_error = srn_reactor_errors_static(CANCELED);
     return false; // decline the park; the worker readies us with the error
   }
@@ -104,6 +105,7 @@ static bool reactor_submit_commit(srn_fiber_t *fiber, void *arg) {
   if (!srn_reactor_submit(s->reactor, s->channel, &s->request)) {
     // The channel is at its in-flight cap. Fail the op back to the fiber; the
     // condition is transient, so the fiber may retry once the channel drains.
+    FIBER_TRACEPOINT(fiber_io_busy, s->channel, (int)s->request.op);
     s->waiter->maybe_error = srn_reactor_errors_static(CHANNEL_BUSY);
     return false;
   }
@@ -131,9 +133,18 @@ void srn_reactor_consume(srn_reactor_t *reactor, size_t channel) {
       w->maybe_error = comps[i].maybe_error;
       w->result      = comps[i].result;
       w->addrlen     = comps[i].addrlen;
+      // Emit before readying: once srn_fiber_ready runs, the woken fiber may
+      // resume on another worker and unwind the stack that `w` points into, so
+      // `w->fiber` is only safe to read here. `comps[i]` is a local copy and
+      // stays valid regardless. Pairs with fiber_io_wait on the fiber pointer.
+      FIBER_TRACEPOINT(
+        fiber_io_complete, channel, comps[i].result, comps[i].maybe_error != nullptr,
+        (void *)w->fiber
+      );
       srn_fiber_ready(w->fiber);
       srn_reactor_op_done(reactor, channel);
     }
+    FIBER_TRACEPOINT(fiber_io_drain, channel, n);
   }
 }
 
@@ -217,11 +228,18 @@ static io_waiter_t io_wait(srn_reactor_io_request_t request) {
     (request.op == SRN_REACTOR_IO_READ || request.op == SRN_REACTOR_IO_WRITE) &&
     fd_needs_blocking(reactor, request.fd)
   ) {
+    FIBER_TRACEPOINT(fiber_io_blocking, request.fd, (int)request.op);
     return blocking_io(&request);
   }
 
   srn_worker_id_t wid = srn_sched_current_worker_id();
   PANIC_IF(wid == (srn_worker_id_t)-1, "reactor IO requested outside a worker");
+
+  // The fiber-side start of a reactor op, keyed on the fiber pointer. Pairs
+  // with fiber_io_complete in srn_reactor_consume to measure the fiber's
+  // perceived IO latency, which spans the suspend, the reactor round trip, and
+  // the wake, not just the reactor thread's portion.
+  FIBER_TRACEPOINT(fiber_io_wait, (int)request.op, request.fd, (void *)self);
 
   // The waiter and the submit context live on this fiber's stack; the fiber
   // stays parked (its stack preserved) until the completion comes back, so both
@@ -244,6 +262,7 @@ bool srn_fiber_io_retry(srn_error_t *e) {
   if (e == nullptr || e->tag != CHANNEL_BUSY) {
     return false;
   }
+  FIBER_TRACEPOINT(fiber_io_retry, (void *)srn_fiber_current());
   srn_fiber_yield();
   return true;
 }

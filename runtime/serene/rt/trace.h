@@ -68,14 +68,14 @@ TRACELOGGING_DECLARE_PROVIDER(srn_trace_provider);
 #  define SRN_TRACEPOINT(name, ...)                                                        \
     do {                                                                                   \
       TraceLoggingWrite(srn_trace_provider, #name, TraceLoggingString("serene", "group")); \
-      SRN_TRACE_CONSUME(__VA_ARGS__);                                                      \
+      SRN_TP_CONSUME(__VA_ARGS__);                                                         \
     } while (0)
-#  define SRN_TRACEPOINT_WITH_GRODP(group, name, ...)                                              \
+#  define SRN_TRACEPOINT_WITH_GROUP(group, name, ...)                                              \
     do {                                                                                           \
       TraceLoggingWrite(srn_trace_provider, #name, TraceLoggingString("serene_" #group, "group")); \
-      SRN_TRACE_CONSUME(__VA_ARGS__);                                                              \
+      SRN_TP_CONSUME(__VA_ARGS__);                                                                 \
     } while (0)
 #else // WebAssembly and any platform with no tracing facility
 #  define SRN_TRACEPOINT(name, ...)                   SRN_TP_CONSUME(__VA_ARGS__)
-#  define SRN_TRACEPOINT_WITH_GRODP(group, name, ...) SRN_TP_CONSUME(__VA_ARGS__)
+#  define SRN_TRACEPOINT_WITH_GROUP(group, name, ...) SRN_TP_CONSUME(__VA_ARGS__)
 #endif

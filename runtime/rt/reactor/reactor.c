@@ -151,6 +151,11 @@ void srn_reactor_post_completion(
     "reactor: completion queue full despite admission control; this is a bug"
   );
 
+  REACTOR_TRACEPOINT(
+    reactor_complete, channel, completion.result, completion.maybe_error != nullptr,
+    completion.fiber_data
+  );
+
   // The in-flight count is dropped by the consumer through srn_reactor_op_done,
   // not here. A fiber's waiter must be readied before the op counts as gone, or
   // quiescence could fire in the gap between posting and readying.
@@ -164,6 +169,7 @@ void srn_reactor_op_done(srn_reactor_t *reactor, size_t channel) {
   PANIC_IF(channel >= reactor->nchannels, "reactor: channel id out of range");
   reactor->channels[channel].inflight--;
   atomic_fetch_sub(&reactor->inflight, 1);
+  REACTOR_TRACEPOINT(reactor_op_done, channel);
 }
 
 bool srn_reactor_idle(srn_reactor_t *reactor) {
@@ -195,6 +201,7 @@ bool srn_reactor_submit(
   // find its ring full. A rejected submit is failed back to the caller as a
   // transient condition; it clears as the worker consumes completions.
   if (ch->inflight >= reactor->ring_capacity) {
+    REACTOR_TRACEPOINT(reactor_submit_rejected, channel, ch->inflight);
     return false;
   }
   ch->inflight++;
@@ -210,6 +217,8 @@ bool srn_reactor_submit(
     !srn_spsc_ring_push(ch->sq, request),
     "reactor: submission queue full despite admission control; this is a bug"
   );
+
+  REACTOR_TRACEPOINT(reactor_submit, channel, (int)request->op, request->fd, request->fiber_data);
 
   // Rouse the reactor so it drains the new request at once instead of waiting
   // out its idle timeout.
@@ -280,6 +289,7 @@ static void timer_add(srn_reactor_t *r, size_t channel, const srn_reactor_io_req
   t->deadline_ns = req->deadline_ns;
   t->channel     = channel;
   t->fiber_data  = req->fiber_data;
+  REACTOR_TRACEPOINT(reactor_timer_armed, channel, req->deadline_ns);
   pqmh_push(r->ctx, &r->timers, t);
 }
 
@@ -324,6 +334,7 @@ static void timer_fire_expired(srn_reactor_t *r) {
     UNUSED(pqmh_pop(r->ctx, &r->timers, &out));
 
     srn_timer_t *t = (srn_timer_t *)out;
+    REACTOR_TRACEPOINT(reactor_timer_fired, t->channel, t->deadline_ns);
 
     srn_reactor_post_completion(
       r, t->channel, (srn_reactor_io_completion_t){.fiber_data = t->fiber_data, .result = 0}
